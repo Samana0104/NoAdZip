@@ -8,6 +8,7 @@ Qt Widgets 화면 + C++20 로직으로 만드는 압축 해제 프로그램. 화
 Src/main.cpp           시작점
 Src/<주체>/Inc, Src    C++ 헤더와 소스. 주체는 App, Core, Manager, System, Ui, Util
 Design/                Qt Designer 화면(*.ui)
+CMake/                 Qt와 컴파일러를 찾는 툴체인 파일
 Res/                   Locale (실행 파일에 포함)
 Licenses/              외부 코드의 라이선스 (배포 폴더에 복사)
 Docs/                  README 번역본
@@ -41,16 +42,15 @@ Docs/                  README 번역본
 ## 빌드
 
 ```powershell
-$env:PATH = "C:/Qt/Tools/mingw1510_64/bin;C:/Qt/Tools/Ninja;C:/Qt/6.12.1/mingw_64/bin;$env:PATH"
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH=C:/Qt/6.12.1/mingw_64
-cmake --build build
+cmake --workflow --preset debug     # build/debug
+cmake --workflow --preset release   # build/release
+cmake --workflow --preset dist      # build/dist (Qt DLL 포함, 바로 실행 가능)
 ```
 
-VSCode에서는 키트 `Qt-6.12.1-mingw_64-x86_64`를 쓴다. CMake 프리셋은 쓰지 않는다. Qt 설치 위치가 PC마다 다를 수 있으니 `C:/Qt`가 없으면 경로를 바꾼다.
-
-배포는 `-DCMAKE_BUILD_TYPE=Release`로 빌드한 뒤 `cmake --install build`를 실행한다. 결과는 `build/dist`에 생긴다.
-
-컴파일러는 Qt와 맞는 `Tools/mingw1510_64`를 쓴다. PATH에 있는 msys64의 g++는 쓰지 않는다.
+- 구성과 빌드를 한 번에 한다. 코드만 고쳤으면 `cmake --build --preset debug`로 빌드만 한다.
+- 리눅스는 `linux-debug`, `linux-release`, `linux-dist`, 맥은 `macos-debug`, `macos-release`, `macos-dist`를 그 OS에서 실행한다. `clang-debug`는 Windows에서 Clang으로 빌드한다.
+- `CMake/QtKit.cmake`가 설치된 Qt 중 가장 높은 버전과 그 Qt에 맞는 컴파일러를 찾는다. 프리셋에 경로나 버전을 적지 않는다. Qt가 `C:/Qt`~`F:/Qt`, `~/Qt`가 아닌 곳에 있으면 환경 변수 `QT_ROOT`로 알려 준다.
+- 고른 Qt는 빌드 폴더에 저장된다. Qt를 새로 설치했으면 `cmake --fresh --preset debug`로 다시 찾는다.
 
 ## C++ 스타일
 

@@ -10,25 +10,26 @@ A desktop archive extractor built with Qt Widgets.
 
 ## Build
 
-You need Qt 6.12 (Widgets), CMake, and Ninja.
+You need Qt 6.12 (Widgets), CMake 3.25 or later, and Ninja. On Windows, install the MinGW 64-bit kit of Qt.
 
-In VSCode, run `CMake: Select a Kit`, choose `Qt-6.12.1-mingw_64-x86_64` (detected by the Qt extension), and build. In a terminal (PowerShell), use the commands below. If Qt is not installed in `C:/Qt`, change the paths.
+| Command | Result |
+|---|---|
+| `cmake --workflow --preset debug` | `build/debug/NoAdZip.exe` |
+| `cmake --workflow --preset release` | `build/release/NoAdZip.exe` |
+| `cmake --workflow --preset dist` | `build/dist`, ready to run on PCs without Qt |
 
-```powershell
-$env:PATH = "C:/Qt/Tools/mingw1510_64/bin;C:/Qt/Tools/Ninja;C:/Qt/6.12.1/mingw_64/bin;$env:PATH"
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH=C:/Qt/6.12.1/mingw_64
-cmake --build build
-```
+On Linux and macOS, add a prefix to the preset name: `linux-debug`, `linux-dist`, `macos-release`, and so on. These have not been tested yet. `clang-debug` builds with Clang on Windows.
 
-The result is `build/NoAdZip.exe`. To edit the UI, open `Design/*.ui` in Qt Designer (`C:/Qt/6.12.1/mingw_64/bin/designer.exe`).
+The presets find the newest installed Qt and its matching compiler automatically. If Qt is not in a default location (`C:/Qt` to `F:/Qt`, or `~/Qt`), set the `QT_ROOT` environment variable to the Qt folder. In VSCode, choose a preset with `CMake: Select Configure Preset`.
 
-### Release
+`build/debug` and `build/release` do not include the Qt DLLs, so start them from VSCode. To run the app by double-clicking, use `build/dist`.
 
-Configure with `-DCMAKE_BUILD_TYPE=Release`, build, then run `cmake --install build`. The `build/dist` folder includes the Qt DLLs, so it runs on PCs without Qt.
+To edit the UI, open `Design/*.ui` in Qt Designer (`6.12.1/mingw_64/bin/designer.exe` in the Qt folder).
 
 ## Folders
 
 ```
+CMake/             Toolchain file that finds Qt and its compiler
 Design/            Qt Designer screens (appearance only)
 Licenses/          Licenses of third-party code
 Res/               Strings for each language

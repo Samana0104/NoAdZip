@@ -30,22 +30,27 @@ qt_add_resources(NoAdZip app_res
 set_target_properties(NoAdZip PROPERTIES
     AUTOUIC_SEARCH_PATHS ${PROJECT_SOURCE_DIR}/Design   # ui_NMainWindow.h ← Design/NMainWindow.ui
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+    MACOSX_BUNDLE ON
     WIN32_EXECUTABLE $<NOT:$<CONFIG:Debug>>   # Debug 에서는 qDebug 를 볼 콘솔을 남긴다
 )
 target_link_libraries(NoAdZip PRIVATE Qt6::Widgets)
 
-# 배포: cmake --install <빌드 폴더>  (결과는 build/dist)
-# 실행 파일 옆에 Qt DLL과 플러그인을 모아 Qt가 없는 PC에서도 실행되게 한다.
-install(TARGETS NoAdZip RUNTIME DESTINATION .)
-install(DIRECTORY ${PROJECT_SOURCE_DIR}/Licenses DESTINATION .)
-qt_generate_deploy_app_script(
-    TARGET NoAdZip
-    OUTPUT_SCRIPT deploy_script
-    NO_TRANSLATIONS
-    DEPLOY_TOOL_OPTIONS
+# 배포: cmake --workflow --preset dist  (Windows 결과는 build/dist, 리눅스와 맥은 build/<OS>-dist)
+# 실행 파일과 Qt 라이브러리, 플러그인을 모아 Qt가 없는 PC에서도 실행되게 한다.
+set(deploy_args TARGET NoAdZip OUTPUT_SCRIPT deploy_script NO_TRANSLATIONS)
+if(WIN32)
+    install(TARGETS NoAdZip RUNTIME DESTINATION .)
+    install(CODE "set(QT_DEPLOY_BIN_DIR .)")   # DLL도 bin이 아니라 실행 파일 옆에 둔다
+    list(APPEND deploy_args DEPLOY_TOOL_OPTIONS
         --no-opengl-sw
+        --no-system-dxc-compiler
         --skip-plugin-types tls,networkinformation,generic   # 쓰지 않는 플러그인은 뺀다
         --exclude-plugins qpdf
-)
-install(CODE "set(QT_DEPLOY_BIN_DIR .)")   # DLL도 bin이 아니라 실행 파일 옆에 둔다
+    )
+else()
+    # 리눅스는 bin/NoAdZip + lib/, 맥은 NoAdZip.app
+    install(TARGETS NoAdZip BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/Licenses DESTINATION .)
+qt_generate_deploy_app_script(${deploy_args})
 install(SCRIPT ${deploy_script})

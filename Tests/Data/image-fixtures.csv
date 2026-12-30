@@ -1,0 +1,14 @@
+Extra/app.asar;;12695dd0bcde10a7454bb2331f2196353ac09543
+Extra/disk.qcow2.gz;;a4f8c28b5af9e404a2e0f2707338661fce500931
+Extra/disk.vdi.gz;;a4f8c28b5af9e404a2e0f2707338661fce500931
+Extra/disk.vmdk.gz;;a4f8c28b5af9e404a2e0f2707338661fce500931
+Extra/disk.vhd.gz;;210faba503dd53d0607431f1813ff9822d602515
+Extra/fw.hex;;ed6916fcdb7627829212fce06ad0fb27cc30e030
+Extra/mixed.wic.gz;;c30f68d02fe8158530d86da64abc600eb087f5e1
+Extra/parts.gpt.gz;;85302db0b25646b249444db4ef11c87a7621f776
+Extra/parts.mbr.gz;;85302db0b25646b249444db4ef11c87a7621f776
+Extra/system.sparse;;556e96382f89ce1f912e120bad82aaebdb6535a8
+Extra/tree.cramfs;;12695dd0bcde10a7454bb2331f2196353ac09543
+Extra/tree.ext2.gz;;12695dd0bcde10a7454bb2331f2196353ac09543
+Extra/tree.ext3.gz;;12695dd0bcde10a7454bb2331f2196353ac09543
+Extra/tree.ext4.gz;;12695dd0bcde10a7454bb2331f2196353ac09543

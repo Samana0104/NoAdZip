@@ -1,3 +1,4 @@
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -24,13 +25,18 @@ void NFixtureTest::Extracts_data()
     QTest::addColumn<QString>("password");
     QTest::addColumn<QString>("digest");
 
-    QFile table(QStringLiteral(TEST_DATA_DIR "/fixtures.csv"));
-    QVERIFY(table.open(QIODevice::ReadOnly));
-    const QStringList lines = QString::fromUtf8(table.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    for(const QString& line : lines)
+    const QStringList manifests{ QStringLiteral(TEST_DATA_DIR "/fixtures.csv"), QStringLiteral(TEST_DATA_DIR "/image-fixtures.csv") };
+    for(const QString& path : manifests)
     {
-        const QStringList cells = line.split(QLatin1Char(';'));
-        QTest::newRow(qPrintable(cells.at(0))) << cells.at(0) << cells.at(1) << cells.at(2);
+        QFile table(path);
+        QVERIFY2(table.open(QIODevice::ReadOnly | QIODevice::Text), qPrintable(path));
+        const QStringList lines = QString::fromUtf8(table.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        for(const QString& line : lines)
+        {
+            const QStringList cells = line.split(QLatin1Char(';'));
+            QCOMPARE(cells.size(), 3);
+            QTest::newRow(qPrintable(cells.at(0))) << cells.at(0) << cells.at(1) << cells.at(2);
+        }
     }
 }
 
@@ -43,12 +49,12 @@ void NFixtureTest::Extracts()
     const QTemporaryDir dir;
     QString archivePath = QStringLiteral(TEST_DATA_DIR "/") + name;
     NArchiveRunner runner;
-    if(name.endsWith(QLatin1StringView(".iso.gz")))
+    if(name.endsWith(QLatin1StringView(".iso.gz")) || (name.startsWith(QLatin1StringView("Extra/")) && name.endsWith(QLatin1StringView(".gz"))))
     {
         // Too large to keep it unpacked
         const NRunResult unpacked = runner.Extract(archivePath, dir.filePath(QStringLiteral("image")));
         QVERIFY2(unpacked.isOk, qPrintable(unpacked.error));
-        archivePath = dir.filePath(QStringLiteral("image/tree.iso"));
+        archivePath = dir.filePath(QStringLiteral("image/") + QFileInfo(name).completeBaseName());
     }
 
     const NRunResult opened = runner.Open(archivePath, password);

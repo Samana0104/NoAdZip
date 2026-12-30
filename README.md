@@ -18,6 +18,10 @@ A desktop archive program built with Qt Widgets. All compression methods are imp
 | Windows | cab, msu, msi, msp, wim, esd, swm, chm |
 | Linux and macOS | deb, rpm, cpio, ar, squashfs, snap, AppImage, xar, pkg, xip |
 | Disk images | iso, udf, FAT images (img, ima, vfd, st) |
+| Apps and firmware | Electron ASAR, Intel HEX (hex, ihex, ihx) |
+| Linux file systems | ext2, ext3, ext4, CramFS |
+| Partition extraction | MBR, GPT, WIC images using these partition tables |
+| Raw image export | Android Sparse, VHD, VDI, QCOW2, VMDK |
 | Older | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx (Amiga), uue |
 
 Also supported: self-extracting archives (zip, 7z, rar and others), split archives, and passwords (AES and ZipCrypto in zip, 7z, rar, alz, egg, ace, arj, arc).
@@ -27,7 +31,15 @@ Also supported: self-extracting archives (zip, 7z, rar and others), split archiv
 | With folders | zip, 7z (both with AES-256), tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lz4, tar.lz |
 | Single file | gz, bz2, xz, zst, lz4, lz |
 
-Not supported: compression from RAR 1.5 and encryption from RAR 2, strong encryption of PKZIP, Quantum in cab, compressed files inside iso (zisofs), macOS disk images (dmg), and virtual disks. RAR archives cannot be created, because the license of RAR does not allow it.
+Not supported: compression from RAR 1.5 and encryption from RAR 2, strong encryption of PKZIP, Quantum in cab, compressed files inside iso (zisofs), and macOS disk images (dmg). RAR archives cannot be created, because the license of RAR does not allow it.
+
+### Image and package reader limits
+
+- ASAR extracts embedded files and checks SHA-256 when present. Links and external .unpacked files are skipped and reported.
+- Intel HEX produces one .bin per contiguous range, named by its starting address. Overlapping records are rejected. Decoded data is limited to 64 MiB.
+- EXT supports clean volumes with direct and indirect blocks or extents. Journal replay, encryption, inline data and bigalloc are unsupported. CramFS supports little-endian images with 4 KiB pages and standard block pointers.
+- MBR primary entries and GPT partitions use 512-byte sectors. Extract each as partition-N.img. FAT-only images keep direct file browsing. Logical partitions inside extended containers are not split out.
+- Android Sparse v1 and standalone virtual disks produce one .raw file. Allow enough free space for the full virtual disk. Supported layouts include fixed and dynamic VHD, VDI 1.1, QCOW2 v2/v3 and monolithicSparse VMDK. No backing files, encryption, compressed clusters or VHDX. The size limit is 2 TiB with additional block and fragmentation limits.
 
 ## Build
 

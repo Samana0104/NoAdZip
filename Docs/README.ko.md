@@ -18,6 +18,10 @@ Qt Widgets로 만드는 데스크톱 압축 프로그램. 모든 압축 방식�
 | Windows | cab, msu, msi, msp, wim, esd, swm, chm |
 | 리눅스와 맥 | deb, rpm, cpio, ar, squashfs, snap, AppImage, xar, pkg, xip |
 | 디스크 이미지 | iso, udf, FAT 이미지(img, ima, vfd, st) |
+| 앱과 펌웨어 | Electron ASAR, Intel HEX (hex, ihex, ihx) |
+| 리눅스 파일 시스템 | ext2, ext3, ext4, CramFS |
+| 파티션 추출 | MBR, GPT, 위 파티션 표를 쓰는 WIC 이미지 |
+| 원시 이미지 복원 | Android Sparse, VHD, VDI, QCOW2, VMDK |
 | 옛 형식 | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx(아미가), uue |
 
 자동 풀림 파일(zip, 7z, rar 등), 분할 압축, 암호(zip의 AES와 ZipCrypto, 7z, rar, alz, egg, ace, arj, arc)도 지원한다.
@@ -27,7 +31,15 @@ Qt Widgets로 만드는 데스크톱 압축 프로그램. 모든 압축 방식�
 | 폴더 가능 | zip, 7z(둘 다 AES-256 암호 가능), tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lz4, tar.lz |
 | 파일 하나 | gz, bz2, xz, zst, lz4, lz |
 
-지원하지 않는 것: RAR 1.5의 압축과 RAR 2의 암호, PKZIP의 강력한 암호화, cab의 Quantum, iso 안의 압축된 파일(zisofs), 맥 디스크 이미지(dmg), 가상 디스크. RAR는 라이선스가 허락하지 않아 만들 수 없다.
+지원하지 않는 것: RAR 1.5의 압축과 RAR 2의 암호, PKZIP의 강력한 암호화, cab의 Quantum, iso 안의 압축된 파일(zisofs), 맥 디스크 이미지(dmg). RAR는 라이선스가 허락하지 않아 만들 수 없다.
+
+### 이미지와 패키지 읽기 범위
+
+- ASAR 내부에 저장된 파일을 풀며 SHA-256 값이 있으면 검사한다. 링크와 외부 .unpacked 파일은 건너뛰고 오류를 알린다.
+- Intel HEX는 연속된 주소 구간마다 시작 주소를 이름으로 한 .bin 파일을 만든다. 겹치는 레코드는 거부한다. 데이터 합계는 최대 64 MiB다.
+- 저널 복구가 필요 없는 일반 EXT 볼륨에서 직접·간접 블록과 extent를 읽는다. 암호화, 인라인 데이터, bigalloc은 지원하지 않는다. CramFS는 리틀 엔디언, 4 KiB 페이지, 표준 블록 포인터만 지원한다.
+- 512바이트 섹터의 MBR 기본 파티션과 GPT 파티션을 partition-번호.img로 꺼낸다. FAT만 있으면 기존처럼 파일 목록을 보여준다. 확장 파티션 내부의 논리 파티션은 따로 나누지 않는다.
+- 가상 디스크와 Android Sparse v1은 .raw 한 개로 푼다. 출력 폴더에 가상 용량만큼 여유 공간이 필요하다. VHD 고정·동적, VDI 1.1, QCOW2 v2·v3, VMDK monolithicSparse의 독립형 기본 이미지를 지원한다. 부모 이미지, 암호화, 압축 클러스터, VHDX는 지원하지 않는다. 최대 2 TiB이며 블록 수와 조각 수도 제한한다.
 
 ## 빌드
 

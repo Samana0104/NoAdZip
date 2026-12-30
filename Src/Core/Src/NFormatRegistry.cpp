@@ -5,18 +5,24 @@
 #include "NAceFormat.h"
 #include "NAlzFormat.h"
 #include "NAmigaLzxFormat.h"
+#include "NAndroidSparseFormat.h"
 #include "NArFormat.h"
 #include "NArcFormat.h"
 #include "NArchiveHub.h"
 #include "NArjFormat.h"
+#include "NAsarFormat.h"
 #include "NCabFormat.h"
 #include "NChmFormat.h"
 #include "NCompoundFormat.h"
 #include "NCpioFormat.h"
+#include "NCramfsFormat.h"
 #include "NEggFormat.h"
+#include "NExtFormat.h"
 #include "NFatFormat.h"
+#include "NIntelHexFormat.h"
 #include "NIsoFormat.h"
 #include "NLzhFormat.h"
+#include "NPartitionFormat.h"
 #include "NRarFormat.h"
 #include "NRpmFormat.h"
 #include "NSquashFormat.h"
@@ -27,6 +33,7 @@
 #include "NTarFormat.h"
 #include "NTarWriter.h"
 #include "NUueFormat.h"
+#include "NVirtualDiskFormat.h"
 #include "NWimFormat.h"
 #include "NXarFormat.h"
 #include "NZipFormat.h"
@@ -50,7 +57,10 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NSquashFormat>());
     hub.AddFormat(std::make_unique<NAceFormat>());
     hub.AddFormat(std::make_unique<NXarFormat>());
+    hub.AddFormat(std::make_unique<NVirtualDiskFormat>());
+    hub.AddFormat(std::make_unique<NAndroidSparseFormat>());
     hub.AddFormat(std::make_unique<NIsoFormat>());
+    hub.AddFormat(std::make_unique<NAsarFormat>());
     hub.AddFormat(std::make_unique<NAlzFormat>());
     hub.AddFormat(std::make_unique<NEggFormat>());
     hub.AddFormat(std::make_unique<NRpmFormat>());
@@ -63,7 +73,11 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NZooFormat>());
     hub.AddFormat(std::make_unique<NAmigaLzxFormat>());
     hub.AddFormat(std::make_unique<NSqzFormat>());
+    hub.AddFormat(std::make_unique<NIntelHexFormat>());
     hub.AddFormat(std::make_unique<NUueFormat>());
+    hub.AddFormat(std::make_unique<NExtFormat>());
+    hub.AddFormat(std::make_unique<NCramfsFormat>());
+    hub.AddFormat(std::make_unique<NPartitionFormat>());
     hub.AddFormat(std::make_unique<NFatFormat>());
     hub.AddFormat(std::make_unique<NZipFormat>());
 

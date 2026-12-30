@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QGraphicsOpacityEffect>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPointer>
@@ -101,9 +102,10 @@ NMainWindow::NMainWindow(NArchiveHub* hub, const NAppConfig* config, QWidget* pa
 
     connect(hub, &NArchiveHub::stateChanged, this, &NMainWindow::OnStateChanged);
     connect(hub, &NArchiveHub::archiveOpened, this, &NMainWindow::OnArchiveOpened);
-    connect(hub, &NArchiveHub::extractProgressed, this, &NMainWindow::OnExtractProgressed);
+    connect(hub, &NArchiveHub::progressed, this, &NMainWindow::OnProgressed);
     connect(hub, &NArchiveHub::extractFinished, this, &NMainWindow::OnExtractFinished);
-    connect(hub, &NArchiveHub::extractCanceled, this, &NMainWindow::OnExtractCanceled);
+    connect(hub, &NArchiveHub::jobCanceled, this, &NMainWindow::OnJobCanceled);
+    connect(hub, &NArchiveHub::passwordNeeded, this, &NMainWindow::OnPasswordNeeded);
     connect(hub, &NArchiveHub::failed, this, &NMainWindow::OnFailed);
 
     const QSettings settings(NAppPaths::GetUiSettingsFile(), QSettings::IniFormat);
@@ -245,8 +247,8 @@ void NMainWindow::OnStateChanged(NJobState state)
     this->ui->openAction->setEnabled(isIdle);
     this->ui->extractAction->setEnabled(isIdle && !this->currentArchive.isEmpty());
     this->ui->chooseButton->setEnabled(isIdle);
-    this->ui->cancelAction->setEnabled(state == NJobState::EXTRACTING);
-    this->ui->cancelAction->setVisible(state == NJobState::EXTRACTING);
+    this->ui->cancelAction->setEnabled(!isIdle);
+    this->ui->cancelAction->setVisible(!isIdle);
 
     switch(state)
     {
@@ -259,6 +261,10 @@ void NMainWindow::OnStateChanged(NJobState state)
     case NJobState::EXTRACTING:
         this->ui->zipperBar->SetProgress(0);
         this->ui->statusLabel->setText(Text("status.extracting"));
+        break;
+    case NJobState::PACKING:
+        this->ui->zipperBar->SetProgress(0);
+        this->ui->statusLabel->setText(Text("status.packing"));
         break;
     }
 }
@@ -279,7 +285,7 @@ void NMainWindow::OnArchiveOpened(const QString& archivePath, const QList<NArchi
     FadeIn(this->ui->listPage);
 }
 
-void NMainWindow::OnExtractProgressed(int percent)
+void NMainWindow::OnProgressed(int percent)
 {
     this->ui->zipperBar->SetProgress(percent);
 }
@@ -294,10 +300,26 @@ void NMainWindow::OnExtractFinished(const QString& targetDir)
     }
 }
 
-void NMainWindow::OnExtractCanceled()
+void NMainWindow::OnJobCanceled()
 {
     this->ui->zipperBar->SetProgress(0);
     this->ui->statusLabel->setText(Text("status.canceled"));
+}
+
+void NMainWindow::OnPasswordNeeded(const QString& archivePath, bool isWrong)
+{
+    this->ui->zipperBar->SetProgress(0);
+    const QString prompt = Text(isWrong ? "password.wrong" : "password.prompt", QFileInfo(archivePath).fileName());
+    QInputDialog dialog(this);
+    dialog.setWindowTitle(Text("password.title"));
+    dialog.setLabelText(prompt);
+    dialog.setTextEchoMode(QLineEdit::Password);
+    dialog.setOkButtonText(Text("dialog.ok"));
+    dialog.setCancelButtonText(Text("dialog.cancel"));
+    if(dialog.exec() == QDialog::Accepted && !dialog.textValue().isEmpty())
+    {
+        this->hub->EnterPassword(dialog.textValue());
+    }
 }
 
 void NMainWindow::OnFailed(const QString& error)

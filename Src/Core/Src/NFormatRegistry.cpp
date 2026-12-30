@@ -1,0 +1,76 @@
+#include "NFormatRegistry.h"
+
+#include "N7zFormat.h"
+#include "N7zWriter.h"
+#include "NAceFormat.h"
+#include "NAlzFormat.h"
+#include "NAmigaLzxFormat.h"
+#include "NArFormat.h"
+#include "NArcFormat.h"
+#include "NArchiveHub.h"
+#include "NArjFormat.h"
+#include "NCabFormat.h"
+#include "NChmFormat.h"
+#include "NCompoundFormat.h"
+#include "NCpioFormat.h"
+#include "NEggFormat.h"
+#include "NFatFormat.h"
+#include "NIsoFormat.h"
+#include "NLzhFormat.h"
+#include "NRarFormat.h"
+#include "NRpmFormat.h"
+#include "NSquashFormat.h"
+#include "NSqueezeFormat.h"
+#include "NSqzFormat.h"
+#include "NStreamFormat.h"
+#include "NStreamWriter.h"
+#include "NTarFormat.h"
+#include "NTarWriter.h"
+#include "NUueFormat.h"
+#include "NWimFormat.h"
+#include "NXarFormat.h"
+#include "NZipFormat.h"
+#include "NZipWriter.h"
+#include "NZooFormat.h"
+
+namespace NoAdZip
+{
+
+void NFormatRegistry::Register(NArchiveHub& hub)
+{
+    // The first match wins. Zip comes last, because it also finds archives that start in the middle of a file.
+    hub.AddFormat(std::make_unique<N7zFormat>());
+    hub.AddFormat(std::make_unique<NCabFormat>());
+    hub.AddFormat(std::make_unique<NLzhFormat>());
+    hub.AddFormat(std::make_unique<NArjFormat>());
+    hub.AddFormat(std::make_unique<NRarFormat>());
+    hub.AddFormat(std::make_unique<NWimFormat>());
+    hub.AddFormat(std::make_unique<NChmFormat>());
+    hub.AddFormat(std::make_unique<NCompoundFormat>());
+    hub.AddFormat(std::make_unique<NSquashFormat>());
+    hub.AddFormat(std::make_unique<NAceFormat>());
+    hub.AddFormat(std::make_unique<NXarFormat>());
+    hub.AddFormat(std::make_unique<NIsoFormat>());
+    hub.AddFormat(std::make_unique<NAlzFormat>());
+    hub.AddFormat(std::make_unique<NEggFormat>());
+    hub.AddFormat(std::make_unique<NRpmFormat>());
+    hub.AddFormat(std::make_unique<NArFormat>());
+    hub.AddFormat(std::make_unique<NStreamFormat>());
+    hub.AddFormat(std::make_unique<NCpioFormat>());
+    hub.AddFormat(std::make_unique<NTarFormat>());
+    hub.AddFormat(std::make_unique<NArcFormat>());
+    hub.AddFormat(std::make_unique<NSqueezeFormat>());
+    hub.AddFormat(std::make_unique<NZooFormat>());
+    hub.AddFormat(std::make_unique<NAmigaLzxFormat>());
+    hub.AddFormat(std::make_unique<NSqzFormat>());
+    hub.AddFormat(std::make_unique<NUueFormat>());
+    hub.AddFormat(std::make_unique<NFatFormat>());
+    hub.AddFormat(std::make_unique<NZipFormat>());
+
+    hub.AddWriter(std::make_unique<NZipWriter>());
+    hub.AddWriter(std::make_unique<N7zWriter>());
+    hub.AddWriter(std::make_unique<NTarWriter>());
+    hub.AddWriter(std::make_unique<NStreamWriter>());
+}
+
+}

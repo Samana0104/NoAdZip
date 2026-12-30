@@ -1,0 +1,157 @@
+#include "NUueFormat.h"
+
+#include "NFileSource.h"
+#include "NNameDecoder.h"
+#include "NPackedReader.h"
+#include "NUnixMode.h"
+#include "NUuDecoder.h"
+
+namespace NoAdZip
+{
+
+namespace
+{
+
+struct NUueItem
+{
+    NUuKind kind = NUuKind::UU;
+    quint32 mode = 0;
+    QByteArray name;
+};
+
+// Reads the lines of a text file.
+class NLineReader final
+{
+public:
+    explicit NLineReader(const NFileReader& file)
+        : file(file)
+    {
+    }
+
+    // Returns nullopt at the end of the file.
+    [[nodiscard]] std::optional<QByteArray> ReadLine()
+    {
+        constexpr size_t READ_SIZE = 256 * 1024;
+        qsizetype end = this->buffer.indexOf('\n', this->position);
+        while(end < 0)
+        {
+            this->buffer.remove(0, this->position);
+            this->bufferOffset += static_cast<quint64>(this->position);
+            this->position = 0;
+            const QByteArray more = this->file.Peek(this->bufferOffset + static_cast<quint64>(this->buffer.size()), READ_SIZE);
+            const bool isLast = more.isEmpty() || this->buffer.size() > static_cast<qsizetype>(READ_SIZE); // lines are never that long
+            if(isLast)
+            {
+                return std::nullopt;
+            }
+            this->buffer += more;
+            end = this->buffer.indexOf('\n');
+        }
+        QByteArray line = this->buffer.sliced(this->position, end - this->position);
+        if(line.endsWith('\r'))
+        {
+            line.chop(1);
+        }
+        this->position = end + 1;
+        return line;
+    }
+
+    // The offset of the next line in the file
+    [[nodiscard]] quint64 GetOffset() const
+    {
+        return this->bufferOffset + static_cast<quint64>(this->position);
+    }
+
+private:
+    const NFileReader& file;
+    QByteArray buffer;
+    quint64 bufferOffset = 0;
+    qsizetype position = 0;
+};
+
+// "begin 644 name" or "begin-base64 644 name"
+std::optional<NUueItem> ParseBegin(const QByteArray& line)
+{
+    const bool isBase64 = line.startsWith("begin-base64 ");
+    if(!isBase64 && !line.startsWith("begin "))
+    {
+        return std::nullopt;
+    }
+    const qsizetype modeStart = line.indexOf(' ') + 1;
+    const qsizetype modeEnd = line.indexOf(' ', modeStart);
+    if(modeEnd < 0)
+    {
+        return std::nullopt;
+    }
+    bool isNumber = false;
+    NUueItem item;
+    item.kind = isBase64 ? NUuKind::BASE64 : NUuKind::UU;
+    item.mode = line.sliced(modeStart, modeEnd - modeStart).toUInt(&isNumber, 8);
+    item.name = line.sliced(modeEnd + 1).trimmed();
+    return isNumber && modeEnd - modeStart >= 3 && !item.name.isEmpty() ? std::optional(item) : std::nullopt;
+}
+
+}
+
+QStringList NUueFormat::GetSuffixes() const
+{
+    return { QStringLiteral("uue"), QStringLiteral("uu") };
+}
+
+bool NUueFormat::IsMatch(const NFileReader& file) const
+{
+    constexpr quint64 MAX_SEARCH = 64 * 1024; // mail headers can come first
+    NLineReader lines(file);
+    bool isMatch = false;
+    while(!isMatch && lines.GetOffset() < MAX_SEARCH)
+    {
+        const std::optional<QByteArray> line = lines.ReadLine();
+        if(!line || line->contains('\0'))
+        {
+            break;
+        }
+        const std::optional<NUueItem> item = ParseBegin(*line);
+        if(item)
+        {
+            const std::optional<QByteArray> next = lines.ReadLine();
+            isMatch = next && (NUuDecoder::IsEnd(*next, item->kind) || NUuDecoder::DecodeLine(*next, item->kind).has_value());
+        }
+    }
+    return isMatch;
+}
+
+NArchiveReaderPtr NUueFormat::Open(const NFileReaderPtr& file) const
+{
+    auto reader = std::make_unique<NPackedReader>();
+    NLineReader lines(*file);
+    while(const std::optional<QByteArray> line = lines.ReadLine())
+    {
+        const std::optional<NUueItem> item = ParseBegin(*line);
+        if(!item)
+        {
+            continue;
+        }
+        const quint64 start = lines.GetOffset();
+        qint64 size = 0;
+        bool isInData = true;
+        while(isInData)
+        {
+            const std::optional<QByteArray> dataLine = lines.ReadLine();
+            const std::optional<QByteArray> data = dataLine ? NUuDecoder::DecodeLine(*dataLine, item->kind) : std::nullopt;
+            isInData = data && !NUuDecoder::IsEnd(*dataLine, item->kind);
+            size += isInData ? data->size() : 0;
+        }
+        NArchiveEntry entry;
+        entry.path = NNameDecoder::Decode(item->name);
+        entry.size = size;
+        entry.isExecutable = NUnixMode(item->mode).IsExecutable();
+        reader->AddFile(std::move(entry), std::nullopt, std::nullopt, [file, start, kind = item->kind]
+                        {
+                            NSourcePtr source = std::make_unique<NUuDecoder>(MakeInput(std::make_unique<NFileSource>(file, start, file->GetSize() - start)), kind);
+                            return source;
+                        });
+    }
+    return reader;
+}
+
+}

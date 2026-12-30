@@ -11,6 +11,7 @@
 #include "NCsvTranslator.h"
 #include "NDataManager.h"
 #include "NDefine.h"
+#include "NFormatRegistry.h"
 #include "NMainWindow.h"
 
 namespace NoAdZip
@@ -45,7 +46,7 @@ bool NApplication::Initialize()
     QCoreApplication::installTranslator(new NCsvTranslator(this));
 
     this->archiveHub = new NArchiveHub(this);
-    RegisterBackends();
+    NFormatRegistry::Register(*this->archiveHub);
 
     ApplyStyle();
     this->mainWindow = std::make_unique<NMainWindow>(this->archiveHub, &this->appConfig);
@@ -72,12 +73,6 @@ void NApplication::ApplyStyle()
     {
         qApp->setStyleSheet(QString::fromUtf8(styleFile.readAll()));
     }
-}
-
-void NApplication::RegisterBackends()
-{
-    // TODO: Register NArchiveBackend implementations here once the archive library is chosen.
-    //   this->archiveHub->AddBackend(std::make_unique<NZipBackend>());
 }
 
 }

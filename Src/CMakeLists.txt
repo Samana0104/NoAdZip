@@ -1,30 +1,74 @@
 # Collects everything in Src/<layer>/Inc and Src/<layer>/Src.
 # New files are picked up automatically by the next build.
-file(GLOB app_sources CONFIGURE_DEPENDS main.cpp */Inc/*.h */Src/*.cpp)
-file(GLOB app_include_dirs CONFIGURE_DEPENDS */Inc)
+# Layers without a UI go into a static library, so that the tests can use them without the app.
+set(app_layers App Ui)
+file(GLOB layer_dirs CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *)
+foreach(layer IN LISTS layer_dirs)
+    if(IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${layer})
+        file(GLOB layer_sources CONFIGURE_DEPENDS ${layer}/Inc/*.h ${layer}/Src/*.cpp)
+        if(layer IN_LIST app_layers)
+            list(APPEND app_sources ${layer_sources})
+            list(APPEND app_include_dirs ${layer}/Inc)
+        else()
+            list(APPEND engine_sources ${layer_sources})
+            list(APPEND engine_include_dirs ${layer}/Inc)
+        endif()
+    endif()
+endforeach()
 
-qt_add_executable(NoAdZip ${app_sources})
-if(WIN32)
-    target_sources(NoAdZip PRIVATE NoAdZip.rc)
+qt_add_library(NoAdZipEngine STATIC ${engine_sources})
+target_include_directories(NoAdZipEngine PUBLIC ${engine_include_dirs})
+target_compile_definitions(NoAdZipEngine PUBLIC NOADZIP_VERSION="${PROJECT_VERSION}")
+target_compile_options(NoAdZipEngine PRIVATE -Wall -Wextra)
+target_link_libraries(NoAdZipEngine PUBLIC Qt6::Core)
+if(APPLE)
+    target_link_libraries(NoAdZipEngine PRIVATE iconv)   # CP949 names; part of libc on Linux
 endif()
-target_include_directories(NoAdZip PRIVATE ${app_include_dirs})
-target_compile_definitions(NoAdZip PRIVATE NOADZIP_VERSION="${PROJECT_VERSION}")
-target_compile_options(NoAdZip PRIVATE -Wall -Wextra)
 # Standard headers are included only here. Add newly used ones to this list.
-target_precompile_headers(NoAdZip PRIVATE
+target_precompile_headers(NoAdZipEngine PRIVATE
+    <algorithm>
+    <array>
     <atomic>
+    <bit>
+    <cmath>
+    <condition_variable>
     <cstdlib>
+    <cstring>
+    <deque>
+    <exception>
     <functional>
+    <future>
     <initializer_list>
+    <limits>
     <memory>
     <mutex>
+    <numeric>
+    <optional>
+    <ranges>
     <shared_mutex>
+    <span>
+    <thread>
+    <type_traits>
     <utility>
     <vector>
 )
 
+qt_add_executable(NoAdZip main.cpp ${app_sources})
+if(WIN32)
+    target_sources(NoAdZip PRIVATE NoAdZip.rc)
+endif()
+target_include_directories(NoAdZip PRIVATE ${app_include_dirs})
+target_compile_options(NoAdZip PRIVATE -Wall -Wextra)
+target_precompile_headers(NoAdZip PRIVATE $<TARGET_PROPERTY:NoAdZipEngine,PRECOMPILE_HEADERS>)
+
 # Res/... is available in the app as :/Res/...
-file(GLOB_RECURSE app_resources CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/Res/*)
+file(GLOB_RECURSE engine_resources CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/Res/Data/* ${PROJECT_SOURCE_DIR}/Res/Locale/*)
+qt_add_resources(NoAdZipEngine engine_res
+    PREFIX /
+    BASE ${PROJECT_SOURCE_DIR}
+    FILES ${engine_resources}
+)
+file(GLOB_RECURSE app_resources CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/Res/Icons/* ${PROJECT_SOURCE_DIR}/Res/Style/*)
 qt_add_resources(NoAdZip app_res
     PREFIX /
     BASE ${PROJECT_SOURCE_DIR}
@@ -37,7 +81,7 @@ set_target_properties(NoAdZip PROPERTIES
     MACOSX_BUNDLE ON
     WIN32_EXECUTABLE $<NOT:$<CONFIG:Debug>>   # keep the console in Debug to see qDebug output
 )
-target_link_libraries(NoAdZip PRIVATE Qt6::Widgets Qt6::Svg)
+target_link_libraries(NoAdZip PRIVATE NoAdZipEngine Qt6::Widgets Qt6::Svg)
 
 # Deploy: cmake --workflow --preset dist  (output: build/dist on Windows, build/<os>-dist on Linux and macOS)
 # Collects the executable, Qt libraries, and plugins so the app runs on PCs without Qt.

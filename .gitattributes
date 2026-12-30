@@ -1,0 +1,3 @@
+# Never change line endings in archives and tables.
+Res/Data/**       -text
+Tests/Data/**     -text

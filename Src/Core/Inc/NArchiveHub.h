@@ -3,7 +3,9 @@
 #include <QObject>
 #include <QThreadPool>
 
-#include "NArchiveBackend.h"
+#include "NArchiveFormat.h"
+#include "NArchiveWriter.h"
+#include "NExtractor.h"
 
 namespace NoAdZip
 {
@@ -12,10 +14,11 @@ enum class NJobState
 {
     IDLE,
     LISTING,
-    EXTRACTING
+    EXTRACTING,
+    PACKING
 };
 
-// Picks the backend for a file, runs it on a worker thread, and reports the result through signals.
+// Picks the format for a file, reads it on worker threads, and reports the result through signals.
 // Only one job runs at a time. Requests made while busy are ignored.
 class NArchiveHub final : public QObject
 {
@@ -24,30 +27,78 @@ public:
     explicit NArchiveHub(QObject* parent = nullptr);
     ~NArchiveHub() override;
 
-    void AddBackend(std::unique_ptr<NArchiveBackend> backend);
+    void AddFormat(std::unique_ptr<NArchiveFormat> format);
+    void AddWriter(std::unique_ptr<NArchiveWriter> writer);
     [[nodiscard]] QStringList GetSuffixes() const;
+    // The extensions of archives that Pack can write
+    [[nodiscard]] QStringList GetPackSuffixes() const;
     [[nodiscard]] NJobState GetState() const;
 
     void OpenArchive(const QString& archivePath);
     void Extract(const QString& archivePath, const QString& targetDir);
-    void Cancel(); // only extraction can be canceled
+    // Makes a new archive from files and folders. The extension of archivePath decides the format.
+    // An empty password means no encryption.
+    void Pack(const QStringList& paths, const QString& archivePath, NoAdZip::NPackLevel level, const QString& newPassword);
+    void Cancel();
+    // Answers passwordNeeded: does the last job again with this password.
+    void EnterPassword(const QString& newPassword);
 
 signals:
     void stateChanged(NoAdZip::NJobState state);
     void archiveOpened(const QString& archivePath, const QList<NoAdZip::NArchiveEntry>& entries);
-    void extractProgressed(int percent);
+    void progressed(int percent);
     void extractFinished(const QString& targetDir);
-    void extractCanceled();
+    void packFinished(const QString& archivePath);
+    void jobCanceled();
+    // The archive needs a password. isWrong: the last one did not work.
+    void passwordNeeded(const QString& archivePath, bool isWrong);
     void failed(const QString& error);
 
 private:
-    // Emits failed and returns nullptr if the file cannot be used
-    [[nodiscard]] const NArchiveBackend* FindBackend(const QString& archivePath);
-    void SetState(NJobState newState);
-    void OnListed(const QString& archivePath, const NListResult& result);
-    void OnExtracted(const QString& targetDir, const NExtractResult& result);
+    struct NOpenArchive
+    {
+        QString path;
+        NFileReaderPtr file;
+        NArchiveReaderPtr reader;
+    };
+    using NOpenArchivePtr = std::shared_ptr<const NOpenArchive>;
 
-    std::vector<std::unique_ptr<NArchiveBackend>> backends;
+    struct NOpenResult
+    {
+        NOpenArchivePtr archive;
+        QString error;
+        std::optional<NArchiveErrorKind> passwordProblem;
+    };
+
+    // These run on the worker thread. Open throws NArchiveError.
+    [[nodiscard]] NOpenArchivePtr Open(const QString& archivePath, const QString& archivePassword) const;
+    [[nodiscard]] const NArchiveFormat* FindFormat(const NFileReader& file) const;
+    [[nodiscard]] NExtractResult RunExtract(NOpenArchivePtr archive, const QString& archivePath, const QString& targetDir, const QString& archivePassword);
+
+    struct NWriterChoice
+    {
+        const NArchiveWriter* writer = nullptr;
+        QString suffix;
+    };
+    [[nodiscard]] NWriterChoice FindWriter(const QString& archivePath) const;
+    // Returns an error message, or an empty string.
+    [[nodiscard]] QString RunPack(const QStringList& paths, const QString& archivePath, NPackLevel level, const QString& archivePassword);
+    // Reports the progress if it has changed. Called from several threads.
+    void ReportProgress(std::atomic_int& lastPercent, quint64 doneSize, quint64 totalSize);
+
+    [[nodiscard]] bool StartJob(const QString& archivePath, NJobState newState);
+    void SetState(NJobState newState);
+    void OnListed(const NOpenResult& result);
+    void ReportFailure(const QString& error, std::optional<NArchiveErrorKind> passwordProblem);
+    void OnExtracted(const QString& targetDir, const NExtractResult& result);
+    void OnPacked(const QString& archivePath, const QString& error);
+
+    std::vector<std::unique_ptr<NArchiveFormat>> formats;
+    std::vector<std::unique_ptr<NArchiveWriter>> writers;
+    NOpenArchivePtr openArchive; // the last opened archive, so extracting does not have to read the list again
+    QString password;            // for the archive in lastArchive
+    QString lastArchive;
+    QString lastTargetDir; // empty if the last job was to open the archive
     NJobState state = NJobState::IDLE;
     std::atomic_bool isCancelRequested = false;
     QThreadPool workerPool;

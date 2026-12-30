@@ -41,9 +41,10 @@ private:
     void OnExtractClicked();
     void OnStateChanged(NJobState state);
     void OnArchiveOpened(const QString& archivePath, const QList<NArchiveEntry>& entries);
-    void OnExtractProgressed(int percent);
+    void OnProgressed(int percent);
     void OnExtractFinished(const QString& targetDir);
-    void OnExtractCanceled();
+    void OnJobCanceled();
+    void OnPasswordNeeded(const QString& archivePath, bool isWrong);
     void OnFailed(const QString& error);
 
     std::unique_ptr<Ui::NMainWindow> ui;

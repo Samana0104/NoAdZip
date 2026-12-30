@@ -1,0 +1,184 @@
+#include "NPackedReader.h"
+
+#include <QHash>
+
+#include "NEntrySource.h"
+#include "NMemorySource.h"
+#include "NSparseSource.h"
+
+namespace NoAdZip
+{
+
+void NPackedReader::AddStream(NOpenStream open, quint64 memory)
+{
+    this->streams.push_back({ std::move(open), {} });
+    this->maxMemory = std::max(this->maxMemory, memory);
+}
+
+void NPackedReader::AddFile(NArchiveEntry entry, NPackedFile file)
+{
+    this->entries.push_back(std::move(entry));
+    this->streams.back().files.push_back({ this->entries.size() - 1, std::move(file) });
+}
+
+void NPackedReader::AddFile(NArchiveEntry entry, std::optional<quint64> size, std::optional<quint32> crc, NOpenStream open, quint64 memory)
+{
+    AddStream(std::move(open), memory);
+    AddFile(std::move(entry), NPackedFile{ 0, size, crc, {}, {} });
+}
+
+void NPackedReader::AddEntry(NArchiveEntry entry)
+{
+    if(entry.isDirectory || !entry.linkTarget.isEmpty())
+    {
+        this->entries.push_back(std::move(entry));
+    }
+    else
+    {
+        AddFile(std::move(entry), 0, std::nullopt, []
+                {
+                    NSourcePtr source = std::make_unique<NMemorySource>(QByteArray());
+                    return source;
+                });
+    }
+}
+
+void NPackedReader::MakeHardLink(qsizetype entry, qsizetype target)
+{
+    NArchiveEntry& link = this->entries[entry];
+    link.isHardLink = true;
+    link.linkTarget = this->entries.at(target).path;
+    link.size = this->entries.at(target).size;
+}
+
+void NPackedReader::RemoveReplaced()
+{
+    QHash<QString, qsizetype> lastEntries;
+    lastEntries.reserve(this->entries.size());
+    for(qsizetype index = 0; index < this->entries.size(); index++)
+    {
+        lastEntries.insert(this->entries.at(index).path, index);
+    }
+    if(lastEntries.size() == this->entries.size())
+    {
+        return;
+    }
+
+    QList<NArchiveEntry> kept;
+    std::vector<qsizetype> newIndexes(static_cast<size_t>(this->entries.size()), -1);
+    for(qsizetype index = 0; index < this->entries.size(); index++)
+    {
+        if(lastEntries.value(this->entries.at(index).path) == index)
+        {
+            newIndexes[static_cast<size_t>(index)] = kept.size();
+            kept.push_back(this->entries.at(index));
+        }
+    }
+    this->entries = std::move(kept);
+    for(NStream& stream : this->streams)
+    {
+        for(NFileItem& item : stream.files)
+        {
+            item.entry = newIndexes[static_cast<size_t>(item.entry)];
+        }
+        std::erase_if(stream.files, [](const NFileItem& item)
+                      {
+                          return item.entry < 0;
+                      });
+    }
+}
+
+void NPackedReader::SetListError(const NArchiveError& error)
+{
+    this->listError = error;
+}
+
+size_t NPackedReader::GetGroupCount() const
+{
+    return this->streams.size();
+}
+
+quint64 NPackedReader::GetGroupMemory() const
+{
+    return this->maxMemory;
+}
+
+std::optional<NArchiveError> NPackedReader::GetListError() const
+{
+    return this->listError;
+}
+
+void NPackedReader::CheckPassword() const
+{
+    // Some formats cannot tell a wrong password before the data makes no sense, so unpack the start of a file.
+    constexpr size_t MAX_CHECK_SIZE = 1024 * 1024;
+    const auto stream = std::ranges::find_if(this->streams, [this](const NStream& candidate)
+                                             {
+                                                 return !candidate.files.empty() && this->entries.at(candidate.files.front().entry).isEncrypted;
+                                             });
+    if(stream == this->streams.end())
+    {
+        return;
+    }
+    try
+    {
+        const NFileItem& item = stream->files.front();
+        const NSourcePtr source = stream->open();
+        NEntrySource data(*source, item.file.size, item.file.crc);
+        const auto buffer = std::make_unique_for_overwrite<quint8[]>(MAX_CHECK_SIZE);
+        static_cast<void>(data.ReadFully(buffer.get(), MAX_CHECK_SIZE));
+    }
+    catch(const NArchiveError& error)
+    {
+        if(error.GetKind() == NArchiveErrorKind::DAMAGED || error.GetKind() == NArchiveErrorKind::CHECKSUM)
+        {
+            throw NArchiveError(NArchiveErrorKind::WRONG_PASSWORD);
+        }
+        if(error.GetKind() == NArchiveErrorKind::ENCRYPTED || error.GetKind() == NArchiveErrorKind::WRONG_PASSWORD)
+        {
+            throw;
+        }
+        // The rest is not about the password. Extracting reports it.
+    }
+}
+
+void NPackedReader::ReadGroup(size_t group, NEntrySink& sink) const
+{
+    const NStream& stream = this->streams[group];
+    if(stream.files.empty())
+    {
+        return;
+    }
+    const NSourcePtr source = stream.open();
+    quint64 position = 0;
+    for(const NFileItem& item : stream.files)
+    {
+        const NArchiveEntry& entry = this->entries.at(item.entry);
+        if(entry.isHardLink)
+        {
+            continue;
+        }
+        if(item.file.offset > position)
+        {
+            source->Skip(item.file.offset - position);
+        }
+        NEntrySource data(*source, item.file.size, item.file.crc);
+        if(!item.file.sha1.isEmpty())
+        {
+            data.SetChecksum(std::make_unique<NHashChecksum>(QCryptographicHash::Sha1, item.file.sha1));
+        }
+        if(item.file.pieces.empty())
+        {
+            sink.WriteEntry(item.entry, data);
+        }
+        else
+        {
+            NSparseSource sparse(data, item.file.pieces, static_cast<quint64>(entry.size));
+            sink.WriteEntry(item.entry, sparse);
+        }
+        data.SkipRest();
+        position = item.file.offset + item.file.size.value_or(0);
+    }
+}
+
+}

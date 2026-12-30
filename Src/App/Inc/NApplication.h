@@ -22,7 +22,6 @@ public:
 
 private:
     void ApplyStyle();
-    void RegisterBackends();
 
     NAppConfig appConfig;
     NArchiveHub* archiveHub = nullptr;

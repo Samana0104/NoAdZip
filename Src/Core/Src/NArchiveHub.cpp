@@ -4,6 +4,7 @@
 #include <QFileInfo>
 
 #include "NDataManager.h"
+#include "NPackCollector.h"
 
 namespace NoAdZip
 {
@@ -13,7 +14,7 @@ namespace
 
 constexpr int MAX_PERCENT = 100;
 
-int ToPercent(qint64 doneBytes, qint64 totalBytes)
+int ToPercent(quint64 doneBytes, quint64 totalBytes)
 {
     int percent = 0;
     if(totalBytes > 0)
@@ -22,6 +23,17 @@ int ToPercent(qint64 doneBytes, qint64 totalBytes)
         percent = qBound(0, static_cast<int>(ratio * MAX_PERCENT), MAX_PERCENT);
     }
     return percent;
+}
+
+std::optional<NArchiveErrorKind> GetPasswordProblem(const NArchiveError& error)
+{
+    const NArchiveErrorKind kind = error.GetKind();
+    std::optional<NArchiveErrorKind> problem;
+    if(kind == NArchiveErrorKind::ENCRYPTED || kind == NArchiveErrorKind::WRONG_PASSWORD)
+    {
+        problem = kind;
+    }
+    return problem;
 }
 
 }
@@ -34,24 +46,39 @@ NArchiveHub::NArchiveHub(QObject* parent)
 
 NArchiveHub::~NArchiveHub()
 {
-    // The worker thread uses backends and this, so wait for it before they are destroyed.
+    // The worker thread uses formats and this, so wait for it before they are destroyed.
     Cancel();
     this->workerPool.waitForDone();
 }
 
-void NArchiveHub::AddBackend(std::unique_ptr<NArchiveBackend> backend)
+void NArchiveHub::AddFormat(std::unique_ptr<NArchiveFormat> format)
 {
-    this->backends.push_back(std::move(backend));
+    this->formats.push_back(std::move(format));
 }
 
 QStringList NArchiveHub::GetSuffixes() const
 {
     QStringList suffixes;
-    for(const auto& backend : this->backends)
+    for(const auto& format : this->formats)
     {
-        suffixes << backend->GetSuffixes();
+        suffixes << format->GetSuffixes();
     }
     suffixes.removeDuplicates();
+    return suffixes;
+}
+
+void NArchiveHub::AddWriter(std::unique_ptr<NArchiveWriter> writer)
+{
+    this->writers.push_back(std::move(writer));
+}
+
+QStringList NArchiveHub::GetPackSuffixes() const
+{
+    QStringList suffixes;
+    for(const auto& writer : this->writers)
+    {
+        suffixes << writer->GetSuffixes();
+    }
     return suffixes;
 }
 
@@ -62,24 +89,32 @@ NJobState NArchiveHub::GetState() const
 
 void NArchiveHub::OpenArchive(const QString& archivePath)
 {
-    if(this->state != NJobState::IDLE)
+    if(!StartJob(archivePath, NJobState::LISTING))
     {
         return;
     }
-    const NArchiveBackend* backend = FindBackend(archivePath);
-    if(!backend)
-    {
-        return;
-    }
-
-    SetState(NJobState::LISTING);
-    this->workerPool.start([this, backend, archivePath]
+    this->openArchive.reset();
+    this->lastTargetDir.clear();
+    this->workerPool.start([this, archivePath, archivePassword = this->password]
                            {
-                               const NListResult result = backend->List(archivePath);
+                               NOpenResult result;
+                               try
+                               {
+                                   result.archive = Open(archivePath, archivePassword);
+                               }
+                               catch(const NArchiveError& error)
+                               {
+                                   result.error = error.GetMessageText();
+                                   result.passwordProblem = GetPasswordProblem(error);
+                               }
+                               catch(const std::exception&)
+                               {
+                                   result.error = NArchiveError(NArchiveErrorKind::TOO_LARGE).GetMessageText(); // out of memory
+                               }
                                QMetaObject::invokeMethod(
-                                   this, [this, archivePath, result]
+                                   this, [this, result]
                                    {
-                                       OnListed(archivePath, result);
+                                       OnListed(result);
                                    },
                                    Qt::QueuedConnection);
                            });
@@ -87,38 +122,14 @@ void NArchiveHub::OpenArchive(const QString& archivePath)
 
 void NArchiveHub::Extract(const QString& archivePath, const QString& targetDir)
 {
-    if(this->state != NJobState::IDLE)
+    if(!StartJob(archivePath, NJobState::EXTRACTING))
     {
         return;
     }
-    const NArchiveBackend* backend = FindBackend(archivePath);
-    if(!backend)
-    {
-        return;
-    }
-
-    this->isCancelRequested = false;
-    SetState(NJobState::EXTRACTING);
-    this->workerPool.start([this, backend, archivePath, targetDir]
+    this->lastTargetDir = targetDir;
+    this->workerPool.start([this, archive = this->openArchive, archivePath, targetDir, archivePassword = this->password]
                            {
-                               int lastPercent = -1;
-                               const NProgressCallback onProgress = [this, &lastPercent](qint64 doneBytes, qint64 totalBytes)
-                               {
-                                   // Report only when the value changes, so events do not pile up in the UI.
-                                   const int percent = ToPercent(doneBytes, totalBytes);
-                                   if(percent != lastPercent)
-                                   {
-                                       lastPercent = percent;
-                                       QMetaObject::invokeMethod(
-                                           this, [this, percent]
-                                           {
-                                               emit extractProgressed(percent);
-                                           },
-                                           Qt::QueuedConnection);
-                                   }
-                                   return !this->isCancelRequested;
-                               };
-                               const NExtractResult result = backend->Extract(archivePath, targetDir, onProgress);
+                               const NExtractResult result = RunExtract(archive, archivePath, targetDir, archivePassword);
                                QMetaObject::invokeMethod(
                                    this, [this, targetDir, result]
                                    {
@@ -128,31 +139,230 @@ void NArchiveHub::Extract(const QString& archivePath, const QString& targetDir)
                            });
 }
 
+void NArchiveHub::Pack(const QStringList& paths, const QString& archivePath, NPackLevel level, const QString& newPassword)
+{
+    if(this->state != NJobState::IDLE || paths.isEmpty())
+    {
+        return;
+    }
+    this->isCancelRequested = false;
+    this->openArchive.reset(); // it may be the file that is replaced
+    SetState(NJobState::PACKING);
+    this->workerPool.start([this, paths, archivePath, level, newPassword]
+                           {
+                               const QString error = RunPack(paths, archivePath, level, newPassword);
+                               QMetaObject::invokeMethod(
+                                   this, [this, archivePath, error]
+                                   {
+                                       OnPacked(archivePath, error);
+                                   },
+                                   Qt::QueuedConnection);
+                           });
+}
+
+void NArchiveHub::EnterPassword(const QString& newPassword)
+{
+    if(this->state != NJobState::IDLE || this->lastArchive.isEmpty())
+    {
+        return;
+    }
+    this->password = newPassword;
+    // Copies, because the jobs change the members.
+    const QString archivePath = this->lastArchive;
+    const QString targetDir = this->lastTargetDir;
+    if(targetDir.isEmpty())
+    {
+        OpenArchive(archivePath);
+    }
+    else
+    {
+        Extract(archivePath, targetDir);
+    }
+}
+
 void NArchiveHub::Cancel()
 {
     this->isCancelRequested = true;
 }
 
-const NArchiveBackend* NArchiveHub::FindBackend(const QString& archivePath)
+NArchiveHub::NOpenArchivePtr NArchiveHub::Open(const QString& archivePath, const QString& archivePassword) const
 {
-    const QFileInfo file(archivePath);
-    if(!file.isFile())
+    auto archive = std::make_shared<NOpenArchive>();
+    archive->path = archivePath;
+    archive->file = std::make_shared<NFileReader>(archivePath, &this->isCancelRequested);
+    archive->file->SetPassword(archivePassword);
+    const NArchiveFormat* format = FindFormat(*archive->file);
+    if(!format)
     {
-        emit failed(Text("error.notFound", QDir::toNativeSeparators(archivePath)));
-        return nullptr;
+        throw NArchiveError(NArchiveErrorKind::UNSUPPORTED, QFileInfo(archivePath).fileName());
     }
-    for(const auto& backend : this->backends)
+    archive->reader = format->Open(archive->file);
+    archive->file->Release();
+    return archive;
+}
+
+const NArchiveFormat* NArchiveHub::FindFormat(const NFileReader& file) const
+{
+    for(const auto& format : this->formats)
     {
-        for(const QString& suffix : backend->GetSuffixes())
+        if(format->IsMatch(file))
         {
-            if(file.fileName().endsWith(QLatin1Char('.') + suffix, Qt::CaseInsensitive))
+            return format.get();
+        }
+    }
+    return nullptr;
+}
+
+NExtractResult NArchiveHub::RunExtract(NOpenArchivePtr archive, const QString& archivePath, const QString& targetDir,
+                                       const QString& archivePassword)
+{
+    NExtractResult result;
+    try
+    {
+        if(!archive || archive->path != archivePath)
+        {
+            archive = Open(archivePath, archivePassword);
+        }
+        archive->file->SetPassword(archivePassword);
+        // Ask before any file is written, so that trying again does not write files twice.
+        archive->reader->CheckPassword();
+        const NFileReader& file = *archive->file;
+        file.ResetReadBytes();
+        // The size of the output is often unknown, so the progress is how much of the archive was read.
+        std::atomic_int lastPercent = -1;
+        const NProgressCallback onProgress = [this, &file, &lastPercent]
+        {
+            ReportProgress(lastPercent, file.GetReadBytes(), file.GetSize());
+            return !this->isCancelRequested;
+        };
+        NExtractor extractor(*archive->reader, targetDir, onProgress);
+        result = extractor.Run();
+        file.Release();
+    }
+    catch(const NArchiveError& error)
+    {
+        result.error = error.GetMessageText();
+        result.passwordProblem = GetPasswordProblem(error);
+    }
+    catch(const std::exception&)
+    {
+        result.error = NArchiveError(NArchiveErrorKind::TOO_LARGE).GetMessageText(); // out of memory
+    }
+    return result;
+}
+
+void NArchiveHub::ReportProgress(std::atomic_int& lastPercent, quint64 doneSize, quint64 totalSize)
+{
+    const int percent = ToPercent(doneSize, totalSize);
+    int previous = lastPercent;
+    // Report only when the value grows, so events do not pile up in the UI.
+    while(percent > previous)
+    {
+        if(lastPercent.compare_exchange_weak(previous, percent))
+        {
+            QMetaObject::invokeMethod(
+                this, [this, percent]
+                {
+                    emit progressed(percent);
+                },
+                Qt::QueuedConnection);
+            break;
+        }
+    }
+}
+
+NArchiveHub::NWriterChoice NArchiveHub::FindWriter(const QString& archivePath) const
+{
+    // The longest extension wins: "tar.gz" before "gz".
+    const QString name = QFileInfo(archivePath).fileName().toLower();
+    NWriterChoice choice;
+    for(const auto& writer : this->writers)
+    {
+        const QStringList suffixes = writer->GetSuffixes();
+        for(const QString& suffix : suffixes)
+        {
+            if(suffix.size() > choice.suffix.size() && name.endsWith(QLatin1Char('.') + suffix))
             {
-                return backend.get();
+                choice = { writer.get(), suffix };
             }
         }
     }
-    emit failed(Text("error.unsupported", file.fileName()));
-    return nullptr;
+    return choice;
+}
+
+QString NArchiveHub::RunPack(const QStringList& paths, const QString& archivePath, NPackLevel level, const QString& archivePassword)
+{
+    QString error;
+    try
+    {
+        const NWriterChoice choice = FindWriter(archivePath);
+        if(!choice.writer || (!archivePassword.isEmpty() && !choice.writer->CanEncrypt()))
+        {
+            ThrowUnsupported(QFileInfo(archivePath).fileName());
+        }
+        NPackJob job;
+        job.items = NPackCollector::Collect(paths, archivePath, this->isCancelRequested);
+        job.suffix = choice.suffix;
+        job.level = level;
+        job.password = archivePassword;
+        const bool isSingleFile = job.items.size() == 1 && !job.items.first().isDirectory && !job.items.first().IsLink();
+        if(!choice.writer->CanPackMany() && !isSingleFile)
+        {
+            throw NArchiveError(NArchiveErrorKind::NEEDS_CONTAINER, choice.suffix);
+        }
+
+        quint64 totalSize = 0;
+        for(const NPackItem& item : job.items)
+        {
+            totalSize += NPackInput::GetSize(item);
+        }
+        std::atomic<quint64> doneSize = 0;
+        std::atomic_int lastPercent = -1;
+        const NPackMonitor monitor([&](quint64 packedSize)
+                                   {
+                                       doneSize += packedSize;
+                                       ReportProgress(lastPercent, doneSize, totalSize);
+                                       return !this->isCancelRequested;
+                                   });
+        const NPackInput input(monitor);
+        NFileWriter out(archivePath);
+        choice.writer->Write(job, input, out);
+        if(this->isCancelRequested)
+        {
+            throw NArchiveError(NArchiveErrorKind::CANCELED);
+        }
+        out.Commit();
+    }
+    catch(const NArchiveError& exception)
+    {
+        error = exception.GetMessageText();
+    }
+    catch(const std::exception&)
+    {
+        error = NArchiveError(NArchiveErrorKind::TOO_LARGE).GetMessageText(); // out of memory
+    }
+    return error;
+}
+
+bool NArchiveHub::StartJob(const QString& archivePath, NJobState newState)
+{
+    if(this->state != NJobState::IDLE)
+    {
+        return false;
+    }
+    if(!QFileInfo(archivePath).isFile())
+    {
+        emit failed(Text("error.notFound", QDir::toNativeSeparators(archivePath)));
+        return false;
+    }
+    if(this->lastArchive != archivePath)
+    {
+        this->lastArchive = archivePath;
+        this->password.clear();
+    }
+    this->isCancelRequested = false;
+    SetState(newState);
+    return true;
 }
 
 void NArchiveHub::SetState(NJobState newState)
@@ -161,16 +371,17 @@ void NArchiveHub::SetState(NJobState newState)
     emit stateChanged(newState);
 }
 
-void NArchiveHub::OnListed(const QString& archivePath, const NListResult& result)
+void NArchiveHub::OnListed(const NOpenResult& result)
 {
     SetState(NJobState::IDLE);
-    if(result.isOk)
+    if(result.archive)
     {
-        emit archiveOpened(archivePath, result.entries);
+        this->openArchive = result.archive;
+        emit archiveOpened(result.archive->path, result.archive->reader->GetEntries());
     }
     else
     {
-        emit failed(result.error);
+        ReportFailure(result.error, result.passwordProblem);
     }
 }
 
@@ -181,13 +392,38 @@ void NArchiveHub::OnExtracted(const QString& targetDir, const NExtractResult& re
     {
         emit extractFinished(targetDir);
     }
-    else if(this->isCancelRequested)
+    else
     {
-        emit extractCanceled();
+        ReportFailure(result.error, result.passwordProblem);
+    }
+}
+
+void NArchiveHub::OnPacked(const QString& archivePath, const QString& error)
+{
+    SetState(NJobState::IDLE);
+    if(error.isEmpty())
+    {
+        emit packFinished(archivePath);
     }
     else
     {
-        emit failed(result.error);
+        ReportFailure(error, std::nullopt);
+    }
+}
+
+void NArchiveHub::ReportFailure(const QString& error, std::optional<NArchiveErrorKind> passwordProblem)
+{
+    if(this->isCancelRequested)
+    {
+        emit jobCanceled();
+    }
+    else if(passwordProblem)
+    {
+        emit passwordNeeded(this->lastArchive, *passwordProblem == NArchiveErrorKind::WRONG_PASSWORD);
+    }
+    else
+    {
+        emit failed(error);
     }
 }
 

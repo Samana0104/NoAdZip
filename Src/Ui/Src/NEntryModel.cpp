@@ -49,7 +49,7 @@ QVariant NEntryModel::data(const QModelIndex& index, int role) const
             value = entry.path;
             break;
         case NColumn::SIZE:
-            value = entry.isDirectory ? QString() : QLocale().formattedDataSize(entry.size);
+            value = entry.isDirectory || entry.size == NArchiveEntry::UNKNOWN_SIZE ? QString() : QLocale().formattedDataSize(entry.size);
             break;
         case NColumn::MODIFIED:
             value = QLocale().toString(entry.modified, QLocale::ShortFormat);

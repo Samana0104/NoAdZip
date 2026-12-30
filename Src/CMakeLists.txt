@@ -4,6 +4,9 @@ file(GLOB app_sources CONFIGURE_DEPENDS main.cpp */Inc/*.h */Src/*.cpp)
 file(GLOB app_include_dirs CONFIGURE_DEPENDS */Inc)
 
 qt_add_executable(NoAdZip ${app_sources})
+if(WIN32)
+    target_sources(NoAdZip PRIVATE NoAdZip.rc)
+endif()
 target_include_directories(NoAdZip PRIVATE ${app_include_dirs})
 target_compile_definitions(NoAdZip PRIVATE NOADZIP_VERSION="${PROJECT_VERSION}")
 target_compile_options(NoAdZip PRIVATE -Wall -Wextra)
@@ -12,6 +15,7 @@ target_precompile_headers(NoAdZip PRIVATE
     <atomic>
     <cstdlib>
     <functional>
+    <initializer_list>
     <memory>
     <mutex>
     <shared_mutex>
@@ -33,7 +37,7 @@ set_target_properties(NoAdZip PROPERTIES
     MACOSX_BUNDLE ON
     WIN32_EXECUTABLE $<NOT:$<CONFIG:Debug>>   # Debug 에서는 qDebug 를 볼 콘솔을 남긴다
 )
-target_link_libraries(NoAdZip PRIVATE Qt6::Widgets)
+target_link_libraries(NoAdZip PRIVATE Qt6::Widgets Qt6::Svg)
 
 # 배포: cmake --workflow --preset dist  (Windows 결과는 build/dist, 리눅스와 맥은 build/<OS>-dist)
 # 실행 파일과 Qt 라이브러리, 플러그인을 모아 Qt가 없는 PC에서도 실행되게 한다.

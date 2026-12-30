@@ -32,7 +32,7 @@ To edit the UI, open `Design/*.ui` in Qt Designer (`6.12.1/mingw_64/bin/designer
 CMake/             Toolchain file that finds Qt and its compiler
 Design/            Qt Designer screens (appearance only)
 Licenses/          Licenses of third-party code
-Res/               Strings for each language
+Res/               Icons, strings for each language, style sheet
 Src/
   main.cpp         Entry point
   App/             Service wiring (NApplication)

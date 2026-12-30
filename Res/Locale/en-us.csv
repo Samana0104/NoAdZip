@@ -10,7 +10,8 @@ error.notFound,File not found: %1
 error.title,Error
 error.unsupported,Unsupported format: %1
 extract.title,Choose a folder to extract to
-main.dropHint,Open an archive or drop it here
+main.choose,Choose file
+main.dropHint,Drop an archive here
 main.entryCount,Items: %1
 open.allFiles,All files
 open.filter,Archives

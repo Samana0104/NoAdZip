@@ -21,6 +21,7 @@ public:
     [[nodiscard]] bool Initialize();
 
 private:
+    void ApplyStyle();
     void RegisterBackends();
 
     NAppConfig appConfig;

@@ -32,7 +32,7 @@ Qt 6.12 (Widgets), CMake 3.25 이상, Ninja가 필요하다. Windows에서는 Qt
 CMake/             Qt와 컴파일러를 찾는 툴체인 파일
 Design/            Qt Designer 화면 (모양만)
 Licenses/          외부 코드의 라이선스
-Res/               언어별 문자열
+Res/               아이콘, 언어별 문자열, 스타일
 Src/
   main.cpp         시작점
   App/             서비스 조립 (NApplication)

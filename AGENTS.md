@@ -9,7 +9,7 @@ Src/main.cpp           시작점
 Src/<주체>/Inc, Src    C++ 헤더와 소스. 주체는 App, Core, Manager, System, Ui, Util
 Design/                Qt Designer 화면(*.ui)
 CMake/                 Qt와 컴파일러를 찾는 툴체인 파일
-Res/                   Locale (실행 파일에 포함)
+Res/                   Icons, Locale, Style (실행 파일에 포함)
 Licenses/              외부 코드의 라이선스 (배포 폴더에 복사)
 Docs/                  README 번역본
 ```
@@ -25,6 +25,9 @@ Docs/                  README 번역본
 
 - `Design/<클래스 이름>.ui`: 모양만 둔다. 시그널 연결과 동작은 `Src/Ui`의 같은 이름 클래스에서 한다.
 - 목록은 `Src/Ui`의 모델 클래스로 넘긴다.
+- 색, 여백, 모서리는 `Res/Style/app.qss`에서 정하고, 색은 그 파일 맨 위에 적힌 값만 쓴다. 직접 그리는 `NZipperBar`의 색만 소스에 있다.
+- 아이콘은 `Res/Icons/*.svg`에 두고 `:/Res/Icons/open.svg`로 부른다. Qt가 그리지 못하는 SVG 기능(`clipPath`, `filter`)은 쓰지 않는다. `app.svg`를 바꾸면 실행 파일 아이콘 `app.ico`도 다시 만든다.
+- 좁은 창 배치는 `NMainWindow::SetCompact`에서 정한다.
 - 화면 문구를 직접 쓰지 않는다. `Res/Locale/*.csv`에 키를 넣고 `.ui`에는 키(`action.open`)를 그대로 적고, C++는 `Text("action.open")`로 부른다. 모든 언어 파일에 같은 키와 `%1` 자리표시자를 둔다. 번역하지 않을 글(단축키, 앱 이름)은 `.ui`에서 translatable을 끈다.
 
 ### 압축

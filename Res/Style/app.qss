@@ -1,0 +1,49 @@
+/* 앱 전체 스타일. 색은 아래 값만 쓴다.
+   글자 #1D2129   보조 글자 #5F6875   비활성 #9AA2AE
+   배경 #F3F4F6   카드 #FFFFFF        선 #DFE3E8  선(진함) #C9CFD8
+   강조 #C9E9FC   강조(진함) #9AD3F7  강조(눌림) #7CC8F8  강조(연함) #F0F9FF
+   지퍼 막대의 색은 Src/Ui/Src/NZipperBar.cpp 에 있다. */
+
+QMainWindow, QDialog { background: #F3F4F6; }
+QWidget { color: #1D2129; font-size: 14px; }
+
+/* ---- 위쪽 버튼 ---- */
+QToolBar { background: #FFFFFF; border: none; padding: 10px 14px; spacing: 8px; }
+QToolButton { background: transparent; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; }
+QToolButton:hover { background: #F3F4F6; }
+QToolButton:pressed { background: #DFE3E8; }
+QToolButton:disabled { color: #9AA2AE; }
+QToolButton#extractButton { background: #C9E9FC; }
+QToolButton#extractButton:hover { background: #9AD3F7; }
+QToolButton#extractButton:pressed { background: #7CC8F8; }
+QToolButton#extractButton:disabled { background: #F3F4F6; }
+
+/* ---- 빈 화면: 끌어다 놓는 곳. isDragging 은 NMainWindow 가 바꾼다 ---- */
+QFrame#dropZone { background: #FFFFFF; border: 2px dashed #C9CFD8; border-radius: 16px; }
+QFrame#dropZone[isDragging="true"] { background: #F0F9FF; border: 2px solid #9AD3F7; }
+QLabel#dropLabel { font-size: 18px; font-weight: 600; }
+
+/* ---- 목록 화면 ---- */
+QLabel#archiveLabel { font-size: 20px; font-weight: 700; }
+QLabel#archiveInfoLabel { color: #5F6875; }
+QTreeView { background: #FFFFFF; border: 1px solid #DFE3E8; border-radius: 12px; padding: 6px; outline: none; }
+QTreeView[isDragging="true"] { background: #F0F9FF; border: 1px solid #9AD3F7; }
+QTreeView::item { height: 38px; padding: 0 8px; border: none; }
+QTreeView::item:hover { background: #F3F4F6; }
+QTreeView::item:selected { background: #F0F9FF; color: #1D2129; }
+QHeaderView { background: transparent; }
+QHeaderView::section { background: transparent; color: #5F6875; border: none; border-bottom: 1px solid #DFE3E8; padding: 8px; font-size: 13px; }
+
+/* ---- 공용 ---- */
+QPushButton { background: #FFFFFF; border: 1px solid #C9CFD8; border-radius: 8px; padding: 8px 20px; font-weight: 600; }
+QPushButton:hover { background: #F0F9FF; border-color: #9AD3F7; }
+QPushButton:pressed { background: #C9E9FC; }
+QPushButton:focus { border-color: #1D2129; }
+QLabel#statusLabel { color: #5F6875; min-height: 40px; }
+
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
+QScrollBar::handle { background: #C9CFD8; border-radius: 3px; min-height: 32px; min-width: 32px; }
+QScrollBar::handle:hover { background: #9AA2AE; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }

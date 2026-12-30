@@ -36,6 +36,10 @@ QVariant NEntryModel::data(const QModelIndex& index, int role) const
     {
         value = QVariant::fromValue(Qt::AlignRight | Qt::AlignVCenter);
     }
+    else if(role == Qt::DecorationRole && column == NColumn::NAME)
+    {
+        value = this->entries.at(index.row()).isDirectory ? this->folderIcon : this->fileIcon;
+    }
     else if(role == Qt::DisplayRole)
     {
         const NArchiveEntry& entry = this->entries.at(index.row());
@@ -60,7 +64,12 @@ QVariant NEntryModel::data(const QModelIndex& index, int role) const
 QVariant NEntryModel::headerData(int section, Qt::Orientation orientation, int role) const
 {
     QVariant value;
-    if(orientation == Qt::Horizontal && role == Qt::DisplayRole)
+    if(orientation == Qt::Horizontal && role == Qt::TextAlignmentRole)
+    {
+        const bool isSize = static_cast<NColumn>(section) == NColumn::SIZE;
+        value = QVariant::fromValue((isSize ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter);
+    }
+    else if(orientation == Qt::Horizontal && role == Qt::DisplayRole)
     {
         switch(static_cast<NColumn>(section))
         {

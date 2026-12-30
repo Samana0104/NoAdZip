@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractTableModel>
+#include <QIcon>
 
 #include "NArchiveEntry.h"
 
@@ -31,6 +32,8 @@ public:
 
 private:
     QList<NArchiveEntry> entries;
+    QIcon folderIcon{ QStringLiteral(":/Res/Icons/folder.svg") };
+    QIcon fileIcon{ QStringLiteral(":/Res/Icons/file.svg") };
 };
 
 }

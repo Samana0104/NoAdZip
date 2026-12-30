@@ -1,13 +1,16 @@
 #include "NApplication.h"
 
-#include <QCoreApplication>
+#include <QApplication>
 #include <QDebug>
 #include <QFile>
+#include <QIcon>
+#include <QStyleHints>
 
 #include "NAppPaths.h"
 #include "NArchiveHub.h"
 #include "NCsvTranslator.h"
 #include "NDataManager.h"
+#include "NDefine.h"
 #include "NMainWindow.h"
 
 namespace NoAdZip
@@ -44,6 +47,7 @@ bool NApplication::Initialize()
     this->archiveHub = new NArchiveHub(this);
     RegisterBackends();
 
+    ApplyStyle();
     this->mainWindow = std::make_unique<NMainWindow>(this->archiveHub, &this->appConfig);
     this->mainWindow->show();
 
@@ -54,6 +58,20 @@ bool NApplication::Initialize()
         this->archiveHub->OpenArchive(arguments.at(1));
     }
     return true;
+}
+
+void NApplication::ApplyStyle()
+{
+    // OS 마다 다른 기본 모양 대신 Fusion 위에 app.qss 를 입혀 어디서나 똑같이 보이게 한다.
+    QApplication::setStyle(QStringLiteral("Fusion"));
+    QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Light);
+    QApplication::setWindowIcon(QIcon(APP_ICON));
+
+    QFile styleFile(APP_STYLE);
+    if(styleFile.open(QIODevice::ReadOnly))
+    {
+        qApp->setStyleSheet(QString::fromUtf8(styleFile.readAll()));
+    }
 }
 
 void NApplication::RegisterBackends()

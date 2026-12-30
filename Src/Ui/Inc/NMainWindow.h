@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QVariantAnimation>
 
 #include "NArchiveHub.h"
 
@@ -25,10 +26,17 @@ public:
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragLeaveEvent(QDragLeaveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
 
 private:
+    void SetupLook();              // 아이콘, 열 너비처럼 .ui 에 적을 수 없는 모양
+    void SetCompact(bool compact); // 좁은 창용 배치로 바꾼다
+    void SetDragging(bool dragging);
+    void DrawDropIcon(int size);
+
     void OnOpenClicked();
     void OnExtractClicked();
     void OnStateChanged(NJobState state);
@@ -42,6 +50,8 @@ private:
     NArchiveHub* hub;
     const NAppConfig* config;
     NEntryModel* entryModel;
+    QVariantAnimation dropIconAnimation; // 파일을 끌어오면 아이콘이 커진다
+    bool isCompact = false;
     QString currentArchive; // 비어 있으면 아직 연 파일이 없다
 };
 

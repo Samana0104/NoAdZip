@@ -1,0 +1,21 @@
+key,value
+lang.name,English
+action.cancel,Cancel
+action.extract,Extract
+action.open,Open
+column.modified,Modified
+column.name,Name
+column.size,Size
+error.notFound,File not found: %1
+error.title,Error
+error.unsupported,Unsupported format: %1
+extract.title,Choose a folder to extract to
+main.dropHint,Open an archive or drop it here
+main.entryCount,Items: %1
+open.allFiles,All files
+open.filter,Archives
+open.title,Open archive
+status.canceled,Canceled
+status.extracted,Extracted to %1
+status.extracting,Extracting…
+status.opening,Opening…

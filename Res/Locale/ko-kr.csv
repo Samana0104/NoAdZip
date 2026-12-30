@@ -1,0 +1,21 @@
+key,value
+lang.name,한국어
+action.cancel,취소
+action.extract,압축 풀기
+action.open,열기
+column.modified,수정한 날짜
+column.name,이름
+column.size,크기
+error.notFound,파일을 찾을 수 없어요: %1
+error.title,오류
+error.unsupported,지원하지 않는 형식이에요: %1
+extract.title,압축을 풀 폴더 선택
+main.dropHint,압축 파일을 열거나 여기로 끌어다 놓으세요
+main.entryCount,항목 %1개
+open.allFiles,모든 파일
+open.filter,압축 파일
+open.title,압축 파일 열기
+status.canceled,취소했어요
+status.extracted,압축을 풀었어요: %1
+status.extracting,압축을 푸는 중…
+status.opening,여는 중…

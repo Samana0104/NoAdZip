@@ -1,0 +1,27 @@
+NoAdZip - Third-party notices
+=============================
+
+NoAdZip uses the third-party software listed below.
+
+
+1. Qt 6  (https://www.qt.io)
+   Used under the GNU Lesser General Public License version 3 (LGPL-3.0.txt,
+   which supplements GPL-3.0.txt). Qt is linked dynamically and is not
+   modified. You may replace the Qt DLLs with your own compatible build.
+
+   Copyright (C) The Qt Company Ltd. and other contributors
+   Source code:            https://download.qt.io/official_releases/qt/
+   Third-party code in Qt: https://doc.qt.io/qt-6/licenses-used-in-qt.html
+
+
+2. GCC runtime libraries  (libgcc_s_seh-1.dll, libstdc++-6.dll)
+   GNU General Public License version 3 (GPL-3.0.txt) with the GCC Runtime
+   Library Exception (GCC-RUNTIME-EXCEPTION.txt).
+
+   Copyright (C) Free Software Foundation, Inc.
+
+
+3. winpthreads  (libwinpthread-1.dll)
+   See WINPTHREADS.txt.
+
+   Copyright (c) 2011 mingw-w64 project

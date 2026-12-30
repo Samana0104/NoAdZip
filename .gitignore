@@ -1,0 +1,16 @@
+# Build output
+build/
+
+# Per-user settings
+CMakeUserPresets.json
+*.user
+*.user.*
+.claude/
+.vscode/
+
+# Temporary files
+.cache/
+*.log
+*.tmp
+*.bak
+*.autosave

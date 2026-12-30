@@ -1,0 +1,36 @@
+#pragma once
+
+#include <QAbstractTableModel>
+
+#include "NArchiveEntry.h"
+
+namespace NoAdZip
+{
+
+// 압축 파일 안의 항목 목록
+class NEntryModel final : public QAbstractTableModel
+{
+    Q_OBJECT
+public:
+    enum class NColumn
+    {
+        NAME,
+        SIZE,
+        MODIFIED,
+        COUNT
+    };
+
+    using QAbstractTableModel::QAbstractTableModel;
+
+    void SetEntries(const QList<NArchiveEntry>& newEntries);
+
+    [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
+    [[nodiscard]] int columnCount(const QModelIndex& parent = {}) const override;
+    [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
+    [[nodiscard]] QVariant headerData(int section, Qt::Orientation orientation, int role) const override;
+
+private:
+    QList<NArchiveEntry> entries;
+};
+
+}

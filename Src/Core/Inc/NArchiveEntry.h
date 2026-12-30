@@ -6,11 +6,11 @@
 namespace NoAdZip
 {
 
-// 압축 파일 안의 항목 하나
+// One entry in an archive
 struct NArchiveEntry
 {
-    QString path;    // 압축 파일 안의 경로. 구분자는 '/'
-    qint64 size = 0; // 압축을 풀었을 때의 크기
+    QString path;    // path inside the archive, separated by '/'
+    qint64 size = 0; // size after extraction
     QDateTime modified;
     bool isDirectory = false;
 };

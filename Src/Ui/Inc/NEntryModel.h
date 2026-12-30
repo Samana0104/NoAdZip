@@ -8,7 +8,7 @@
 namespace NoAdZip
 {
 
-// 압축 파일 안의 항목 목록
+// List of entries in an archive
 class NEntryModel final : public QAbstractTableModel
 {
     Q_OBJECT

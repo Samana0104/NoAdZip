@@ -28,7 +28,7 @@ namespace
 {
 
 constexpr int MAX_PERCENT = 100;
-constexpr int COMPACT_WIDTH = 600; // 창이 이보다 좁으면 좁은 창용 배치
+constexpr int COMPACT_WIDTH = 600; // windows narrower than this use the compact layout
 constexpr int PAGE_MARGIN = 24;
 constexpr int PAGE_MARGIN_COMPACT = 12;
 constexpr int SIZE_COLUMN_WIDTH = 110;
@@ -39,7 +39,7 @@ constexpr int DROP_ICON_MS = 180;
 constexpr int FADE_MS = 220;
 constexpr QLatin1StringView KEY_GEOMETRY{ "window/geometry" };
 
-// 끌어온 것이 파일 하나일 때만 그 경로, 아니면 빈 문자열
+// Path of the dragged file if there is exactly one, otherwise an empty string
 QString GetDroppedFile(const QMimeData* mimeData)
 {
     const QList<QUrl> urls = mimeData->urls();
@@ -51,18 +51,18 @@ QString GetDroppedFile(const QMimeData* mimeData)
     return path;
 }
 
-// 위젯을 투명한 상태에서 서서히 나타나게 한다.
+// Fades a widget in from fully transparent.
 void FadeIn(QWidget* widget)
 {
     QGraphicsOpacityEffect* effect = new QGraphicsOpacityEffect(widget);
     effect->setOpacity(0.0);
-    widget->setGraphicsEffect(effect); // 이전 효과가 있으면 여기서 지워진다
+    widget->setGraphicsEffect(effect); // this deletes the previous effect, if any
 
     QPropertyAnimation* animation = new QPropertyAnimation(effect, "opacity", effect);
     animation->setDuration(FADE_MS);
     animation->setStartValue(0.0);
     animation->setEndValue(1.0);
-    // 효과가 남아 있으면 스크롤이 느려지므로 끝나면 뗀다.
+    // Remove the effect when done, because it slows down scrolling.
     const QPointer<QGraphicsOpacityEffect> guard(effect);
     QObject::connect(
         animation, &QPropertyAnimation::finished, widget, [widget, guard]()
@@ -118,10 +118,10 @@ void NMainWindow::SetupLook()
     this->ui->openAction->setIcon(QIcon(QStringLiteral(":/Res/Icons/open.svg")));
     this->ui->extractAction->setIcon(QIcon(QStringLiteral(":/Res/Icons/extract.svg")));
     this->ui->cancelAction->setIcon(QIcon(QStringLiteral(":/Res/Icons/cancel.svg")));
-    // app.qss 에서 이 버튼만 강조색으로 칠하기 위한 이름
+    // Name used in app.qss to give only this button the accent color
     this->ui->toolBar->widgetForAction(this->ui->extractAction)->setObjectName(QStringLiteral("extractButton"));
 
-    // 이름 열이 남는 너비를 모두 쓴다.
+    // The name column takes all the remaining width.
     QHeaderView* header = this->ui->entryView->header();
     header->setStretchLastSection(false);
     header->setSectionResizeMode(QHeaderView::Fixed);
@@ -150,7 +150,7 @@ void NMainWindow::SetCompact(bool compact)
 
 void NMainWindow::SetDragging(bool dragging)
 {
-    // app.qss 의 [isDragging="true"] 모양으로 바꾼다. 속성을 바꾼 뒤에는 스타일을 다시 입혀야 한다.
+    // Switches to the [isDragging="true"] look in app.qss. The style must be reapplied after a property changes.
     const std::initializer_list<QWidget*> targets{ this->ui->dropZone, this->ui->entryView };
     for(QWidget* widget : targets)
     {
@@ -185,7 +185,7 @@ void NMainWindow::dropEvent(QDropEvent* event)
 {
     event->acceptProposedAction();
     SetDragging(false);
-    // 오류 창이 떠도 끌어온 쪽(탐색기)이 멈추지 않게 이벤트를 끝낸 뒤에 연다.
+    // Open the file after this event ends, so an error dialog does not freeze the drag source (file manager).
     const QString path = GetDroppedFile(event->mimeData());
     QMetaObject::invokeMethod(
         this, [this, path]

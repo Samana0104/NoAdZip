@@ -5,11 +5,11 @@
 namespace NoAdZip
 {
 
-// 앱 데이터 위치. 기본은 %APPDATA%/NoAdZip (macOS/Linux 는 각 OS 의 AppData 위치),
-// 환경 변수 NOADZIP_HOME 으로 바꿀 수 있다.
+// Location of the app data. Defaults to %APPDATA%/NoAdZip (the standard AppData location on macOS and Linux).
+// Can be changed with the NOADZIP_HOME environment variable.
 //
-//   <root>/config.json            설정
-//   <root>/ui.ini                 창 크기와 위치
+//   <root>/config.json            settings
+//   <root>/ui.ini                 window size and position
 class NAppPaths final
 {
 public:

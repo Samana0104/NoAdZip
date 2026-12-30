@@ -102,7 +102,7 @@ C++20까지 사용한다. concepts(템플릿 제약), `std::format` 등을 활�
 
 ### 형식
 
-들여쓰기는 공백 4칸, 여는 중괄호는 다음 줄에 둔다. `if(isReady)`처럼 제어문과 괄호 사이를 띄우지 않고, 본문이 한 줄이어도 중괄호를 쓴다. 형식은 `.clang-format`에 있다. 주석은 한국어로 쓴다.
+들여쓰기는 공백 4칸, 여는 중괄호는 다음 줄에 둔다. `if(isReady)`처럼 제어문과 괄호 사이를 띄우지 않고, 본문이 한 줄이어도 중괄호를 쓴다. 형식은 `.clang-format`에 있다. 주석, CMake 메시지, 프리셋 이름은 영어로 쓴다.
 
 ```cpp
 void NChatHistory::AddMessage(const NChatMessage& message)

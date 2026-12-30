@@ -1,13 +1,13 @@
-/* 앱 전체 스타일. 색은 아래 값만 쓴다.
-   글자 #1D2129   보조 글자 #5F6875   비활성 #9AA2AE
-   배경 #F3F4F6   카드 #FFFFFF        선 #DFE3E8  선(진함) #C9CFD8
-   강조 #C9E9FC   강조(진함) #9AD3F7  강조(눌림) #7CC8F8  강조(연함) #F0F9FF
-   지퍼 막대의 색은 Src/Ui/Src/NZipperBar.cpp 에 있다. */
+/* Styles for the whole app. Use only the colors below.
+   Text #1D2129         Secondary text #5F6875   Disabled #9AA2AE
+   Background #F3F4F6   Card #FFFFFF             Line #DFE3E8       Strong line #C9CFD8
+   Accent #C9E9FC       Strong accent #9AD3F7    Pressed #7CC8F8    Light accent #F0F9FF
+   The colors of the zipper bar are in Src/Ui/Src/NZipperBar.cpp. */
 
 QMainWindow, QDialog { background: #F3F4F6; }
 QWidget { color: #1D2129; font-size: 14px; }
 
-/* ---- 위쪽 버튼 ---- */
+/* ---- Toolbar buttons ---- */
 QToolBar { background: #FFFFFF; border: none; padding: 10px 14px; spacing: 8px; }
 QToolButton { background: transparent; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; }
 QToolButton:hover { background: #F3F4F6; }
@@ -18,12 +18,12 @@ QToolButton#extractButton:hover { background: #9AD3F7; }
 QToolButton#extractButton:pressed { background: #7CC8F8; }
 QToolButton#extractButton:disabled { background: #F3F4F6; }
 
-/* ---- 빈 화면: 끌어다 놓는 곳. isDragging 은 NMainWindow 가 바꾼다 ---- */
+/* ---- Empty page: drop zone. NMainWindow sets isDragging ---- */
 QFrame#dropZone { background: #FFFFFF; border: 2px dashed #C9CFD8; border-radius: 16px; }
 QFrame#dropZone[isDragging="true"] { background: #F0F9FF; border: 2px solid #9AD3F7; }
 QLabel#dropLabel { font-size: 18px; font-weight: 600; }
 
-/* ---- 목록 화면 ---- */
+/* ---- List page ---- */
 QLabel#archiveLabel { font-size: 20px; font-weight: 700; }
 QLabel#archiveInfoLabel { color: #5F6875; }
 QTreeView { background: #FFFFFF; border: 1px solid #DFE3E8; border-radius: 12px; padding: 6px; outline: none; }
@@ -34,7 +34,7 @@ QTreeView::item:selected { background: #F0F9FF; color: #1D2129; }
 QHeaderView { background: transparent; }
 QHeaderView::section { background: transparent; color: #5F6875; border: none; border-bottom: 1px solid #DFE3E8; padding: 8px; font-size: 13px; }
 
-/* ---- 공용 ---- */
+/* ---- Shared ---- */
 QPushButton { background: #FFFFFF; border: 1px solid #C9CFD8; border-radius: 8px; padding: 8px 20px; font-weight: 600; }
 QPushButton:hover { background: #F0F9FF; border-color: #9AD3F7; }
 QPushButton:pressed { background: #C9E9FC; }

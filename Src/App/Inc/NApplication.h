@@ -10,7 +10,7 @@ namespace NoAdZip
 class NArchiveHub;
 class NMainWindow;
 
-// 앱 전체의 조립 지점. 설정, 문자열 표, NArchiveHub 를 준비하고 메인 창을 띄운다.
+// Where the app is put together: prepares settings, the string table, and NArchiveHub, then shows the main window.
 class NApplication final : public QObject
 {
     Q_OBJECT
@@ -26,7 +26,7 @@ private:
 
     NAppConfig appConfig;
     NArchiveHub* archiveHub = nullptr;
-    std::unique_ptr<NMainWindow> mainWindow; // 자식 객체인 archiveHub 보다 먼저 사라진다
+    std::unique_ptr<NMainWindow> mainWindow; // destroyed before archiveHub, which is a child object
 };
 
 }

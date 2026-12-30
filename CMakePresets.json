@@ -155,7 +155,7 @@
     },
     {
       "name": "dist",
-      "displayName": "Windows 배포 (build/dist)",
+      "displayName": "Windows Dist (build/dist)",
       "inherits": "windows",
       "configurePreset": "release",
       "targets": [
@@ -176,7 +176,7 @@
     },
     {
       "name": "linux-dist",
-      "displayName": "Linux 배포 (build/linux-dist)",
+      "displayName": "Linux Dist (build/linux-dist)",
       "inherits": "linux",
       "configurePreset": "linux-release",
       "targets": [
@@ -197,7 +197,7 @@
     },
     {
       "name": "macos-dist",
-      "displayName": "macOS 배포 (build/macos-dist)",
+      "displayName": "macOS Dist (build/macos-dist)",
       "inherits": "macos",
       "configurePreset": "macos-release",
       "targets": [

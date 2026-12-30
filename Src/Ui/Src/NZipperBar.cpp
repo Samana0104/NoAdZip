@@ -13,7 +13,7 @@ namespace
 constexpr int MAX_PERCENT = 100;
 constexpr int ANIMATION_MS = 350;
 
-// 앱 아이콘(Res/Icons/app.svg)과 같은 색. 네 번째 값은 불투명도(0 ~ 255)라서 낮추면 뒤 배경이 더 비친다.
+// Same colors as the app icon (Res/Icons/app.svg). The fourth value is opacity (0 to 255): lower shows more background.
 constexpr QColor TAPE_TOP_COLOR{ 0xCD, 0xEC, 0xFE, 200 };
 constexpr QColor TAPE_BOTTOM_COLOR{ 0x93, 0xD2, 0xF9, 180 };
 constexpr QColor INSIDE_COLOR{ 0x5C, 0xAF, 0xE6, 130 };
@@ -23,18 +23,18 @@ constexpr QColor METAL_TOP_COLOR{ 0xF1, 0xF4, 0xF7 };
 constexpr QColor METAL_BOTTOM_COLOR{ 0xD3, 0xDA, 0xE1 };
 constexpr QColor METAL_LINE_COLOR{ 0xA9, 0xB8, 0xC6 };
 
-constexpr qreal TOOTH_PITCH = 11.0; // 같은 줄의 이빨 사이 간격. 아랫줄은 반 칸 어긋난다
+constexpr qreal TOOTH_PITCH = 11.0; // distance between teeth in a row; the lower row is shifted by half of it
 constexpr qreal TOOTH_WIDTH = 5.0;
 constexpr qreal TOOTH_HEIGHT = 9.0;
 constexpr qreal TOOTH_RADIUS = 1.5;
-constexpr qreal TOOTH_OVERLAP = 2.5; // 닫혔을 때 가운데 선을 넘어 맞물리는 길이
-constexpr qreal MAX_HALF_GAP = 7.0;  // 다 열린 곳에서 가운데 선부터 벌어진 거리
-constexpr qreal RAMP_LENGTH = 72.0;  // 손잡이 뒤로 벌어지는 구간
-constexpr qreal RAMP_STEP = 4.0;     // 벌어지는 곡선을 그리는 점 간격
-constexpr qreal SLIDER_LEFT = 20.0;  // 다 닫혔을 때 손잡이의 왼쪽 여백
-constexpr qreal SLIDER_RIGHT = 44.0; // 다 열렸을 때 손잡이의 오른쪽 여백 (고리까지 보이게)
+constexpr qreal TOOTH_OVERLAP = 2.5; // how far closed teeth reach past the center line to interlock
+constexpr qreal MAX_HALF_GAP = 7.0;  // distance from the center line where fully open
+constexpr qreal RAMP_LENGTH = 72.0;  // length of the part that spreads open behind the slider
+constexpr qreal RAMP_STEP = 4.0;     // distance between points on the opening curve
+constexpr qreal SLIDER_LEFT = 20.0;  // space left of the slider when closed
+constexpr qreal SLIDER_RIGHT = 44.0; // space right of the slider when open, enough to show the pull tab
 
-// x 위치에서 지퍼가 벌어진 거리. 손잡이에서 왼쪽으로 멀어질수록 부드럽게 커진다.
+// How far the zipper is open at x. Grows smoothly to the left of the slider.
 qreal GetHalfGap(qreal x, qreal sliderX)
 {
     const qreal ratio = qBound(0.0, (sliderX - x) / RAMP_LENGTH, 1.0);
@@ -42,7 +42,7 @@ qreal GetHalfGap(qreal x, qreal sliderX)
     return smoothRatio * MAX_HALF_GAP;
 }
 
-// 손잡이. (0, 0)은 지퍼가 벌어지기 시작하는 곳이고 고리는 오른쪽으로 뻗는다.
+// The slider. (0, 0) is where the zipper starts to open, and the pull tab extends to the right.
 void DrawSlider(QPainter& painter)
 {
     QLinearGradient metal(0.0, -10.0, 0.0, 10.0);
@@ -51,7 +51,7 @@ void DrawSlider(QPainter& painter)
     painter.setBrush(metal);
     painter.setPen(QPen(METAL_LINE_COLOR, 1.0));
 
-    // 왼쪽이 넓은 몸통
+    // Body, wider on the left
     QPainterPath body;
     body.moveTo(-3.0, -10.0);
     body.lineTo(10.0, -7.5);
@@ -64,7 +64,7 @@ void DrawSlider(QPainter& painter)
     body.quadTo(-7.0, -10.5, -3.0, -10.0);
     painter.drawPath(body);
 
-    // 끝에 구멍이 있는 고리
+    // Pull tab with a hole at the end
     painter.drawRoundedRect(QRectF(5.0, -5.0, 30.0, 10.0), 5.0, 5.0);
     painter.setBrush(TOOTH_COLOR);
     painter.drawEllipse(QPointF(29.0, 0.0), 2.5, 2.5);
@@ -82,7 +82,7 @@ NZipperBar::NZipperBar(QWidget* parent)
 
 void NZipperBar::SetProgress(int percent)
 {
-    // 시작 값을 정하지 않으면 지금 위치에서 이어서 움직인다.
+    // Without a start value, the animation continues from the current position.
     this->animation->stop();
     this->animation->setEndValue(static_cast<qreal>(percent) / MAX_PERCENT);
     this->animation->start();
@@ -113,7 +113,7 @@ void NZipperBar::paintEvent([[maybe_unused]] QPaintEvent* event)
     const qreal centerY = height() / 2.0;
     const qreal sliderX = SLIDER_LEFT + (width() - SLIDER_LEFT - SLIDER_RIGHT) * this->openRatio;
 
-    // 1. 열려서 안쪽이 보이는 부분: 손잡이에서 왼쪽 끝까지 위아래 곡선을 함께 만든다
+    // 1. The open part that shows the inside: build the upper and lower curves together, from the slider to the left edge
     QPolygonF upperEdge;
     QPolygonF lowerEdge;
     for(qreal x = sliderX; x > sliderX - RAMP_LENGTH - RAMP_STEP; x -= RAMP_STEP)
@@ -127,7 +127,7 @@ void NZipperBar::paintEvent([[maybe_unused]] QPaintEvent* event)
     painter.setBrush(INSIDE_COLOR);
     painter.drawPolygon(upperEdge + lowerEdge);
 
-    // 2. 이빨: 아랫줄을 반 칸 밀어서 윗줄 사이사이에 끼운다
+    // 2. Teeth: the lower row is shifted by half a step to fit between the upper teeth
     painter.setBrush(TOOTH_COLOR);
     painter.setPen(QPen(TOOTH_LINE_COLOR, 1.0));
     for(qreal x = 0.0; x < width(); x += TOOTH_PITCH)
@@ -142,7 +142,7 @@ void NZipperBar::paintEvent([[maybe_unused]] QPaintEvent* event)
         painter.drawRoundedRect(QRectF(lowerX, lowerY, TOOTH_WIDTH, TOOTH_HEIGHT), TOOTH_RADIUS, TOOTH_RADIUS);
     }
 
-    // 3. 손잡이
+    // 3. Slider
     painter.translate(sliderX, centerY);
     DrawSlider(painter);
 }

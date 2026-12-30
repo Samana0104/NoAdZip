@@ -69,7 +69,7 @@ QList<QStringList> NCsvReader::Parse(QStringView text)
         }
         else if(c == QLatin1Char('\r'))
         {
-            // \r\n 의 \r 은 무시
+            // ignore the \r of \r\n
         }
         else if(c == QChar(0xFEFF) && i == 0)
         {

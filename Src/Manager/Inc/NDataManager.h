@@ -17,31 +17,31 @@ struct NLoadResult
     QString error;
 };
 
-// 앱 전역 데이터 창구 (싱글턴). 지금은 다국어 문자열 표를 맡는다.
+// App-wide data access (singleton). Currently holds the string table for all languages.
 //
-// 문자열 표: Res/Locale/<언어-지역>.csv (key,value). 파일 이름이 언어 코드다.
-// 폴더의 모든 CSV를 검증한 뒤 한 번에 교체한다.
+// String table: Res/Locale/<language-region>.csv (key,value). The file name is the language code.
+// All CSV files in the folder are validated first, then swapped in at once.
 //
-// 표는 읽기/쓰기 잠금으로 보호하므로 다른 스레드에서 불러와도 된다.
+// The table is protected by a read/write lock, so it can be used from any thread.
 class NDataManager final : public QObject, public NSingleton<NDataManager>
 {
     Q_OBJECT
     friend class NSingleton<NDataManager>;
 
 public:
-    // 실패하면 이전 표를 그대로 둔다.
+    // Keeps the previous table on failure.
     [[nodiscard]] NLoadResult LoadLocales(const QString& directory);
     QString ResolveLanguage(const QString& code) const;
 
-    QStringList GetLanguages() const;                // 파일 이름 순서의 언어 코드
-    QString GetLanguageName(QStringView code) const; // "lang.name" 키 값 (한국어, English …)
+    QStringList GetLanguages() const;                // language codes in file name order
+    QString GetLanguageName(QStringView code) const; // value of the "lang.name" key (English, ...)
     QString GetLanguage() const;
-    // "auto"(또는 빈 값)면 OS 언어. 미지원 언어면 en-us, 없으면 대체 언어.
+    // "auto" or an empty value means the OS language. Unsupported languages use en-us, or the fallback language without it.
     void SetLanguage(const QString& code);
     QString GetFallbackLanguage() const;
     void SetFallbackLanguage(const QString& code);
 
-    // 현재 언어 → 대체 언어 → 키 그대로 (빠진 키는 한 번만 경고)
+    // Current language -> fallback language -> the key itself (each missing key is warned about once)
     QString GetText(QStringView key) const;
     bool Contains(QStringView key) const;
 
@@ -55,7 +55,7 @@ private:
 
     mutable std::shared_mutex stringsMutex;
     QStringList availableLanguages;
-    QHash<QString, QHash<QString, QString>> strings; // key -> (언어 -> 문자열)
+    QHash<QString, QHash<QString, QString>> strings; // key -> (language -> string)
     QString currentLanguage = QStringLiteral("ko-kr");
     QString fallback = QStringLiteral("ko-kr");
 
@@ -63,9 +63,9 @@ private:
     mutable QSet<QString> missing;
 };
 
-// 언리얼 LOCTEXT 처럼 키로 현재 언어의 문자열을 가져온다.
-//   Text("action.open")                 -> "열기" / "Open"
-//   Text("main.entryCount", count)      -> 값의 %1, %2 … 에 인자를 차례로 넣는다
+// Gets the string for a key in the current language, like LOCTEXT in Unreal.
+//   Text("action.open")                 -> "Open"
+//   Text("main.entryCount", count)      -> fills %1, %2, ... in the value with the arguments in order
 inline QString Text(QStringView key)
 {
     const QString text = NDataManager::GetInstance().GetText(key);

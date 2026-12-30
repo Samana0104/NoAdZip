@@ -6,11 +6,11 @@
 namespace NoAdZip
 {
 
-// config.json 전체. 처음 실행하면 기본값으로 파일을 만든다.
+// Contents of config.json. The file is created with default values on the first run.
 struct NAppConfig
 {
-    QString language = QStringLiteral("auto"); // auto | Res/Locale/*.csv 의 언어 코드 (ko-kr, en-us …)
-    bool canOpenFolderAfterExtract = true;     // 압축을 푼 뒤 그 폴더를 탐색기로 연다
+    QString language = QStringLiteral("auto"); // auto, or a language code from Res/Locale/*.csv (ko-kr, en-us, ...)
+    bool canOpenFolderAfterExtract = true;     // open the target folder in the file manager after extraction
 
     static NAppConfig Load(const QString& file);
     [[nodiscard]] bool Save(const QString& file) const;

@@ -5,7 +5,7 @@
 namespace NoAdZip
 {
 
-// Design/*.ui 에 적은 키("action.open")를 Res/Locale 의 문자열 표(NDataManager)로 연결한다.
+// Connects keys written in Design/*.ui ("action.open") to the string table in Res/Locale (NDataManager).
 class NCsvTranslator final : public QTranslator
 {
     Q_OBJECT

@@ -47,7 +47,7 @@ NLoadResult NDataManager::LoadLocales(const QString& directory)
                 return { false, QStringLiteral("%1: invalid or duplicate key %2").arg(path, key) };
             }
             keys.insert(key);
-            if(!row.at(1).isEmpty()) // 빈 값은 번역 안 됨 → 대체 언어로
+            if(!row.at(1).isEmpty()) // an empty value means not translated -> use the fallback language
             {
                 translations[key].insert(code, NCsvReader::Unescape(row.at(1)));
             }
@@ -84,7 +84,7 @@ QString NDataManager::ResolveLanguageLocked(const QString& code) const
     {
         return resolved;
     }
-    // 기존 ko/en 설정과 en-GB 같은 다른 지역도 같은 언어의 번역을 사용한다.
+    // Short codes such as ko or en, and other regions such as en-GB, use the translation for the same language.
     const QString prefix = resolved.section(QLatin1Char('-'), 0, 0) + QLatin1Char('-');
     for(const QString& available : this->availableLanguages)
     {

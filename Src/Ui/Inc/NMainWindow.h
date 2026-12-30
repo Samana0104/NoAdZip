@@ -16,7 +16,7 @@ namespace NoAdZip
 struct NAppConfig;
 class NEntryModel;
 
-// 메인 창. 모양은 Design/NMainWindow.ui 에 있고 여기서는 동작만 붙인다.
+// Main window. The layout is in Design/NMainWindow.ui; this class only adds behavior.
 class NMainWindow final : public QMainWindow
 {
     Q_OBJECT
@@ -32,8 +32,8 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
-    void SetupLook();              // 아이콘, 열 너비처럼 .ui 에 적을 수 없는 모양
-    void SetCompact(bool compact); // 좁은 창용 배치로 바꾼다
+    void SetupLook();              // looks that cannot be set in the .ui file, such as icons and column widths
+    void SetCompact(bool compact); // switches to the layout for narrow windows
     void SetDragging(bool dragging);
     void DrawDropIcon(int size);
 
@@ -50,9 +50,9 @@ private:
     NArchiveHub* hub;
     const NAppConfig* config;
     NEntryModel* entryModel;
-    QVariantAnimation dropIconAnimation; // 파일을 끌어오면 아이콘이 커진다
+    QVariantAnimation dropIconAnimation; // the icon grows while a file is dragged over the window
     bool isCompact = false;
-    QString currentArchive; // 비어 있으면 아직 연 파일이 없다
+    QString currentArchive; // empty until an archive is opened
 };
 
 }

@@ -15,8 +15,8 @@ enum class NJobState
     EXTRACTING
 };
 
-// 파일에 맞는 백엔드를 골라 작업 스레드에서 실행하고, 결과를 시그널로 알린다.
-// 작업은 한 번에 하나만 한다. 작업 중에 들어온 요청은 무시한다.
+// Picks the backend for a file, runs it on a worker thread, and reports the result through signals.
+// Only one job runs at a time. Requests made while busy are ignored.
 class NArchiveHub final : public QObject
 {
     Q_OBJECT
@@ -30,7 +30,7 @@ public:
 
     void OpenArchive(const QString& archivePath);
     void Extract(const QString& archivePath, const QString& targetDir);
-    void Cancel(); // 압축 풀기만 취소할 수 있다
+    void Cancel(); // only extraction can be canceled
 
 signals:
     void stateChanged(NoAdZip::NJobState state);
@@ -41,7 +41,7 @@ signals:
     void failed(const QString& error);
 
 private:
-    // 쓸 수 없는 파일이면 failed 를 내보내고 nullptr
+    // Emits failed and returns nullptr if the file cannot be used
     [[nodiscard]] const NArchiveBackend* FindBackend(const QString& archivePath);
     void SetState(NJobState newState);
     void OnListed(const QString& archivePath, const NListResult& result);

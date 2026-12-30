@@ -34,7 +34,7 @@ NArchiveHub::NArchiveHub(QObject* parent)
 
 NArchiveHub::~NArchiveHub()
 {
-    // 작업 스레드가 backends 와 this 를 쓰므로 끝난 뒤에 지운다.
+    // The worker thread uses backends and this, so wait for it before they are destroyed.
     Cancel();
     this->workerPool.waitForDone();
 }
@@ -104,7 +104,7 @@ void NArchiveHub::Extract(const QString& archivePath, const QString& targetDir)
                                int lastPercent = -1;
                                const NProgressCallback onProgress = [this, &lastPercent](qint64 doneBytes, qint64 totalBytes)
                                {
-                                   // 화면에 이벤트가 쌓이지 않게 값이 바뀔 때만 알린다.
+                                   // Report only when the value changes, so events do not pile up in the UI.
                                    const int percent = ToPercent(doneBytes, totalBytes);
                                    if(percent != lastPercent)
                                    {

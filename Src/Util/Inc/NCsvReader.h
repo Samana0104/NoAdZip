@@ -15,10 +15,10 @@ struct NCsvReadResult
     QString error;
 };
 
-// RFC 4180 식 CSV 읽기.
-//  - 쉼표로 구분, "..." 안에서는 쉼표·줄바꿈을 그대로 쓸 수 있고 "" 는 따옴표 하나
-//  - UTF-8 (BOM 있어도 됨), 줄 끝은 \n 또는 \r\n
-//  - 빈 줄은 건너뛴다
+// Reads CSV in the style of RFC 4180.
+//  - Fields are separated by commas. Commas and line breaks are allowed inside "...", and "" is one quote
+//  - UTF-8 (a BOM is allowed), lines end with \n or \r\n
+//  - Empty lines are skipped
 class NCsvReader final
 {
 public:
@@ -27,7 +27,7 @@ public:
     static QList<QStringList> Parse(QStringView text);
     [[nodiscard]] static NCsvReadResult ReadFile(const QString& path);
 
-    // 값 안의 \n 표기를 실제 줄바꿈으로 (한 줄 CSV 로 여러 줄 문자열을 쓰기 위해)
+    // Turns \n written in a value into a real line break (to store multi-line text on one CSV line)
     static QString Unescape(const QString& value);
 };
 

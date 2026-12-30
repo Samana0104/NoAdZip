@@ -1,9 +1,9 @@
-# 설치된 Qt 키트와, 그 키트를 빌드한 것과 같은 버전의 컴파일러를 찾는 툴체인 파일.
-# CMakePresets.json 이 QT_KIT(mingw_64, gcc_64 …)만 정해 주고 나머지는 여기서 정한다.
+# Toolchain file that finds an installed Qt kit and the compiler version that kit was built with.
+# CMakePresets.json only sets QT_KIT (mingw_64, gcc_64, ...). Everything else is decided here.
 #
-# Qt 설치 폴더는 환경 변수 QT_ROOT → 각 드라이브의 /Qt → ~/Qt → /opt/Qt 에서 찾고,
-# 여러 버전이 있으면 가장 높은 것을 쓴다. 고른 결과는 캐시에 남으므로
-# Qt를 새로 설치한 뒤에는 cmake --fresh --preset <이름> 으로 다시 찾는다.
+# Qt is searched in the QT_ROOT environment variable, then /Qt on each drive, ~/Qt, and /opt/Qt.
+# The newest version wins. The result is cached, so after installing a new Qt,
+# run cmake --fresh --preset <name> to search again.
 
 if(NOT QT_KIT_DIR)
     set(qt_roots "$ENV{QT_ROOT}")
@@ -25,22 +25,22 @@ if(NOT QT_KIT_DIR)
             cmake_path(GET version_dir FILENAME version)
             if(version VERSION_GREATER best_version AND EXISTS "${kit}/lib/cmake/Qt6")
                 set(best_version ${version})
-                set(QT_KIT_DIR "${kit}" CACHE PATH "Qt 키트 폴더" FORCE)
-                set(QT_KIT_ROOT "${root}" CACHE PATH "Qt 설치 폴더" FORCE)
+                set(QT_KIT_DIR "${kit}" CACHE PATH "Qt kit folder" FORCE)
+                set(QT_KIT_ROOT "${root}" CACHE PATH "Qt install folder" FORCE)
             endif()
         endforeach()
     endforeach()
 
     if(QT_KIT_DIR)
-        message(STATUS "Qt 키트: ${QT_KIT_DIR}")
+        message(STATUS "Qt kit: ${QT_KIT_DIR}")
     elseif(CMAKE_HOST_WIN32)
-        message(FATAL_ERROR "Qt ${QT_KIT} 키트를 찾지 못했다. Qt 설치 폴더를 환경 변수 QT_ROOT 로 알려 준다. (예: E:/Dev/Qt)")
+        message(FATAL_ERROR "Could not find the Qt ${QT_KIT} kit. Set the QT_ROOT environment variable to the Qt install folder (for example, E:/Dev/Qt).")
     else()
-        message(STATUS "Qt ${QT_KIT} 키트가 없어 시스템에 설치된 Qt를 찾는다")
+        message(STATUS "No Qt ${QT_KIT} kit found, looking for the system Qt")
     endif()
 endif()
 
-# Windows 의 MinGW 는 Qt 와 함께 설치된 것(Tools)을 쓴다. PATH 에 있는 msys64 등은 Qt 와 맞지 않을 수 있다.
+# On Windows, use the MinGW installed with Qt (Tools). Others on PATH, such as msys64, may not match Qt.
 if(CMAKE_HOST_WIN32 AND NOT QT_KIT_COMPILER)
     if(QT_KIT STREQUAL "llvm-mingw_64")
         set(compiler_id CLANG)
@@ -52,28 +52,28 @@ if(CMAKE_HOST_WIN32 AND NOT QT_KIT_COMPILER)
         set(compiler_exe g++.exe)
     endif()
 
-    # 예: QT_GCC_MAJOR_VERSION = 15  →  Tools/mingw15*_64
+    # Example: QT_GCC_MAJOR_VERSION = 15 -> Tools/mingw15*_64
     file(STRINGS "${QT_KIT_DIR}/mkspecs/qconfig.pri" version_line REGEX "^QT_${compiler_id}_MAJOR_VERSION")
     string(REGEX MATCH "[0-9]+" compiler_major "${version_line}")
     file(GLOB compilers "${QT_KIT_ROOT}/Tools/${tool_prefix}${compiler_major}*_64/bin/${compiler_exe}")
     if(NOT compiler_major OR NOT compilers)
-        message(FATAL_ERROR "${QT_KIT_DIR} 와 맞는 컴파일러(${tool_prefix} ${compiler_major})가 ${QT_KIT_ROOT}/Tools 에 없다. Qt Maintenance Tool 에서 설치한다.")
+        message(FATAL_ERROR "No compiler matching ${QT_KIT_DIR} (${tool_prefix} ${compiler_major}) in ${QT_KIT_ROOT}/Tools. Install it with the Qt Maintenance Tool.")
     endif()
     list(SORT compilers COMPARE NATURAL ORDER DESCENDING)
     list(GET compilers 0 compiler)
-    set(QT_KIT_COMPILER "${compiler}" CACHE FILEPATH "Qt 키트와 맞는 컴파일러" FORCE)
+    set(QT_KIT_COMPILER "${compiler}" CACHE FILEPATH "Compiler matching the Qt kit" FORCE)
 endif()
 
 if(QT_KIT_DIR)
     list(PREPEND CMAKE_PREFIX_PATH "${QT_KIT_DIR}")
-    # Ninja 가 PATH 에 없으면 Qt 와 함께 설치된 것을 쓴다.
+    # If Ninja is not on PATH, use the one installed with Qt.
     find_program(QT_KIT_NINJA NAMES ninja PATHS "${QT_KIT_ROOT}/Tools/Ninja" REQUIRED)
 endif()
 
 if(QT_KIT_COMPILER)
     set(CMAKE_CXX_COMPILER "${QT_KIT_COMPILER}")
-    # g++ 은 자기 폴더의 libwinpthread-1.dll 을 PATH 에서 찾는다. 구성할 때는 ENV 로,
-    # 빌드할 때는 PATH 를 잡고 Ninja 를 부르는 배치 파일로 그 폴더를 앞에 둔다.
+    # g++ looks for libwinpthread-1.dll from its own folder on PATH. Put that folder first:
+    # through ENV while configuring, and through a batch file that starts Ninja while building.
     cmake_path(GET QT_KIT_COMPILER PARENT_PATH compiler_dir)
     cmake_path(NATIVE_PATH compiler_dir compiler_dir)
     set(ENV{PATH} "${compiler_dir};$ENV{PATH}")
@@ -81,9 +81,9 @@ if(QT_KIT_COMPILER)
         set(ninja_wrapper "${CMAKE_BINARY_DIR}/ninja.bat")
         cmake_path(NATIVE_PATH QT_KIT_NINJA ninja_native)
         file(WRITE "${ninja_wrapper}" "@set \"PATH=${compiler_dir};%PATH%\"\n@\"${ninja_native}\" %*\n")
-        set(CMAKE_MAKE_PROGRAM "${ninja_wrapper}" CACHE FILEPATH "PATH 를 잡고 Ninja 를 부르는 배치 파일" FORCE)
+        set(CMAKE_MAKE_PROGRAM "${ninja_wrapper}" CACHE FILEPATH "Batch file that sets PATH and starts Ninja" FORCE)
     endif()
 endif()
 
-# 컴파일러 검사용 작은 프로젝트(try_compile)에서도 같은 결과를 쓴다.
+# Use the same result in the small projects CMake builds to test the compiler (try_compile).
 list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES QT_KIT QT_KIT_DIR QT_KIT_ROOT QT_KIT_COMPILER QT_KIT_NINJA)

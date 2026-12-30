@@ -6,7 +6,7 @@ Qt Widgets 화면 + C++20 로직으로 만드는 압축 해제 프로그램. 화
 
 ```
 Src/main.cpp           시작점
-Src/<주체>/Inc, Src    C++ 헤더와 소스. 주체는 App, Archive, Core, Manager, System, Ui, Util
+Src/<주체>/Inc, Src    C++ 헤더와 소스. 주체는 App, Core, Manager, System, Ui, Util
 Design/                Qt Designer 화면(*.ui)
 Res/                   Locale (실행 파일에 포함)
 Licenses/              외부 코드의 라이선스 (배포 폴더에 복사)
@@ -15,9 +15,10 @@ Docs/                  README 번역본
 
 - 새 파일은 `Src/<주체>/`, `Res/`에 두기만 하면 빌드에 포함된다. `Design/*.ui`는 `#include "ui_<이름>.h"`를 쓰는 소스가 있으면 포함된다.
 - 새 주체가 필요하면 `Src/<주체>/Inc`, `Src/<주체>/Src`를 만든다. include는 폴더 없이 `#include "NArchiveHub.h"`로 쓴다.
-- 의존 방향은 `System` ← `Util` ← `Manager` ← `Core` ← `Archive` ← `Ui` ← `App`이다. `Ui` 아래 계층은 화면을 모른다.
+- 의존 방향은 `System` ← `Util` ← `Manager` ← `Core` ← `Ui` ← `App`이다. `Ui` 아래 계층은 화면을 모른다.
 - `Manager`에는 앱 전체가 함께 쓰는 싱글턴(`NSingleton` 상속)과 그 짝이 되는 클래스를 둔다. `NSingleton` 자체는 `Util`에 있다.
-- `System`에는 앱 이름, 버전, 환경 변수 이름처럼 앱 전체가 쓰는 상수(`NDefine.h`)를 둔다. 다른 주체를 include하지 않는다.
+- `System`에는 앱 이름, 버전, 환경 변수 이름처럼 앱 전체가 쓰는 상수(`NDefine.h`)와 설정(`NAppConfig`)을 둔다. 다른 주체를 include하지 않는다.
+- `Core`에는 압축에 관한 것만 둔다: 항목 정보, 형식별 백엔드, 작업 실행(`NArchiveHub`).
 
 ### 화면
 

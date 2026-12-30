@@ -36,11 +36,10 @@ Src/
   main.cpp         시작점
   App/             서비스 조립 (NApplication)
   Ui/              창과 모델
-  Archive/         압축 형식별 백엔드와 작업 실행
-  Core/            설정, 압축 항목
+  Core/            압축 항목, 형식별 백엔드, 작업 실행
   Manager/         앱 전체가 함께 쓰는 서비스 (문자열 표)
   Util/            데이터 경로, 공용 도구
-  System/          앱 전체 상수 (이름, 버전)
+  System/          앱 전체 상수 (이름, 버전)와 설정
 ```
 
 각 폴더는 `Inc`(헤더)와 `Src`(소스)로 나뉜다. 자세한 작업 규칙은 [AGENTS.md](../AGENTS.md)에 있다.

@@ -36,11 +36,10 @@ Src/
   main.cpp         Entry point
   App/             Service wiring (NApplication)
   Ui/              Windows and models
-  Archive/         Archive format backends and the job runner
-  Core/            Settings, archive entry
+  Core/            Archive entries, format backends, and the job runner
   Manager/         App-wide shared services (string table)
   Util/            Data paths, common helpers
-  System/          App-wide constants (name, version)
+  System/          App-wide constants (name, version) and settings
 ```
 
 Each folder under `Src/` is split into `Inc` (headers) and `Src` (sources). See [AGENTS.md](AGENTS.md) (in Korean) for the detailed working rules.

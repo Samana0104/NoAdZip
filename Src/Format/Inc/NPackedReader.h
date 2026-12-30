@@ -36,6 +36,10 @@ public:
     // Turns a file that was added before into a hard link to another entry.
     void MakeHardLink(qsizetype entry, qsizetype target);
 
+    // Makes a stream of its own for each file, for data that can be read from any place. The files must have a size.
+    using NOpenPart = std::function<NSourcePtr(quint64 offset, quint64 size)>;
+    void SplitStreams(const NOpenPart& openPart);
+
     // Drops entries that come again later with the same path. In tar and cpio archives the last one is the newest.
     void RemoveReplaced();
     // The list of entries stops here because of an error. The entries before it can still be extracted.

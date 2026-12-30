@@ -26,6 +26,11 @@ void NByteSource::Skip(quint64 size)
     }
 }
 
+bool NByteSource::IsReady() const
+{
+    return false;
+}
+
 size_t NByteSource::ReadFully(quint8* out, size_t size)
 {
     size_t done = 0;

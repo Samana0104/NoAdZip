@@ -1,5 +1,6 @@
 #pragma once
 
+#include "NAheadQueue.h"
 #include "NByteSource.h"
 
 namespace NoAdZip
@@ -24,31 +25,17 @@ public:
     // All functions may throw NArchiveError. The reader gets it after the data of the blocks before.
     NBlockSource(quint64 blockSize, NNext next);
     NBlockSource(quint64 blockCount, quint64 blockSize, NLoad load);
-    // Waits for the other threads.
-    ~NBlockSource() override;
 
     [[nodiscard]] size_t Read(quint8* out, size_t size) override;
 
 private:
-    struct NTask
-    {
-        NWork work;
-        bool isStarted = false;   // a helper has it, but may not have begun
-        std::atomic_flag isTaken; // set by the thread that does the work
-        std::promise<NStep> result;
-    };
-    using NTaskPtr = std::shared_ptr<NTask>;
-
-    // Returns nullptr after the last block.
-    [[nodiscard]] NTaskPtr MakeTask();
-    void StartAhead();
+    void AddNext();
 
     NNext next;
     bool isAtEnd = false; // next has no more blocks
-    size_t maxAhead = 0;
-    std::deque<NTaskPtr> ahead;
     NBlock block;
     size_t position = 0; // in block
+    NAheadQueue<NStep> ahead;
 };
 
 }

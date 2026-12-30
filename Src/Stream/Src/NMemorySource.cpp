@@ -16,4 +16,9 @@ size_t NMemorySource::Read(quint8* out, size_t size)
     return count;
 }
 
+bool NMemorySource::IsReady() const
+{
+    return true;
+}
+
 }

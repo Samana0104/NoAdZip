@@ -2,6 +2,8 @@
 
 #include <QtEndian>
 
+#include "NCrcFolder.h"
+
 namespace NoAdZip
 {
 
@@ -38,12 +40,11 @@ constexpr NCrcTables MakeTables()
 }
 
 constexpr NCrcTables TABLES = MakeTables();
+constexpr NCrcFolder::NFactors FACTORS = NCrcFolder::MakeFactors(POLYNOMIAL, 64);
 
-}
-
-quint64 NCrc64::Update(quint64 crc, const quint8* data, size_t size)
+// Without the inversions at the start and at the end
+quint64 UpdateByTables(quint64 crc, const quint8* data, size_t size)
 {
-    crc = ~crc;
     while(size >= SLICE_COUNT)
     {
         crc ^= qFromLittleEndian<quint64>(data);
@@ -55,6 +56,20 @@ quint64 NCrc64::Update(quint64 crc, const quint8* data, size_t size)
     {
         crc = (crc >> 8) ^ TABLES[0][(crc ^ data[index]) & 0xFF];
     }
+    return crc;
+}
+
+}
+
+quint64 NCrc64::Update(quint64 crc, const quint8* data, size_t size)
+{
+    crc = ~crc;
+    if(size >= NCrcFolder::MIN_SIZE && NCrcFolder::IsSupported())
+    {
+        const std::array<quint8, NCrcFolder::RESULT_SIZE> folded = NCrcFolder::Fold(crc, data, size, FACTORS);
+        crc = UpdateByTables(0, folded.data(), folded.size());
+    }
+    crc = UpdateByTables(crc, data, size);
     return ~crc;
 }
 

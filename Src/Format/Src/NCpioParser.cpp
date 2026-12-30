@@ -58,6 +58,7 @@ NArchiveReaderPtr NCpioParser::Parse()
         while(this->input->ReadSome(rest.data(), rest.size()) > 0)
         {
         }
+        this->container.Finish(*this->reader);
     }
     catch(const NArchiveError& error)
     {

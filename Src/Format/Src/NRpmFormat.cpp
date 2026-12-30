@@ -1,5 +1,6 @@
 #include "NRpmFormat.h"
 
+#include "NAheadSource.h"
 #include "NByteParser.h"
 #include "NCpioParser.h"
 #include "NFileSource.h"
@@ -55,7 +56,8 @@ NArchiveReaderPtr NRpmFormat::Open(const NFileReaderPtr& file) const
     const NPackerKind kind = NStreamPacker::Detect(file->Peek(dataStart, NStreamPacker::MAGIC_SIZE));
     const NContainer container = kind == NPackerKind::NONE ? NContainer(file, dataStart) : NContainer([file, kind, dataStart]
                                                                                                       {
-                                                                                                          NSourcePtr source = NStreamSplitter::Open(kind, file, { dataStart, file->GetSize() - dataStart });
+                                                                                                          const quint64 size = file->GetSize() - dataStart;
+                                                                                                          NSourcePtr source = NAheadSource::Wrap(NStreamSplitter::Open(kind, file, { dataStart, size }), size);
                                                                                                           return source;
                                                                                                       });
     NArchiveReaderPtr reader = NCpioParser(container).Parse();

@@ -36,7 +36,7 @@ NBlockSource::NNext CountBlocks(quint64 blockCount, NBlockSource::NLoad load)
 
 NBlockSource::NBlockSource(quint64 blockSize, NNext next)
     : next(std::move(next))
-    , maxAhead(static_cast<size_t>(std::min<quint64>(MAX_AHEAD_MEMORY / std::max<quint64>(blockSize, 1), NSpareThreads::GetMaxCount())))
+    , ahead(static_cast<size_t>(std::min<quint64>(MAX_AHEAD_MEMORY / std::max<quint64>(blockSize, 1), NSpareThreads::GetMaxCount())) + 1)
 {
 }
 
@@ -45,24 +45,8 @@ NBlockSource::NBlockSource(quint64 blockCount, quint64 blockSize, NLoad load)
 {
 }
 
-NBlockSource::~NBlockSource()
+void NBlockSource::AddNext()
 {
-    for(const NTaskPtr& task : this->ahead)
-    {
-        if(task->isTaken.test_and_set())
-        {
-            task->result.get_future().wait();
-        }
-    }
-}
-
-NBlockSource::NTaskPtr NBlockSource::MakeTask()
-{
-    NTaskPtr task;
-    if(this->isAtEnd)
-    {
-        return task;
-    }
     NWork work;
     try
     {
@@ -79,39 +63,7 @@ NBlockSource::NTaskPtr NBlockSource::MakeTask()
     }
     if(work)
     {
-        task = std::make_shared<NTask>();
-        task->work = std::move(work);
-    }
-    return task;
-}
-
-void NBlockSource::StartAhead()
-{
-    // Tasks for which there was no thread the last time
-    for(const NTaskPtr& task : this->ahead)
-    {
-        if(!task->isStarted)
-        {
-            task->isStarted = NSpareThreads::TryStart([task]
-                                                      {
-                                                          if(task->isTaken.test_and_set())
-                                                          {
-                                                              return;
-                                                          }
-                                                          try
-                                                          {
-                                                              task->result.set_value(task->work());
-                                                          }
-                                                          catch(...)
-                                                          {
-                                                              task->result.set_exception(std::current_exception());
-                                                          }
-                                                      });
-        }
-        if(!task->isStarted)
-        {
-            return;
-        }
+        this->ahead.Add(std::move(work));
     }
 }
 
@@ -121,33 +73,15 @@ size_t NBlockSource::Read(quint8* out, size_t size)
     {
         this->block.clear();
         this->position = 0;
-        NTaskPtr task;
-        if(!this->ahead.empty())
+        while(!this->isAtEnd && this->ahead.HasRoom())
         {
-            task = std::move(this->ahead.front());
-            this->ahead.pop_front();
+            AddNext();
         }
-        else
-        {
-            task = MakeTask();
-        }
-        if(!task)
+        if(this->ahead.IsEmpty())
         {
             return 0;
         }
-        // Keep the other threads busy before this one works or waits.
-        StartAhead();
-        while(this->ahead.size() < this->maxAhead && (this->ahead.empty() || this->ahead.back()->isStarted))
-        {
-            NTaskPtr nextTask = MakeTask();
-            if(!nextTask)
-            {
-                break;
-            }
-            this->ahead.push_back(std::move(nextTask));
-            StartAhead();
-        }
-        const NStep step = task->isTaken.test_and_set() ? task->result.get_future().get() : task->work();
+        const NStep step = this->ahead.TakeFirst();
         this->block = step();
     }
     const size_t count = std::min(size, this->block.size() - this->position);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "NFileReader.h"
+#include "NKeptData.h"
 #include "NPackedReader.h"
 
 namespace NoAdZip
@@ -20,12 +21,15 @@ public:
     [[nodiscard]] NSourcePtr Open() const;
     // Adds a file to the reader. Files that can be read on their own become separate groups.
     void AddFile(NPackedReader& reader, NArchiveEntry entry, NPackedFile file) const;
+    // Call this when all headers were read without errors. If the unpacked data is still in memory, the reader uses it.
+    void Finish(NPackedReader& reader) const;
 
 private:
     NFileReaderPtr file; // nullptr for packed data
     quint64 fileOffset = 0;
     NPackedReader::NOpenStream open;
     quint64 memory = 0;
+    NKeptDataPtr keptData; // what was read so far
 };
 
 }

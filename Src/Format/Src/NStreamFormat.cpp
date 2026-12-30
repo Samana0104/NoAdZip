@@ -2,11 +2,13 @@
 
 #include <QFileInfo>
 
+#include "NAheadSource.h"
 #include "NCpioParser.h"
 #include "NFileSource.h"
 #include "NGzipDecoder.h"
 #include "NLzopDecoder.h"
 #include "NNameDecoder.h"
+#include "NStreamPacker.h"
 #include "NStreamSplitter.h"
 #include "NTarParser.h"
 
@@ -86,12 +88,14 @@ NArchiveReaderPtr NStreamFormat::Open(const NFileReaderPtr& file) const
     const NPackerKind kind = DetectFile(*file);
     const NPackedReader::NOpenStream open = [file, kind]
     {
-        NSourcePtr source = NStreamSplitter::Open(kind, file, { 0, file->GetSize() });
+        NSourcePtr source = NAheadSource::Wrap(NStreamSplitter::Open(kind, file, { 0, file->GetSize() }), file->GetSize());
         return source;
     };
 
     QByteArray head(NTarParser::BLOCK_SIZE, Qt::Uninitialized);
-    head.truncate(static_cast<qsizetype>(open()->ReadFully(reinterpret_cast<quint8*>(head.data()), NTarParser::BLOCK_SIZE)));
+    // Only the start is needed here, so do not unpack more on other threads.
+    const NSourcePtr start = NStreamPacker::Open(kind, std::make_unique<NFileSource>(file, 0, file->GetSize()));
+    head.truncate(static_cast<qsizetype>(start->ReadFully(reinterpret_cast<quint8*>(head.data()), NTarParser::BLOCK_SIZE)));
     NArchiveReaderPtr reader;
     if(NTarParser::IsMatch(head))
     {

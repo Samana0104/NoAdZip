@@ -2,6 +2,8 @@
 
 #include <QtEndian>
 
+#include "NCrcFolder.h"
+
 namespace NoAdZip
 {
 
@@ -39,6 +41,7 @@ constexpr NCrcTables MakeTables()
 }
 
 constexpr NCrcTables TABLES = MakeTables();
+constexpr NCrcFolder::NFactors FACTORS = NCrcFolder::MakeFactors(POLYNOMIAL, 32);
 
 // Looks up 4 bytes. lastSlice is the number of bytes in the step that follow them.
 inline quint32 LookUp(quint32 word, size_t lastSlice)
@@ -46,11 +49,9 @@ inline quint32 LookUp(quint32 word, size_t lastSlice)
     return TABLES[lastSlice + 3][word & 0xFF] ^ TABLES[lastSlice + 2][(word >> 8) & 0xFF] ^ TABLES[lastSlice + 1][(word >> 16) & 0xFF] ^ TABLES[lastSlice][word >> 24];
 }
 
-}
-
-quint32 NCrc32::Update(quint32 crc, const quint8* data, size_t size)
+// Without the inversions at the start and at the end
+quint32 UpdateByTables(quint32 crc, const quint8* data, size_t size)
 {
-    crc = ~crc;
     while(size >= SLICE_COUNT)
     {
         crc = LookUp(crc ^ qFromLittleEndian<quint32>(data), 12) ^ LookUp(qFromLittleEndian<quint32>(data + 4), 8) ^ LookUp(qFromLittleEndian<quint32>(data + 8), 4) ^ LookUp(qFromLittleEndian<quint32>(data + 12), 0);
@@ -61,6 +62,20 @@ quint32 NCrc32::Update(quint32 crc, const quint8* data, size_t size)
     {
         crc = (crc >> 8) ^ TABLES[0][(crc ^ data[index]) & 0xFF];
     }
+    return crc;
+}
+
+}
+
+quint32 NCrc32::Update(quint32 crc, const quint8* data, size_t size)
+{
+    crc = ~crc;
+    if(size >= NCrcFolder::MIN_SIZE && NCrcFolder::IsSupported())
+    {
+        const std::array<quint8, NCrcFolder::RESULT_SIZE> folded = NCrcFolder::Fold(crc, data, size, FACTORS);
+        crc = UpdateByTables(0, folded.data(), folded.size());
+    }
+    crc = UpdateByTables(crc, data, size);
     return ~crc;
 }
 

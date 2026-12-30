@@ -30,6 +30,7 @@ target_precompile_headers(NoAdZipEngine PRIVATE
     <array>
     <atomic>
     <bit>
+    <chrono>
     <cmath>
     <condition_variable>
     <cstdlib>

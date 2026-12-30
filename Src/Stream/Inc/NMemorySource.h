@@ -14,6 +14,7 @@ public:
     explicit NMemorySource(QByteArray data);
 
     [[nodiscard]] size_t Read(quint8* out, size_t size) override;
+    [[nodiscard]] bool IsReady() const override;
 
 private:
     QByteArray data;

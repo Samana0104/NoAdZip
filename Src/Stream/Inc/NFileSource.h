@@ -15,6 +15,7 @@ public:
 
     [[nodiscard]] size_t Read(quint8* out, size_t size) override;
     void Skip(quint64 size) override;
+    [[nodiscard]] bool IsReady() const override;
 
 private:
     NFileReaderPtr file;

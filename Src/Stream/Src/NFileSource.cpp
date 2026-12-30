@@ -59,4 +59,9 @@ void NFileSource::Skip(quint64 size)
     }
 }
 
+bool NFileSource::IsReady() const
+{
+    return true;
+}
+
 }

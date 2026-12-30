@@ -2,6 +2,7 @@
 
 #include <QHash>
 
+#include "NAheadSource.h"
 #include "NEntrySource.h"
 #include "NMemorySource.h"
 #include "NSparseSource.h"
@@ -49,6 +50,30 @@ void NPackedReader::MakeHardLink(qsizetype entry, qsizetype target)
     link.isHardLink = true;
     link.linkTarget = this->entries.at(target).path;
     link.size = this->entries.at(target).size;
+}
+
+void NPackedReader::SplitStreams(const NOpenPart& openPart)
+{
+    std::vector<NStream> parts;
+    for(NStream& stream : this->streams)
+    {
+        for(NFileItem& item : stream.files)
+        {
+            const quint64 offset = item.file.offset;
+            const quint64 size = item.file.size.value_or(0);
+            item.file.offset = 0;
+            NStream part;
+            part.open = [openPart, offset, size]
+            {
+                NSourcePtr source = openPart(offset, size);
+                return source;
+            };
+            part.files.push_back(std::move(item));
+            parts.push_back(std::move(part));
+        }
+    }
+    this->streams = std::move(parts);
+    this->maxMemory = 0;
 }
 
 void NPackedReader::RemoveReplaced()
@@ -149,7 +174,9 @@ void NPackedReader::ReadGroup(size_t group, NEntrySink& sink) const
     {
         return;
     }
-    const NSourcePtr source = stream.open();
+    const NFileItem& last = stream.files.back();
+    const std::optional<quint64> streamSize = last.file.size ? std::optional(last.file.offset + *last.file.size) : std::nullopt;
+    const NSourcePtr source = NAheadSource::Wrap(stream.open(), streamSize);
     quint64 position = 0;
     for(const NFileItem& item : stream.files)
     {

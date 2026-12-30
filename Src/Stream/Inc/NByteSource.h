@@ -20,6 +20,8 @@ public:
     [[nodiscard]] virtual size_t Read(quint8* out, size_t size) = 0;
     // Moves forward. Reads and drops the data unless the source can jump.
     virtual void Skip(quint64 size);
+    // True if the data only has to be copied, so another thread would not make it faster.
+    [[nodiscard]] virtual bool IsReady() const;
 
     // Reads until size bytes are filled or the data ends. Returns the number of bytes read.
     [[nodiscard]] size_t ReadFully(quint8* out, size_t size);

@@ -14,6 +14,7 @@ NContainer::NContainer(NFileReaderPtr file, quint64 offset)
 NContainer::NContainer(NPackedReader::NOpenStream open, quint64 memory)
     : open(std::move(open))
     , memory(memory)
+    , keptData(std::make_shared<NKeptData>())
 {
 }
 
@@ -26,7 +27,7 @@ NSourcePtr NContainer::Open() const
     }
     else
     {
-        source = this->open();
+        source = std::make_unique<NKeepingSource>(this->open(), this->keptData);
     }
     return source;
 }
@@ -49,6 +50,18 @@ void NContainer::AddFile(NPackedReader& reader, NArchiveEntry entry, NPackedFile
         reader.AddStream(this->open, this->memory);
     }
     reader.AddFile(std::move(entry), std::move(packed));
+}
+
+void NContainer::Finish(NPackedReader& reader) const
+{
+    if(this->keptData && this->keptData->IsComplete())
+    {
+        reader.SplitStreams([data = this->keptData](quint64 offset, quint64 size)
+                            {
+                                NSourcePtr source = std::make_unique<NKeptSource>(data, offset, size);
+                                return source;
+                            });
+    }
 }
 
 }

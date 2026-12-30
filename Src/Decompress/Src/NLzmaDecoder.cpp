@@ -143,15 +143,7 @@ bool NLzmaDecoder::DecodeUntil(size_t limit)
                 {
                     ThrowDamaged();
                 }
-                quint32 matchByte = data[position - distances[0] - 1];
-                quint32 offset = 0x100;
-                for(int bit = 0; bit < 8; bit++)
-                {
-                    matchByte <<= 1;
-                    const quint32 matchBit = matchByte & offset;
-                    rc.AppendBit(probs[offset + matchBit + symbol], symbol);
-                    offset &= ~(matchBit ^ (0 - (symbol & 1)));
-                }
+                symbol = rc.DecodeMatchedTree(probs, data[position - distances[0] - 1]);
             }
             data[position++] = static_cast<quint8>(symbol);
             currentState = NLzmaModel::LITERAL_NEXT[currentState];
@@ -216,7 +208,9 @@ bool NLzmaDecoder::DecodeUntil(size_t limit)
                 else
                 {
                     distance += rc.DecodeDirectBits(extraBits - NLzmaModel::ALIGN_BITS) << NLzmaModel::ALIGN_BITS;
-                    distance += rc.DecodeReverseTree(p.align.data(), NLzmaModel::ALIGN_BITS);
+                    // Far data is often not in the cache. Ask for it now, only the lowest bits are missing.
+                    __builtin_prefetch(data + position - std::min<size_t>(distance, position));
+                    distance += rc.DecodeReverseTree<NLzmaModel::ALIGN_BITS>(p.align.data());
                 }
             }
             if(distance == NLzmaModel::END_MARKER)

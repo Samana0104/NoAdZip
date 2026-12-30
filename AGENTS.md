@@ -1,25 +1,28 @@
 # NoAdZip
 
-Qt Widgets 화면 + C++20 로직으로 만드는 압축 해제 프로그램. 화면은 Qt Designer, 코드는 VSCode에서 작업한다. Qt Quick(QML)은 쓰지 않는다.
+Qt Widgets 화면 + C++20 로직으로 만드는 압축 프로그램. 압축 방식은 외부 라이브러리 없이 직접 구현한다. 화면은 Qt Designer, 코드는 VSCode에서 작업한다. Qt Quick(QML)은 쓰지 않는다.
 
 ## 구조
 
 ```
 Src/main.cpp           시작점
-Src/<주체>/Inc, Src    C++ 헤더와 소스. 주체는 App, Core, Manager, System, Ui, Util
+Src/<주체>/Inc, Src    C++ 헤더와 소스. 주체는 아래 의존 방향 참고
+Tests/                 테스트(Suites), 도구(Common), 시험용 압축 파일(Data)
 Design/                Qt Designer 화면(*.ui)
 CMake/                 Qt와 컴파일러를 찾는 툴체인 파일
-Res/                   Icons, Locale, Style (실행 파일에 포함)
+Res/                   Data, Icons, Locale, Style (실행 파일에 포함)
 Licenses/              외부 코드의 라이선스 (배포 폴더에 복사)
 Docs/                  README 번역본
 ```
 
 - 새 파일은 `Src/<주체>/`, `Res/`에 두기만 하면 빌드에 포함된다. `Design/*.ui`는 `#include "ui_<이름>.h"`를 쓰는 소스가 있으면 포함된다.
 - 새 주체가 필요하면 `Src/<주체>/Inc`, `Src/<주체>/Src`를 만든다. include는 폴더 없이 `#include "NArchiveHub.h"`로 쓴다.
-- 의존 방향은 `System` ← `Util` ← `Manager` ← `Core` ← `Ui` ← `App`이다. `Ui` 아래 계층은 화면을 모른다.
+- 의존 방향은 `System` ← `Util` ← `Manager` ← `Stream` ← `Crypto` ← `Decompress` ← `Compress` ← `Format` ← `Core` ← `Ui` ← `App`이다. `Ui` 아래 계층은 화면을 모르고, 정적 라이브러리 `NoAdZipEngine`으로 묶여 앱과 테스트가 함께 쓴다.
 - `Manager`에는 앱 전체가 함께 쓰는 싱글턴(`NSingleton` 상속)과 그 짝이 되는 클래스를 둔다. `NSingleton` 자체는 `Util`에 있다.
 - `System`에는 앱 이름, 버전, 환경 변수 이름처럼 앱 전체가 쓰는 상수(`NDefine.h`)와 설정(`NAppConfig`)을 둔다. 다른 주체를 include하지 않는다.
-- `Core`에는 압축에 관한 것만 둔다: 항목 정보, 형식별 백엔드, 작업 실행(`NArchiveHub`).
+- `Stream`에는 바이트 입출력(`NByteSource`, `NByteSink`), 파일 읽기(`NFileReader`), 체크섬, 오류(`NArchiveError`)를 둔다.
+- `Decompress`, `Compress`, `Crypto`에는 형식과 관계없는 알고리즘을 둔다. `Format`에는 압축 파일의 구조를 읽고 쓰는 코드를 둔다.
+- `Core`에는 작업 실행(`NArchiveHub`), 디스크에 쓰기(`NExtractor`), 압축할 파일 모으기(`NPackCollector`), 형식 목록(`NFormatRegistry`)을 둔다.
 
 ### 화면
 
@@ -32,10 +35,19 @@ Docs/                  README 번역본
 
 ### 압축
 
-- 새 형식은 `NArchiveBackend`를 구현해 `NApplication::RegisterBackends()`에서 등록한다. 화면은 `NArchiveHub`만 쓰고 백엔드를 직접 부르지 않는다.
-- 백엔드의 `List`, `Extract`는 작업 스레드에서 실행된다. 화면을 건드리거나 예외를 밖으로 던지지 않는다.
-- 압축 파일의 내용은 믿지 않는다. `../`, 절대 경로, 심볼릭 링크로 대상 폴더 밖에 쓰려는 항목은 풀지 않는다.
-- `Extract`는 데이터를 쓰는 동안 진행 콜백을 자주 부르고, `false`가 돌아오면 바로 멈춘다.
+- 새 형식은 `NArchiveFormat`과 `NArchiveReader`를, 압축 만들기는 `NArchiveWriter`를 구현해 `NFormatRegistry::Register`에 넣는다. 파일 내용으로 형식을 고르며 먼저 맞는 것이 이긴다. 화면은 `NArchiveHub`만 쓴다.
+- 읽기 쪽(`Format` 이하)은 작업 스레드에서 실행된다. 실패는 `NArchiveError`를 던져 알리고, `NArchiveHub`가 잡아서 문구로 바꾼다. 허브 밖으로 예외를 내보내지 않는다.
+- 새 압축 해제 방식은 `NByteSource`로 만든다. 앞의 결과를 참조하는 방식은 `NWindowDecoder`를 상속한다. 새 압축 방식은 `NBlockEncoder`를 구현하고 `Encode`에서 처리한 크기를 `Advance`로 알린다. 진행률과 취소가 여기에 달려 있다.
+- 병렬 처리: `NExtractor`는 서로 독립된 묶음(`ReadGroup`)을 여러 스레드에서 푼다. 한 묶음 안에서 나눌 수 있으면 `NBlockSource`를 쓴다. 압축은 `NOrderedPool`이 블록을 나눠 처리하고 순서대로 쓴다.
+- 압축 파일의 내용은 믿지 않는다. 크기와 위치는 쓰기 전에 검사하고, 헤더에 적힌 크기만 보고 큰 메모리를 잡지 않는다.
+- 디스크에는 `NExtractor`만 쓴다. `../`, 절대 경로, 심볼릭 링크로 대상 폴더 밖에 쓰려는 항목은 풀지 않는다. 있던 파일은 덮어쓰지 않는다.
+- 외부 코드를 참고해 옮겼으면 `Licenses/THIRD_PARTY_NOTICES.txt`에 적는다. unrar 소스는 라이선스 때문에 참고하지 않는다.
+
+### 테스트
+
+- `ctest --preset debug`로 실행한다. `Tests/Suites/*.cpp`는 파일 하나가 실행 파일 하나다.
+- 새 형식을 넣으면 다른 프로그램으로 만든 작은 압축 파일을 `Tests/Data`에 두고 `fixtures.csv`에 `파일;암호;다이제스트`를 적는다. 다이제스트는 `NFileTree::GetDigest`와 같고, 그 파일을 푼 다른 프로그램의 결과와 비교해서 정한다.
+- `Tests/Data`의 파일은 손상 시험(`NDamageTest`)에도 자동으로 쓰인다.
 
 ### 지킬 것
 

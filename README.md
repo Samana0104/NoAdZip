@@ -4,9 +4,30 @@
 
 No Ads. No Fees. Just Compression.
 
-A desktop archive extractor built with Qt Widgets.
+A desktop archive program built with Qt Widgets. All compression methods are implemented in this repository, without external libraries.
 
-> Work in progress: the app structure is in place, but no archive format is supported yet.
+> Work in progress: the app opens and extracts archives. The code for creating archives is ready, but there is no button for it yet.
+
+## Formats
+
+| | Open and extract |
+|---|---|
+| Common | zip (also zipx, jar, apk, docx and so on), 7z, rar (RAR 2 to 7), tar, iso |
+| Korean | alz, egg |
+| Single stream, or with tar | gz, bz2, xz, lzma, lz, zst, lz4, lzo, br, Z |
+| Windows | cab, msu, msi, msp, wim, esd, swm, chm |
+| Linux and macOS | deb, rpm, cpio, ar, squashfs, snap, AppImage, xar, pkg, xip |
+| Disk images | iso, udf, FAT images (img, ima, vfd, st) |
+| Older | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx (Amiga), uue |
+
+Also supported: self-extracting archives (zip, 7z, rar and others), split archives, and passwords (AES and ZipCrypto in zip, 7z, rar, alz, egg, ace, arj, arc).
+
+| | Create (code only for now) |
+|---|---|
+| With folders | zip, 7z (both with AES-256), tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lz4, tar.lz |
+| Single file | gz, bz2, xz, zst, lz4, lz |
+
+Not supported: compression from RAR 1.5 and encryption from RAR 2, strong encryption of PKZIP, Quantum in cab, compressed files inside iso (zisofs), macOS disk images (dmg), and virtual disks. RAR archives cannot be created, because the license of RAR does not allow it.
 
 ## Build
 
@@ -24,6 +45,8 @@ The presets find the newest installed Qt and its matching compiler automatically
 
 `build/debug` and `build/release` do not include the Qt DLLs, so start them from VSCode. To run the app by double-clicking, use `build/dist`.
 
+The debug presets also build the tests. Run them with `ctest --preset debug`.
+
 To edit the UI, open `Design/*.ui` in Qt Designer (`6.12.1/mingw_64/bin/designer.exe` in the Qt folder).
 
 ## Folders
@@ -32,15 +55,21 @@ To edit the UI, open `Design/*.ui` in Qt Designer (`6.12.1/mingw_64/bin/designer
 CMake/             Toolchain file that finds Qt and its compiler
 Design/            Qt Designer screens (appearance only)
 Licenses/          Licenses of third-party code
-Res/               Icons, strings for each language, style sheet
+Res/               Icons, strings for each language, style sheet, data tables
 Src/
   main.cpp         Entry point
   App/             Service wiring (NApplication)
   Ui/              Windows and models
-  Core/            Archive entries, format backends, and the job runner
+  Core/            Job runner, extraction to disk, list of formats
+  Format/          One reader for each archive format, and the writers
+  Compress/        Compression methods
+  Decompress/      Decompression methods
+  Crypto/          Encryption and passwords
+  Stream/          Byte sources and sinks, file access, checksums
   Manager/         App-wide shared services (string table)
   Util/            Data paths, common helpers
   System/          App-wide constants (name, version) and settings
+Tests/             Tests and sample archives
 ```
 
 Each folder under `Src/` is split into `Inc` (headers) and `Src` (sources). See [AGENTS.md](AGENTS.md) (in Korean) for the detailed working rules.

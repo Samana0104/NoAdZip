@@ -10,21 +10,13 @@
 namespace NoAdZip
 {
 
-bool NDataManager::LoadLocales(const QString& directory, QString* error)
+NLoadResult NDataManager::LoadLocales(const QString& directory)
 {
     const QDir localeDirectory(directory);
     const QStringList files = localeDirectory.entryList({ QStringLiteral("*.csv") }, QDir::Files, QDir::Name);
-    auto fail = [error](const QString& message)
-    {
-        if(error)
-        {
-            *error = message;
-        }
-    };
     if(files.isEmpty())
     {
-        fail(QStringLiteral("No locale CSV files in %1").arg(directory));
-        return false;
+        return { false, QStringLiteral("No locale CSV files in %1").arg(directory) };
     }
 
     QStringList languages;
@@ -33,31 +25,26 @@ bool NDataManager::LoadLocales(const QString& directory, QString* error)
     {
         const QString path = localeDirectory.filePath(file);
         const QString code = QFileInfo(file).completeBaseName().toLower().replace(QLatin1Char('_'), QLatin1Char('-'));
-        QList<QStringList> rows;
-        QString readError;
-        if(!NCsvReader::ReadFile(path, &rows, &readError))
+        NCsvReadResult csv = NCsvReader::ReadFile(path);
+        if(!csv.isOk)
         {
-            fail(QStringLiteral("%1: %2").arg(path, readError));
-            return false;
+            return { false, QStringLiteral("%1: %2").arg(path, csv.error) };
         }
-        if(rows.isEmpty() || rows.takeFirst() != QStringList{ QStringLiteral("key"), QStringLiteral("value") })
+        if(csv.rows.isEmpty() || csv.rows.takeFirst() != QStringList{ QStringLiteral("key"), QStringLiteral("value") })
         {
-            fail(QStringLiteral("%1: expected key,value header").arg(path));
-            return false;
+            return { false, QStringLiteral("%1: expected key,value header").arg(path) };
         }
         if(languages.contains(code))
         {
-            fail(QStringLiteral("%1: duplicate language %2").arg(path, code));
-            return false;
+            return { false, QStringLiteral("%1: duplicate language %2").arg(path, code) };
         }
         QSet<QString> keys;
-        for(const QStringList& row : std::as_const(rows))
+        for(const QStringList& row : std::as_const(csv.rows))
         {
             const QString key = row.value(0).trimmed();
             if(row.size() != 2 || key.isEmpty() || keys.contains(key))
             {
-                fail(QStringLiteral("%1: invalid or duplicate key %2").arg(path, key));
-                return false;
+                return { false, QStringLiteral("%1: invalid or duplicate key %2").arg(path, key) };
             }
             keys.insert(key);
             if(!row.at(1).isEmpty()) // 빈 값은 번역 안 됨 → 대체 언어로
@@ -67,8 +54,7 @@ bool NDataManager::LoadLocales(const QString& directory, QString* error)
         }
         if(translations.value(QStringLiteral("lang.name")).value(code).isEmpty())
         {
-            fail(QStringLiteral("%1: missing lang.name").arg(path));
-            return false;
+            return { false, QStringLiteral("%1: missing lang.name").arg(path) };
         }
         languages.append(code);
     }
@@ -77,11 +63,7 @@ bool NDataManager::LoadLocales(const QString& directory, QString* error)
         this->availableLanguages = languages;
         this->strings = translations;
     }
-    if(error)
-    {
-        error->clear();
-    }
-    return true;
+    return { true, {} };
 }
 
 QString NDataManager::ResolveLanguage(const QString& code) const
@@ -120,10 +102,10 @@ QStringList NDataManager::GetLanguages() const
     return this->availableLanguages;
 }
 
-QString NDataManager::GetLanguageName(const QString& code) const
+QString NDataManager::GetLanguageName(QStringView code) const
 {
     const std::shared_lock lock(this->stringsMutex);
-    const QString languageName = this->strings.value(QStringLiteral("lang.name")).value(code, code);
+    const QString languageName = this->strings.value(QStringLiteral("lang.name")).value(code, code.toString());
     return languageName;
 }
 
@@ -160,7 +142,7 @@ void NDataManager::SetFallbackLanguage(const QString& code)
     this->fallback = ResolveLanguageLocked(code);
 }
 
-QString NDataManager::GetText(const QString& key) const
+QString NDataManager::GetText(QStringView key) const
 {
     {
         const std::shared_lock lock(this->stringsMutex);
@@ -179,16 +161,17 @@ QString NDataManager::GetText(const QString& key) const
             }
         }
     }
+    const QString missingKey = key.toString();
     const std::scoped_lock lock(this->missingMutex);
-    if(!this->missing.contains(key))
+    if(!this->missing.contains(missingKey))
     {
-        this->missing.insert(key);
-        qWarning().noquote() << "[NDataManager] missing text key:" << key;
+        this->missing.insert(missingKey);
+        qWarning().noquote() << "[NDataManager] missing text key:" << missingKey;
     }
-    return key;
+    return missingKey;
 }
 
-bool NDataManager::Contains(const QString& key) const
+bool NDataManager::Contains(QStringView key) const
 {
     const std::shared_lock lock(this->stringsMutex);
     const bool hasKey = this->strings.contains(key);

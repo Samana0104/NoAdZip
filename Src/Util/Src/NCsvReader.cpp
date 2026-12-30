@@ -5,7 +5,7 @@
 namespace NoAdZip
 {
 
-QList<QStringList> NCsvReader::Parse(const QString& text)
+QList<QStringList> NCsvReader::Parse(QStringView text)
 {
     QList<QStringList> rows;
     QStringList row;
@@ -87,19 +87,21 @@ QList<QStringList> NCsvReader::Parse(const QString& text)
     return rows;
 }
 
-bool NCsvReader::ReadFile(const QString& path, QList<QStringList>* rows, QString* error)
+NCsvReadResult NCsvReader::ReadFile(const QString& path)
 {
-    QFile f(path);
-    if(!f.open(QIODevice::ReadOnly))
+    NCsvReadResult result;
+    QFile file(path);
+    if(file.open(QIODevice::ReadOnly))
     {
-        if(error)
-        {
-            *error = f.errorString();
-        }
-        return false;
+        const QString text = QString::fromUtf8(file.readAll());
+        result.rows = Parse(text);
+        result.isOk = true;
     }
-    *rows = Parse(QString::fromUtf8(f.readAll()));
-    return true;
+    else
+    {
+        result.error = file.errorString();
+    }
+    return result;
 }
 
 QString NCsvReader::Unescape(const QString& value)

@@ -31,10 +31,10 @@ bool NApplication::Initialize()
 
     // 문자열 표는 화면보다 먼저 준비한다.
     NDataManager& data = NDataManager::GetInstance();
-    QString error;
-    if(!data.LoadLocales(QStringLiteral(":/Res/Locale"), &error))
+    const NLoadResult loaded = data.LoadLocales(QStringLiteral(":/Res/Locale"));
+    if(!loaded.isOk)
     {
-        qCritical().noquote() << "string table:" << error;
+        qCritical().noquote() << "string table:" << loaded.error;
         return false;
     }
     data.SetFallbackLanguage(QStringLiteral("ko-kr"));

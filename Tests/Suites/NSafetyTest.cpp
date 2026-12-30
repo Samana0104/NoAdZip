@@ -185,13 +185,15 @@ void NSafetyTest::KeepsExistingFiles()
 {
     NFileTree old;
     old.Add(QStringLiteral("notes.txt"), "mine");
+    old.Add(QStringLiteral("notes (2).txt"), "also mine");
     old.Write(this->targetDir);
     Add(FILE_TYPE, "notes.txt", "new");
     QVERIFY(Extract().isOk);
 
     NFileTree expected;
     expected.Add(QStringLiteral("notes.txt"), "mine");
-    expected.Add(QStringLiteral("notes (2).txt"), "new");
+    expected.Add(QStringLiteral("notes (2).txt"), "also mine");
+    expected.Add(QStringLiteral("notes (3).txt"), "new");
     QVERIFY(NFileTree::Read(this->targetDir) == expected);
 }
 

@@ -358,24 +358,25 @@ QString NExtractor::PreparePath(const QString& entryPath)
 
 void NExtractor::OpenNewFile(QFile& file, const QString& path)
 {
-    int number = 1;
-    bool isCreated = false;
-    while(!isCreated)
+    for(int number = 1; number <= MAX_NAME_NUMBER; number++)
     {
-        file.setFileName(number == 1 ? path : AddNumber(path, number));
-        number++;
-        // Two threads must not try the same name.
-        const bool isFree = ReserveName(file.fileName()) && !QFileInfo::exists(file.fileName());
-        if(isFree)
+        const QString candidate = number == 1 ? path : AddNumber(path, number);
+        if(!ReserveName(candidate))
         {
-            isCreated = file.open(QIODevice::WriteOnly | QIODevice::NewOnly | QIODevice::Unbuffered);
+            continue;
         }
-        const bool isFailed = isFree && !isCreated && !QFileInfo::exists(file.fileName());
-        if(isFailed || number > MAX_NAME_NUMBER)
+        // NewOnly creates the file exclusively. Check for a collision only if creation failed.
+        file.setFileName(candidate);
+        if(file.open(QIODevice::WriteOnly | QIODevice::NewOnly | QIODevice::Unbuffered))
         {
-            throw NArchiveError(NArchiveErrorKind::WRITE_FAILED, QDir::toNativeSeparators(path));
+            return;
+        }
+        if(!QFileInfo::exists(candidate))
+        {
+            break;
         }
     }
+    throw NArchiveError(NArchiveErrorKind::WRITE_FAILED, QDir::toNativeSeparators(path));
 }
 
 bool NExtractor::ReserveName(const QString& path)

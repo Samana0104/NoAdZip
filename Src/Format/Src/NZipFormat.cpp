@@ -302,14 +302,14 @@ void ReadExtra(NZipItem& item, const QByteArray& extra, bool isLocal)
     }
 }
 
-NArchiveEntry MakeEntry(const NZipItem& item)
+NArchiveEntry MakeEntry(const NZipItem& item, NDosTimeCache& times)
 {
     constexpr quint32 DOS_DIRECTORY = 0x10;
     NArchiveEntry entry;
     entry.path = NNameDecoder::Decode(item.name, 0, NNameDecoder::MS_DOS);
     entry.size = static_cast<qint64>(item.size);
     entry.isEncrypted = (item.flags & FLAG_ENCRYPTED) != 0;
-    entry.modified = item.modified.isValid() ? item.modified : NTimeDecoder::FromDos(item.dosTime);
+    entry.modified = item.modified.isValid() ? item.modified : times.Decode(item.dosTime);
     const NZipSystem system = static_cast<NZipSystem>(item.system);
     const bool isDos = system == NZipSystem::DOS || system == NZipSystem::NTFS || system == NZipSystem::VFAT;
     if(isDos)
@@ -327,9 +327,9 @@ NArchiveEntry MakeEntry(const NZipItem& item)
     return entry;
 }
 
-void AddItem(NPackedReader& reader, const NFileReaderPtr& file, NZipItem item)
+void AddItem(NPackedReader& reader, const NFileReaderPtr& file, NZipItem item, NDosTimeCache& times)
 {
-    NArchiveEntry entry = MakeEntry(item);
+    NArchiveEntry entry = MakeEntry(item, times);
     if(entry.isDirectory)
     {
         reader.AddEntry(std::move(entry));
@@ -424,6 +424,7 @@ std::optional<NZipDirectory> FindDirectory(const NFileReader& file)
 
 void ReadDirectory(NPackedReader& reader, const NFileReaderPtr& file, const NZipDirectory& directory)
 {
+    NDosTimeCache times;
     NByteParser parser(file->ReadBlock(directory.offset, directory.size));
     while(parser.GetLeft() >= CENTRAL_SIZE && parser.ReadLe32() == CENTRAL_MAGIC)
     {
@@ -452,7 +453,7 @@ void ReadDirectory(NPackedReader& reader, const NFileReaderPtr& file, const NZip
         {
             item.offset += file->GetPartStart(disk);
         }
-        AddItem(reader, file, std::move(item));
+        AddItem(reader, file, std::move(item), times);
     }
 }
 
@@ -494,6 +495,7 @@ void JoinParts(NFileReader& file)
 // For archives that were cut off, so the central directory is missing
 void ScanLocalHeaders(NPackedReader& reader, const NFileReaderPtr& file)
 {
+    NDosTimeCache times;
     quint64 offset = 0;
     if(file->Peek(0, sizeof(quint32)) == "PK\x07\x08")
     {
@@ -529,7 +531,7 @@ void ScanLocalHeaders(NPackedReader& reader, const NFileReaderPtr& file)
             break;
         }
         offset = dataStart + item.packedSize;
-        AddItem(reader, file, std::move(item));
+        AddItem(reader, file, std::move(item), times);
     }
     reader.SetListError(NArchiveError(NArchiveErrorKind::DAMAGED));
 }

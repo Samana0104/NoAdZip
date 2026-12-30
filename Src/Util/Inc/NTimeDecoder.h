@@ -1,9 +1,24 @@
 #pragma once
 
 #include <QDateTime>
+#include <QTimeZone>
 
 namespace NoAdZip
 {
+
+// One per archive. A batch of files often shares the same DOS timestamp.
+class NDosTimeCache final
+{
+public:
+    [[nodiscard]] QDateTime Decode(quint32 value);
+
+private:
+    std::optional<quint32> lastValue;
+    QDateTime lastTime;
+#if QT_CONFIG(timezone)
+    const QTimeZone zone = QTimeZone::systemTimeZone();
+#endif
+};
 
 // Turns the time formats of archives into QDateTime.
 class NTimeDecoder final

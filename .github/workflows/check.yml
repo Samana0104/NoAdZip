@@ -47,6 +47,13 @@ jobs:
       - name: Test
         run: ctest --preset debug --no-tests=ignore
 
+      # Reads an archive in a worker process and checks which rights that process has.
+      - name: Check the worker process
+        run: |
+          kit=$(cygpath -u "$HOME/Qt")
+          export PATH="$(ls -d "$kit"/6.*/mingw_64/bin):$(ls -d "$kit"/Tools/mingw*_64/bin):$PATH"
+          python .github/worker_check.py build/debug/NoAdZip.exe
+
   linux-asan:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -69,6 +76,10 @@ jobs:
 
       - name: Test
         run: ctest --preset linux-asan --no-tests=ignore
+
+      # Reads an archive in a worker process and checks which rights that process has.
+      - name: Check the worker process
+        run: python .github/worker_check.py build/linux-asan/NoAdZip
 
       # Exit code 124: the app was still running when the time was up, as it should be.
       - name: Start the app

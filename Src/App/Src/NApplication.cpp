@@ -7,11 +7,10 @@
 #include <QStyleHints>
 
 #include "NAppPaths.h"
-#include "NArchiveHub.h"
+#include "NArchiveClient.h"
 #include "NCsvTranslator.h"
 #include "NDataManager.h"
 #include "NDefine.h"
-#include "NFormatRegistry.h"
 #include "NMainWindow.h"
 
 namespace NoAdZip
@@ -45,18 +44,17 @@ bool NApplication::Initialize()
     data.SetLanguage(this->appConfig.language);
     QCoreApplication::installTranslator(new NCsvTranslator(this));
 
-    this->archiveHub = new NArchiveHub(this);
-    NFormatRegistry::Register(*this->archiveHub);
+    this->archiveClient = new NArchiveClient(QCoreApplication::applicationFilePath(), this);
 
     ApplyStyle();
-    this->mainWindow = std::make_unique<NMainWindow>(this->archiveHub, &this->appConfig);
+    this->mainWindow = std::make_unique<NMainWindow>(this->archiveClient, &this->appConfig);
     this->mainWindow->show();
 
     // "Open with" in the file manager passes the file path as an argument.
     const QStringList arguments = QCoreApplication::arguments();
     if(arguments.size() > 1)
     {
-        this->archiveHub->OpenArchive(arguments.at(1));
+        this->archiveClient->OpenArchive(arguments.at(1));
     }
     return true;
 }

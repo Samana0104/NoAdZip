@@ -20,6 +20,8 @@ error.tooLarge,메모리가 부족해서 열 수 없어요
 error.unsafePath,폴더 밖을 가리키는 항목은 풀지 않아요: %1
 error.unsupported,지원하지 않는 형식이에요: %1
 error.unsupportedMethod,지원하지 않는 압축 방식이에요: %1
+error.workerLost,압축 파일을 읽을 수 없어요. 손상됐거나 앱을 공격하려고 만든 파일일 수 있어요
+error.workerLostExtracting,압축 파일에 문제가 있어서 푸는 작업을 멈췄어요. 손상됐거나 앱을 공격하려고 만든 파일일 수 있어요. 지금까지 푼 파일은 온전하지 않을 수 있어요
 error.writeFailed,파일을 쓸 수 없어요: %1
 error.wrongPassword,암호가 틀렸거나 데이터가 손상됐어요
 extract.title,압축을 풀 폴더 선택

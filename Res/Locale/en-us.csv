@@ -20,6 +20,8 @@ error.tooLarge,Not enough memory to open this archive
 error.unsafePath,Skipped an item that points outside the folder: %1
 error.unsupported,Unsupported format: %1
 error.unsupportedMethod,This archive uses a method that is not supported: %1
+error.workerLost,"The archive could not be read. It may be damaged, or made to attack this app."
+error.workerLostExtracting,"Extracting stopped because of a problem in the archive. It may be damaged, or made to attack this app. The files extracted so far may be incomplete."
 error.writeFailed,Cannot write the file: %1
 error.wrongPassword,The password is wrong or the data is damaged
 extract.title,Choose a folder to extract to

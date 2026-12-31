@@ -1,8 +1,9 @@
-# Collects everything in Src/<layer>/Inc and Src/<layer>/Src.
+# Collects everything in Src/<layer>/Inc and Src/<layer>/Src. Core has layers of its own inside.
 # New files are picked up automatically by the next build.
 # Layers without a UI go into a static library, so that the tests can use them without the app.
 set(app_layers App Ui)
-file(GLOB layer_dirs CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *)
+file(GLOB layer_dirs CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} * Core/*)
+list(FILTER layer_dirs EXCLUDE REGEX "/(Inc|Src)$")
 foreach(layer IN LISTS layer_dirs)
     if(IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${layer})
         file(GLOB layer_sources CONFIGURE_DEPENDS ${layer}/Inc/*.h ${layer}/Src/*.cpp)
@@ -41,6 +42,7 @@ target_precompile_headers(NoAdZipEngine PRIVATE
     <future>
     <initializer_list>
     <limits>
+    <map>
     <memory>
     <mutex>
     <numeric>

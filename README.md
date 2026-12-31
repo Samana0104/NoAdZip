@@ -9,6 +9,10 @@ NoAdZip is not a commercial product. It is completely free for everyone, at home
 
 > Work in progress: the app opens and extracts archives. The code for creating archives is ready, but there is no button for it yet.
 
+## Download
+
+Get the alpha from [Releases](https://github.com/Samana0104/NoAdZip/releases): Windows, macOS and Ubuntu, for x64 and ARM64.
+
 ## Formats
 
 <p align="center"><img src="Docs/Images/formats-en.svg" width="880" alt="Formats that NoAdZip can open, such as zip, 7z, rar, tar, iso, alz and egg. The full list is in Docs/FORMATS.md."></p>

@@ -9,6 +9,10 @@ NoAdZip은 상업용이 아니다. 개인이 쓰든 회사에서 쓰든 완전�
 
 > 만드는 중: 압축 파일을 열고 풀 수 있다. 압축하는 코드도 있지만 아직 화면에 버튼이 없다.
 
+## 내려받기
+
+[Releases](https://github.com/Samana0104/NoAdZip/releases)에서 알파 버전을 받는다. Windows, macOS, Ubuntu용이 있고 x64와 ARM64를 모두 지원한다.
+
 ## 지원 형식
 
 <p align="center"><img src="Images/formats-ko.svg" width="880" alt="NoAdZip이 여는 형식. zip, 7z, rar, tar, iso, alz, egg 등. 전체 목록은 FORMATS.ko.md에 있다."></p>

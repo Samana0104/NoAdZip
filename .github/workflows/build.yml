@@ -1,0 +1,132 @@
+# Builds the app for every system. A tag such as v0.1.0-alpha also publishes the files as a pre-release.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "Docs/**"]
+
+permissions:
+  contents: read
+
+env:
+  QT_VERSION: 6.12.1
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, runner: windows-2025, preset: dist, dist: build/dist, qt: windows desktop, kit: win64_mingw }
+          - { name: windows-arm64, runner: windows-11-arm, preset: dist, dist: build/dist, qt: windows_arm64 desktop, kit: win64_msvc2022_arm64 }
+          - { name: linux-x64, runner: ubuntu-24.04, preset: linux-dist, dist: build/linux-dist, qt: linux desktop, kit: linux_gcc_64 }
+          - { name: linux-arm64, runner: ubuntu-24.04-arm, preset: linux-dist, dist: build/linux-dist, qt: linux_arm64 desktop, kit: linux_gcc_arm64 }
+          - { name: macos-universal, runner: macos-26, preset: macos-dist, dist: build/macos-dist, qt: mac desktop, kit: clang_64 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 xvfb
+
+      - name: Install Qt
+        run: |
+          python -m pip install aqtinstall==3.3.0
+          python -m aqt install-qt ${{ matrix.qt }} $QT_VERSION ${{ matrix.kit }} -O "$HOME/Qt"
+
+      - name: Install MinGW
+        if: matrix.name == 'windows-x64'
+        run: python -m aqt install-tool windows desktop tools_mingw1510 -O "$HOME/Qt"
+
+      - name: Build
+        run: cmake --workflow --preset ${{ matrix.preset }}
+
+      # The Qt DLLs for ARM were built with MSVC and need its runtime.
+      - name: Add the MSVC runtime
+        if: matrix.name == 'windows-arm64'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\arm64\Microsoft.VC*.CRT" -Directory | Sort-Object FullName | Select-Object -Last 1
+          if (-not $crt) { throw "The MSVC runtime was not found in $vs" }
+          Copy-Item "$crt\*.dll" build/dist
+
+      # Without a signature, macOS refuses to run ARM programs. This one names no developer.
+      - name: Sign
+        if: runner.os == 'macOS'
+        run: |
+          codesign --force --deep --sign - build/macos-dist/NoAdZip.app
+          codesign --verify --deep --strict build/macos-dist/NoAdZip.app
+          lipo build/macos-dist/NoAdZip.app/Contents/MacOS/NoAdZip -verify_arch x86_64 arm64
+
+      # The packed app must start without the installed Qt and stay open.
+      - name: Start the app
+        run: |
+          export NOADZIP_HOME="$RUNNER_TEMP/home"
+          mv "$HOME/Qt" "$HOME/Qt-hidden"
+          case "$RUNNER_OS" in
+            Windows) command=(build/dist/NoAdZip.exe) ;;
+            Linux) command=(xvfb-run -a build/linux-dist/bin/NoAdZip) ;;
+            macOS) command=(build/macos-dist/NoAdZip.app/Contents/MacOS/NoAdZip) ;;
+          esac
+          "${command[@]}" > "$RUNNER_TEMP/app.txt" 2>&1 &
+          sleep 15
+          if ! kill -0 $!; then
+            echo "::error::The app closed: $(tr '\n' ' ' < "$RUNNER_TEMP/app.txt")"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/app.txt"
+          kill $!
+
+      - name: Pack
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          name=NoAdZip-${version//\//-}-${{ matrix.name }}
+          mkdir out
+          mv ${{ matrix.dist }} "$name"
+          case "$RUNNER_OS" in
+            Windows) 7z a "out/$name.zip" "$name" ;;
+            Linux) tar -czf "out/$name.tar.gz" "$name" ;;
+            macOS) hdiutil create -volname NoAdZip -srcfolder "$name" -format UDZO "out/$name.dmg" ;;
+          esac
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out && sha256sum * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --prerelease --title "NoAdZip ${GITHUB_REF_NAME#v}" --notes-file .github/RELEASE_NOTES.md

@@ -10,11 +10,15 @@ You need Qt 6.12 (Widgets), CMake 3.25 or later, and Ninja. On Windows, install 
 | `cmake --workflow --preset release` | `build/release/NoAdZip.exe` |
 | `cmake --workflow --preset dist` | `build/dist`, ready to run on PCs without Qt |
 
-On Linux and macOS, add a prefix to the preset name: `linux-debug`, `linux-dist`, `macos-release`, and so on. Linux was tested on Ubuntu 24.04 (all tests pass), macOS not yet. `clang-debug` builds with Clang on Windows.
+On Linux and macOS, add a prefix to the preset name: `linux-debug`, `linux-dist`, `macos-release`, and so on. Linux was tested on Ubuntu 24.04 (all tests pass). macOS is only built by GitHub Actions. The macOS release presets make one app for Intel and Apple silicon. `clang-debug` builds with Clang on Windows.
 
 The presets find the newest installed Qt and its matching compiler automatically. If Qt is not in a default location (`C:/Qt` to `F:/Qt`, or `~/Qt`), set the `QT_ROOT` environment variable to the Qt folder. In VSCode, choose a preset with `CMake: Select Configure Preset`.
 
 `build/debug` and `build/release` do not include the Qt DLLs, so start them from VSCode. To run the app by double-clicking, use `build/dist`.
+
+On ARM64, use the same presets. Linux needs the Qt ARM64 kit. Windows needs the MSVC ARM64 kit of Qt, LLVM (`clang++` on PATH) and the C++ tools of Visual Studio.
+
+A push to `main` builds the app for every system (`.github/workflows/build.yml`). A tag such as `v0.1.0-alpha` also publishes the files in Releases with the text of `.github/RELEASE_NOTES.md`.
 
 To edit the UI, open `Design/*.ui` in Qt Designer (`6.12.1/mingw_64/bin/designer.exe` in the Qt folder).
 

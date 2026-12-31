@@ -10,11 +10,15 @@ Qt 6.12 (Widgets), CMake 3.25 이상, Ninja가 필요하다. Windows에서는 Qt
 | `cmake --workflow --preset release` | `build/release/NoAdZip.exe` |
 | `cmake --workflow --preset dist` | `build/dist`. Qt가 없는 PC에서도 바로 실행된다 |
 
-리눅스와 맥에서는 `linux-debug`, `linux-dist`, `macos-release`처럼 앞에 OS 이름을 붙인다. 리눅스는 Ubuntu 24.04에서 테스트를 모두 통과했고, 맥은 아직 시험해 보지 않았다. `clang-debug`는 Windows에서 Clang으로 빌드한다.
+리눅스와 맥에서는 `linux-debug`, `linux-dist`, `macos-release`처럼 앞에 OS 이름을 붙인다. 리눅스는 Ubuntu 24.04에서 테스트를 모두 통과했다. 맥은 GitHub Actions에서 빌드만 한다. 맥의 release와 dist는 인텔과 애플 실리콘에서 모두 실행되는 앱 하나를 만든다. `clang-debug`는 Windows에서 Clang으로 빌드한다.
 
 프리셋은 설치된 Qt 중 가장 높은 버전과 그에 맞는 컴파일러를 자동으로 찾는다. Qt가 기본 위치(`C:/Qt`~`F:/Qt`, `~/Qt`)에 없으면 환경 변수 `QT_ROOT`에 Qt 폴더를 적는다. VSCode에서는 `CMake: Select Configure Preset`에서 프리셋을 고른다.
 
 `build/debug`와 `build/release`에는 Qt DLL이 없으므로 VSCode에서 실행한다. 더블클릭으로 실행하려면 `build/dist`를 쓴다.
+
+ARM64에서도 같은 프리셋을 쓴다. 리눅스는 Qt의 ARM64 키트가, Windows는 Qt의 MSVC ARM64 키트와 LLVM(PATH에 `clang++`), Visual Studio의 C++ 도구가 필요하다.
+
+`main`에 푸시하면 모든 시스템용으로 빌드한다(`.github/workflows/build.yml`). `v0.1.0-alpha` 같은 태그를 푸시하면 결과 파일을 `.github/RELEASE_NOTES.md`의 글과 함께 Releases에 올린다.
 
 화면은 Qt Designer(Qt 폴더의 `6.12.1/mingw_64/bin/designer.exe`)에서 `Design/*.ui`를 열어 고친다.
 

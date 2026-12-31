@@ -52,7 +52,8 @@
       },
       "installDir": "${sourceDir}/build/macos-dist",
       "cacheVariables": {
-        "QT_KIT": "macos"
+        "QT_KIT": "macos",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "14.4"
       }
     },
     {
@@ -103,7 +104,8 @@
       "displayName": "macOS Release",
       "inherits": "macos",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_OSX_ARCHITECTURES": "x86_64;arm64"
       }
     },
     {

@@ -5,6 +5,17 @@
 # The newest version wins. The result is cached, so after installing a new Qt,
 # run cmake --fresh --preset <name> to search again.
 
+# Qt for 64-bit ARM has kits with other names. On macOS, one kit covers both processors.
+if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+    if(QT_KIT STREQUAL "gcc_64")
+        set(QT_KIT gcc_arm64)
+    elseif(QT_KIT STREQUAL "mingw_64")
+        # There is no MinGW kit. The MSVC kit works with Clang (LLVM and the Visual Studio C++ tools must be installed).
+        set(QT_KIT msvc2022_arm64)
+        set(CMAKE_CXX_COMPILER clang++)
+    endif()
+endif()
+
 if(NOT QT_KIT_DIR)
     set(qt_roots "$ENV{QT_ROOT}")
     if(CMAKE_HOST_WIN32)
@@ -41,7 +52,7 @@ if(NOT QT_KIT_DIR)
 endif()
 
 # On Windows, use the MinGW installed with Qt (Tools). Others on PATH, such as msys64, may not match Qt.
-if(CMAKE_HOST_WIN32 AND NOT QT_KIT_COMPILER)
+if(CMAKE_HOST_WIN32 AND QT_KIT MATCHES "mingw" AND NOT QT_KIT_COMPILER)
     if(QT_KIT STREQUAL "llvm-mingw_64")
         set(compiler_id CLANG)
         set(tool_prefix llvm-mingw)

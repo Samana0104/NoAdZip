@@ -13,6 +13,7 @@ Design/                Qt Designer 화면(*.ui)
 CMake/                 Qt와 컴파일러를 찾는 툴체인 파일
 Res/                   Data, Icons, Locale, Style (실행 파일에 포함)
 Licenses/              외부 코드의 라이선스 (배포 폴더에 복사)
+.github/               모든 OS용 빌드와 배포(workflows), 배포 글(RELEASE_NOTES.md)
 Docs/                  README 번역본, 지원 형식과 빌드 설명, README 그림(Images)
 ```
 

@@ -12,10 +12,27 @@
 #ifdef Q_OS_WIN
 #include <fcntl.h>
 #include <io.h>
+#include <windows.h>
 #endif
 
 namespace NoAdZip
 {
+
+namespace
+{
+
+// Ends the process at once, even if other threads are stuck.
+[[noreturn]] void EndProcess()
+{
+#ifdef Q_OS_WIN
+    TerminateProcess(GetCurrentProcess(), EXIT_FAILURE); // the MinGW of Qt cannot link std::_Exit
+    std::abort();                                        // not reached
+#else
+    std::_Exit(EXIT_FAILURE);
+#endif
+}
+
+}
 
 NArchiveWorker::NArchiveWorker()
 {
@@ -187,7 +204,7 @@ void NArchiveWorker::WatchApp()
     this->hub.Cancel();
     if(this->jobEnd.get_future().wait_for(MAX_WAIT) != std::future_status::ready)
     {
-        std::_Exit(EXIT_FAILURE);
+        EndProcess();
     }
 }
 

@@ -26,7 +26,7 @@ def read_message(pipe):
 
 def check_rights_linux(pid, target):
     with open(f"/proc/{pid}/status", encoding="ascii") as file:
-        status = dict(line.rstrip().split(":\t", 1) for line in file if ":\t" in line)
+        status = dict(line.rstrip("\n").split(":\t", 1) for line in file if ":\t" in line)
     assert status["NoNewPrivs"].strip() == "1", "no_new_privs is not set"
     assert status["Seccomp"].strip() == "2", "seccomp is not active"
 

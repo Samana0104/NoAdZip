@@ -15,11 +15,12 @@ A desktop archive program built with Qt Widgets. All compression methods are imp
 | Common | zip (also zipx, jar, apk, docx and so on), 7z, rar (RAR 2 to 7), tar, iso |
 | Korean | alz, egg |
 | Single stream, or with tar | gz, bz2, xz, lzma, lz, zst, lz4, lzo, br, Z |
-| Windows | cab, msu, msi, msp, wim, esd, swm, chm |
-| Linux and macOS | deb, rpm, cpio, ar, squashfs, snap, AppImage, xar, pkg, xip |
+| Windows | cab, msu, msi, msp, wim, esd, swm, chm, setup programs made with NSIS (exe) |
+| Linux and macOS | deb, rpm, cpio, ar, squashfs, snap, AppImage, xar, pkg, xip, dmg |
 | Disk images | iso, udf, FAT images (img, ima, vfd, st) |
 | Apps and firmware | Electron ASAR, Intel HEX (hex, ihex, ihx) |
-| Linux file systems | ext2, ext3, ext4, CramFS |
+| File systems | ext2, ext3, ext4, CramFS, NTFS, HFS+, APFS |
+| Backup | zpaq |
 | Partition extraction | MBR, GPT, WIC images using these partition tables |
 | Raw image export | Android Sparse, VHD, VDI, QCOW2, VMDK |
 | Older | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx (Amiga), uue |
@@ -28,13 +29,18 @@ Also supported: self-extracting archives (zip, 7z, rar and others), split archiv
 
 | | Create (code only for now) |
 |---|---|
-| With folders | zip, 7z (both with AES-256), tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lz4, tar.lz |
+| With folders | zip, zipx, 7z (all with AES-256), alz, egg, iso, wim, tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lz4, tar.lz |
 | Single file | gz, bz2, xz, zst, lz4, lz |
 
-Not supported: compression from RAR 1.5 and encryption from RAR 2, strong encryption of PKZIP, Quantum in cab, compressed files inside iso (zisofs), and macOS disk images (dmg). RAR archives cannot be created, because the license of RAR does not allow it.
+Not supported: compression from RAR 1.5 and encryption from RAR 2, strong encryption of PKZIP, and encrypted dmg and zpaq files. RAR archives cannot be created, because the license of RAR does not allow it.
+
+Limits when creating: alz, egg, iso and wim have no password. wim files are not compressed. Names in iso images are cut after 103 characters. Names in alz files must exist in the Korean code page (CP949).
 
 ### Image and package reader limits
 
+- NTFS reads compressed, sparse and CompactOS files, but not encrypted ones (EFS). APFS does not read encrypted volumes, sealed system volumes or Fusion drives. A volume can also be inside a dmg.
+- Setup programs made with NSIS show the files they install. The uninstaller is left out, because the setup program puts it together only while it runs. Names that depend on a variable keep it, such as `$TEMP`.
+- zpaq shows the newest version of each file. Drive letters and leading slashes are removed from the paths.
 - ASAR extracts embedded files and checks SHA-256 when present. Links and external .unpacked files are skipped and reported.
 - Intel HEX produces one .bin per contiguous range, named by its starting address. Overlapping records are rejected. Decoded data is limited to 64 MiB.
 - EXT supports clean volumes with direct and indirect blocks or extents. Journal replay, encryption, inline data and bigalloc are unsupported. CramFS supports little-endian images with 4 KiB pages and standard block pointers.
@@ -73,9 +79,9 @@ Src/
   App/             Service wiring (NApplication)
   Ui/              Windows and models
   Core/            Job runner, extraction to disk, list of formats
-  Format/          One reader for each archive format, and the writers
-  Compress/        Compression methods
-  Decompress/      Decompression methods
+    Format/        One reader for each archive format, and the writers
+    Compress/      Compression methods
+    Decompress/    Decompression methods
   Crypto/          Encryption and passwords
   Stream/          Byte sources and sinks, file access, checksums
   Manager/         App-wide shared services (string table)
@@ -84,7 +90,7 @@ Src/
 Tests/             Tests and sample archives
 ```
 
-Each folder under `Src/` is split into `Inc` (headers) and `Src` (sources). See [AGENTS.md](AGENTS.md) (in Korean) for the detailed working rules.
+Each folder under `Src/`, and each of the three inside `Core/`, is split into `Inc` (headers) and `Src` (sources). See [AGENTS.md](AGENTS.md) (in Korean) for the detailed working rules.
 
 ## Data
 

@@ -7,6 +7,7 @@ Qt Widgets 화면 + C++20 로직으로 만드는 압축 프로그램. 압축 방
 ```
 Src/main.cpp           시작점
 Src/<주체>/Inc, Src    C++ 헤더와 소스. 주체는 아래 의존 방향 참고
+Src/Core/<주체>/       압축 관련 주체(Format, Compress, Decompress). 역시 Inc, Src로 나뉜다
 Tests/                 테스트(Suites), 도구(Common), 시험용 압축 파일(Data)
 Design/                Qt Designer 화면(*.ui)
 CMake/                 Qt와 컴파일러를 찾는 툴체인 파일
@@ -17,11 +18,11 @@ Docs/                  README 번역본
 
 - 새 파일은 `Src/<주체>/`, `Res/`에 두기만 하면 빌드에 포함된다. `Design/*.ui`는 `#include "ui_<이름>.h"`를 쓰는 소스가 있으면 포함된다.
 - 새 주체가 필요하면 `Src/<주체>/Inc`, `Src/<주체>/Src`를 만든다. include는 폴더 없이 `#include "NArchiveHub.h"`로 쓴다.
-- 의존 방향은 `System` ← `Util` ← `Manager` ← `Stream` ← `Crypto` ← `Decompress` ← `Compress` ← `Format` ← `Core` ← `Ui` ← `App`이다. `Ui` 아래 계층은 화면을 모르고, 정적 라이브러리 `NoAdZipEngine`으로 묶여 앱과 테스트가 함께 쓴다.
+- 의존 방향은 `System` ← `Util` ← `Manager` ← `Stream` ← `Crypto` ← `Core/Decompress` ← `Core/Compress` ← `Core/Format` ← `Core` ← `Ui` ← `App`이다. `Ui` 아래 계층은 화면을 모르고, 정적 라이브러리 `NoAdZipEngine`으로 묶여 앱과 테스트가 함께 쓴다.
 - `Manager`에는 앱 전체가 함께 쓰는 싱글턴(`NSingleton` 상속)과 그 짝이 되는 클래스를 둔다. `NSingleton` 자체는 `Util`에 있다.
 - `System`에는 앱 이름, 버전, 환경 변수 이름처럼 앱 전체가 쓰는 상수(`NDefine.h`)와 설정(`NAppConfig`)을 둔다. 다른 주체를 include하지 않는다.
 - `Stream`에는 바이트 입출력(`NByteSource`, `NByteSink`), 파일 읽기(`NFileReader`), 체크섬, 오류(`NArchiveError`)를 둔다.
-- `Decompress`, `Compress`, `Crypto`에는 형식과 관계없는 알고리즘을 둔다. `Format`에는 압축 파일의 구조를 읽고 쓰는 코드를 둔다.
+- `Core/Decompress`, `Core/Compress`, `Crypto`에는 형식과 관계없는 알고리즘을 둔다. `Core/Format`에는 압축 파일의 구조를 읽고 쓰는 코드를 둔다.
 - `Core`에는 작업 실행(`NArchiveHub`), 디스크에 쓰기(`NExtractor`), 압축할 파일 모으기(`NPackCollector`), 형식 목록(`NFormatRegistry`)을 둔다.
 
 ### 화면

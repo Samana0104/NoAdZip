@@ -15,11 +15,12 @@ Qt Widgets로 만드는 데스크톱 압축 프로그램. 모든 압축 방식�
 | 많이 쓰는 형식 | zip(zipx, jar, apk, docx 등 포함), 7z, rar(RAR 2~7), tar, iso |
 | 국산 | alz, egg |
 | 파일 하나짜리, 또는 tar와 함께 | gz, bz2, xz, lzma, lz, zst, lz4, lzo, br, Z |
-| Windows | cab, msu, msi, msp, wim, esd, swm, chm |
-| 리눅스와 맥 | deb, rpm, cpio, ar, squashfs, snap, AppImage, xar, pkg, xip |
+| Windows | cab, msu, msi, msp, wim, esd, swm, chm, NSIS 설치 파일(exe) |
+| 리눅스와 맥 | deb, rpm, cpio, ar, squashfs, snap, AppImage, xar, pkg, xip, dmg |
 | 디스크 이미지 | iso, udf, FAT 이미지(img, ima, vfd, st) |
 | 앱과 펌웨어 | Electron ASAR, Intel HEX (hex, ihex, ihx) |
-| 리눅스 파일 시스템 | ext2, ext3, ext4, CramFS |
+| 파일 시스템 | ext2, ext3, ext4, CramFS, NTFS, HFS+, APFS |
+| 백업 | zpaq |
 | 파티션 추출 | MBR, GPT, 위 파티션 표를 쓰는 WIC 이미지 |
 | 원시 이미지 복원 | Android Sparse, VHD, VDI, QCOW2, VMDK |
 | 옛 형식 | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx(아미가), uue |
@@ -28,13 +29,18 @@ Qt Widgets로 만드는 데스크톱 압축 프로그램. 모든 압축 방식�
 
 | | 만들기 (아직 코드만) |
 |---|---|
-| 폴더 가능 | zip, 7z(둘 다 AES-256 암호 가능), tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lz4, tar.lz |
+| 폴더 가능 | zip, zipx, 7z(셋 다 AES-256 암호 가능), alz, egg, iso, wim, tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lz4, tar.lz |
 | 파일 하나 | gz, bz2, xz, zst, lz4, lz |
 
-지원하지 않는 것: RAR 1.5의 압축과 RAR 2의 암호, PKZIP의 강력한 암호화, cab의 Quantum, iso 안의 압축된 파일(zisofs), 맥 디스크 이미지(dmg). RAR는 라이선스가 허락하지 않아 만들 수 없다.
+지원하지 않는 것: RAR 1.5의 압축과 RAR 2의 암호, PKZIP의 강력한 암호화, 암호가 걸린 dmg와 zpaq. RAR는 라이선스가 허락하지 않아 만들 수 없다.
+
+만들 때의 제한: alz, egg, iso, wim에는 암호를 걸 수 없다. wim은 압축하지 않고 담는다. iso 안의 이름은 103자까지만 남는다. alz에는 CP949에 있는 글자로 된 이름만 넣을 수 있다.
 
 ### 이미지와 패키지 읽기 범위
 
+- NTFS는 압축 파일, 희소 파일, CompactOS 파일을 읽고 암호화된 파일(EFS)은 읽지 못한다. APFS는 암호화된 볼륨, 봉인된 시스템 볼륨, Fusion 드라이브를 읽지 못한다. 이런 볼륨이 dmg 안에 있어도 된다.
+- NSIS 설치 파일은 설치될 파일을 보여준다. 제거 프로그램은 설치할 때 만들어지므로 빠진다. 변수로 정해지는 이름은 `$TEMP`처럼 변수 그대로 남긴다.
+- zpaq는 파일마다 가장 새로운 버전을 보여준다. 경로 앞의 드라이브 문자와 슬래시는 뺀다.
 - ASAR 내부에 저장된 파일을 풀며 SHA-256 값이 있으면 검사한다. 링크와 외부 .unpacked 파일은 건너뛰고 오류를 알린다.
 - Intel HEX는 연속된 주소 구간마다 시작 주소를 이름으로 한 .bin 파일을 만든다. 겹치는 레코드는 거부한다. 데이터 합계는 최대 64 MiB다.
 - 저널 복구가 필요 없는 일반 EXT 볼륨에서 직접·간접 블록과 extent를 읽는다. 암호화, 인라인 데이터, bigalloc은 지원하지 않는다. CramFS는 리틀 엔디언, 4 KiB 페이지, 표준 블록 포인터만 지원한다.
@@ -73,9 +79,9 @@ Src/
   App/             서비스 조립 (NApplication)
   Ui/              창과 모델
   Core/            작업 실행, 디스크에 풀기, 형식 목록
-  Format/          압축 형식별 읽기와 쓰기
-  Compress/        압축 방식
-  Decompress/      압축 해제 방식
+    Format/        압축 형식별 읽기와 쓰기
+    Compress/      압축 방식
+    Decompress/    압축 해제 방식
   Crypto/          암호화와 암호
   Stream/          바이트 입출력, 파일 접근, 체크섬
   Manager/         앱 전체가 함께 쓰는 서비스 (문자열 표)
@@ -84,7 +90,7 @@ Src/
 Tests/             테스트와 시험용 압축 파일
 ```
 
-각 폴더는 `Inc`(헤더)와 `Src`(소스)로 나뉜다. 자세한 작업 규칙은 [AGENTS.md](../AGENTS.md)에 있다.
+각 폴더와 `Core/` 안의 세 폴더는 `Inc`(헤더)와 `Src`(소스)로 나뉜다. 자세한 작업 규칙은 [AGENTS.md](../AGENTS.md)에 있다.
 
 ## 데이터
 

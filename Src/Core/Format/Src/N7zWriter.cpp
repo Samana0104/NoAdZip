@@ -323,12 +323,35 @@ private:
         };
         const auto chain = std::make_shared<NChain>(folder, this->out, this->key, this->job.level);
         chain->encoder.SetMonitor(this->input.GetMonitor());
-        NSourcePtr source = std::make_unique<NFolderSource>(folder, this->items, this->input, this->crcs);
-        if(folder.isCode)
+        const auto openFolder = [this, &folder]
         {
-            source = std::make_unique<NX86Encoder>(std::move(source));
+            NSourcePtr source = std::make_unique<NFolderSource>(folder, this->items, this->input, this->crcs);
+            if(folder.isCode)
+            {
+                source = std::make_unique<NX86Encoder>(std::move(source));
+            }
+            return source;
+        };
+        if(folder.size <= chain->encoder.GetBlockSize())
+        {
+            // Opening many small files takes long, so each thread opens its own.
+            pool.Add([chain, openFolder, size = static_cast<size_t>(folder.size)]
+                     {
+                         const auto data = std::make_shared<std::vector<quint8>>(size);
+                         openFolder()->ReadExact(data->data(), data->size());
+                         // The step holds the data too, because it can still use it.
+                         return [chain, data, step = chain->encoder.Encode(*data, 0, true, chain->sink)]
+                         {
+                             step();
+                             chain->encoder.Finish(chain->sink);
+                         };
+                     });
         }
-        NParallelEncoder::Add(*source, chain->encoder, chain->sink, pool);
+        else
+        {
+            const NSourcePtr source = openFolder();
+            NParallelEncoder::Add(*source, chain->encoder, chain->sink, pool);
+        }
         pool.AddStep([chain]
                      {
                          chain->sink.Finish();

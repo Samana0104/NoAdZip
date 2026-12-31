@@ -11,6 +11,7 @@ constexpr quint32 MAX_MATCH = NLzmaModel::MAX_MATCH;
 constexpr size_t MAX_NODES = 4096;
 constexpr int UPDATE_INTERVAL = 128; // matches until the prices are calculated again
 constexpr size_t FAST_STEPS = 4096;
+constexpr unsigned MAX_ROW_BITS = 16;
 
 // LZMA2 chunks
 constexpr size_t MAX_CHUNK_SIZE = 1U << 21;
@@ -47,7 +48,7 @@ NLzmaPacker::NSettings NLzmaPacker::GetSettings(NPackLevel level)
 quint64 NLzmaPacker::GetMemory(const NSettings& settings)
 {
     constexpr quint64 HASH_MEMORY = 20ULL * 1024 * 1024;
-    const quint64 itemSize = settings.isFast ? 4 : 8;
+    const quint64 itemSize = settings.isFast ? 0 : 8;
     return settings.blockSize * 2 + settings.dictionarySize * itemSize + HASH_MEMORY;
 }
 
@@ -61,7 +62,7 @@ NLzmaPacker::NLzmaPacker(std::span<const quint8> data, const NSettings& settings
     const quint32 windowSize = settings.dictionarySize - 1; // needs half of the memory for a power of two
     if(settings.isFast)
     {
-        this->chainFinder.emplace(data, NChainFinder::NSettings{ windowSize, settings.depth, settings.niceLength, MAX_MATCH, false });
+        this->rowFinder.emplace(data, NRowFinder::NSettings{ windowSize, settings.depth, settings.niceLength, MAX_MATCH, MAX_ROW_BITS });
     }
     else
     {
@@ -200,7 +201,7 @@ void NLzmaPacker::ParseFast()
     while(this->parsePos < this->data.size() && this->steps.size() < FAST_STEPS)
     {
         const quint32 limit = static_cast<quint32>(std::min<size_t>(MAX_MATCH, this->data.size() - this->parsePos));
-        const NMatch match = hasNext ? next : this->chainFinder->Find(this->parsePos, 0);
+        const NMatch match = hasNext ? next : this->rowFinder->Find(this->parsePos, 0);
         hasNext = false;
 
         quint32 repLength = 0;
@@ -229,7 +230,7 @@ void NLzmaPacker::ParseFast()
         if(isMatchUsed && match.length < this->settings.niceLength && this->parsePos + 1 < this->data.size())
         {
             // Wait if the next position has something better.
-            next = this->chainFinder->Find(this->parsePos + 1, 0);
+            next = this->rowFinder->Find(this->parsePos + 1, 0);
             hasNext = true;
             const bool isNextBetter = next.length > match.length + 1 || (next.length > match.length && next.distance / 4 < match.distance) || (next.length == match.length && next.distance < match.distance / 64);
             isMatchUsed = !isNextBetter;

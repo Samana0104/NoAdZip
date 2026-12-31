@@ -155,7 +155,7 @@ public:
         }
         else
         {
-            this->chainFinder.emplace(data, GetFinderSettings(data.size(), level));
+            this->rowFinder.emplace(data, GetFinderSettings(data.size(), level));
         }
         this->out.reserve(data.size() / 2 + 32);
     }
@@ -182,11 +182,12 @@ public:
     }
 
 private:
-    [[nodiscard]] static NChainFinder::NSettings GetFinderSettings(size_t size, NPackLevel level)
+    [[nodiscard]] static NRowFinder::NSettings GetFinderSettings(size_t size, NPackLevel level)
     {
-        const quint32 depth = level == NPackLevel::FAST ? 3 : 24;
+        const quint32 depth = level == NPackLevel::FAST ? 3 : NRowFinder::ROW_SIZE;
+        const unsigned maxRowBits = level == NPackLevel::FAST ? 14 : 16; // larger tables find a little more, but do not fit into the cache
         const quint32 niceLength = level == NPackLevel::FAST ? 32 : 96;
-        return { static_cast<quint32>(std::max<size_t>(size, 1)), depth, niceLength, static_cast<quint32>(MAX_BLOCK_SIZE), false };
+        return { static_cast<quint32>(std::max<size_t>(size, 1)), depth, niceLength, static_cast<quint32>(MAX_BLOCK_SIZE), maxRowBits };
     }
 
     static void AddLe(std::vector<quint8>& bytes, quint64 value, size_t size)
@@ -294,7 +295,7 @@ private:
                 best = { { length, distance }, gain };
             }
         }
-        NMatch match = this->chainFinder->Find(pos, std::max(minLength, best.match.length));
+        NMatch match = this->rowFinder->Find(pos, std::max(minLength, best.match.length));
         match.length = static_cast<quint32>(std::min<size_t>(match.length, limit));
         const int gain = static_cast<int>(match.length) * BYTE_GAIN - static_cast<int>(std::bit_width(match.distance));
         if(match.length >= MIN_MATCH && gain > best.gain)
@@ -308,7 +309,7 @@ private:
     void FindSequences(size_t start, size_t end)
     {
         constexpr unsigned STEP_SHIFT = 8; // bigger steps after this many bytes without a match, as a power of two
-        const size_t maxWait = this->level == NPackLevel::FAST ? 0 : 1;
+        const size_t maxWait = this->level == NPackLevel::FAST ? 0 : 2;
         const quint8* const bytes = this->data.data();
         size_t literalStart = start;
         size_t pos = start;
@@ -972,7 +973,7 @@ private:
     std::span<const quint8> data;
     NPackLevel level;
     const NPackMonitor* monitor; // may be nullptr
-    std::optional<NChainFinder> chainFinder;
+    std::optional<NRowFinder> rowFinder;
     std::optional<NTreeFinder> treeFinder; // only for the best level
     std::vector<quint8> out;
     std::vector<quint8> packed; // the current block
@@ -1010,7 +1011,7 @@ size_t NZstdEncoder::GetBlockSize() const
 quint64 NZstdEncoder::GetBlockMemory() const
 {
     constexpr quint64 HASH_MEMORY = 32ULL * 1024 * 1024;
-    const quint64 itemSize = this->level == NPackLevel::BEST ? 8 : 4;
+    const quint64 itemSize = this->level == NPackLevel::BEST ? 8 : 0;
     return GetBlockSize() * (itemSize + 2) + HASH_MEMORY;
 }
 

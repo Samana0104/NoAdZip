@@ -49,8 +49,8 @@ public:
         block.crc = NBzip2Block::GetCrc(data.data(), count);
         data = data.subspan(count);
 
-        const std::vector<quint32>& starts = this->sorter.Sort(this->runs);
-        const auto origin = std::find(starts.begin(), starts.end(), 0U);
+        const std::vector<qint32>& starts = this->sorter.Sort(this->runs);
+        const auto origin = std::find(starts.begin(), starts.end(), 0);
         MakeSymbols(starts);
         ChooseTables();
         Write(block, static_cast<quint32>(origin - starts.begin()));
@@ -86,7 +86,7 @@ private:
     }
 
     // The last bytes of the sorted rotations, coded by how recently they appeared
-    void MakeSymbols(const std::vector<quint32>& starts)
+    void MakeSymbols(const std::vector<qint32>& starts)
     {
         this->isUsed.fill(false);
         for(const quint8 byte : this->runs)
@@ -115,9 +115,9 @@ private:
                 this->symbols.push_back(zeroCount % 2 == 1 ? RUN_A : RUN_B);
             }
         };
-        for(const quint32 start : starts)
+        for(const qint32 start : starts)
         {
-            const quint8 byte = this->runs[start > 0 ? start - 1 : this->runs.size() - 1];
+            const quint8 byte = this->runs[start > 0 ? static_cast<size_t>(start) - 1 : this->runs.size() - 1];
             if(byte == order[0])
             {
                 zeroCount++;

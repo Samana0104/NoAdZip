@@ -89,7 +89,7 @@ private:
     size_t literalPosMask;
 
     std::optional<NTreeFinder> treeFinder;
-    std::optional<NChainFinder> chainFinder;
+    std::optional<NRowFinder> rowFinder;
     std::array<NMatch, NLzmaModel::MAX_MATCH + 1> matches;
     size_t matchCount = 0;
     bool hasMatches = false; // the matches for parsePos are known already

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "NBlockSource.h"
+#include "NBzip2Block.h"
 #include "NFileReader.h"
 #include "NStreamSplitter.h"
 
@@ -33,6 +34,12 @@ private:
         quint64 endBit = 0;
         std::exception_ptr error;
     };
+    // Decoders that no thread uses right now. They have large buffers, which are not worth making again for each block.
+    struct NPool
+    {
+        std::mutex mutex;
+        std::vector<std::unique_ptr<NBzip2Block>> decoders;
+    };
     // The state of the check, used only by the thread of the reader
     struct NChain
     {
@@ -44,13 +51,14 @@ private:
     [[nodiscard]] NBlockSource::NWork MakeNext();
     // Returns nullopt at the end of the file.
     [[nodiscard]] std::optional<NMark> FindMark();
-    [[nodiscard]] static NResult Decode(NSourcePtr source, unsigned startBit);
-    [[nodiscard]] static NBlockSource::NBlock CheckBlock(NChain& chain, NResult& result, quint64 startBit, const NFileReaderPtr& file, const NPackedRange& range);
+    [[nodiscard]] static NResult Decode(NPool& pool, NSourcePtr source, unsigned startBit);
+    [[nodiscard]] static NBlockSource::NBlock CheckBlock(NPool& pool, NChain& chain, NResult& result, quint64 startBit, const NFileReaderPtr& file, const NPackedRange& range);
     static void CheckEnd(NChain& chain, quint64 startBit, const QByteArray& data);
 
     NFileReaderPtr file;
     NPackedRange range;
     std::shared_ptr<NChain> chain;
+    std::shared_ptr<NPool> pool;
     QByteArray buffer; // starts with the byte in which the current block starts
     quint64 bufferOffset = 0;
     quint64 searchOffset = 0;

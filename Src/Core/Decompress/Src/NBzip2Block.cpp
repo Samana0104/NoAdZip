@@ -41,6 +41,25 @@ constexpr NCrcTables MakeCrcTables()
 
 constexpr NCrcTables CRC_TABLES = MakeCrcTables();
 
+// Moves the byte at rank to the front and returns it.
+[[gnu::always_inline]] inline quint8 MoveToFront(std::array<quint8, 256>& order, size_t rank)
+{
+    const quint8 value = order[rank];
+    if(rank < sizeof(quint64)) [[likely]]
+    {
+        // Most ranks are small, and calling memmove takes longer than this.
+        const quint64 old = qFromLittleEndian<quint64>(order.data());
+        const quint64 changed = ~quint64{ 0 } >> (8 * (sizeof(quint64) - 1 - rank));
+        qToLittleEndian((old & ~changed) | (((old << 8) | value) & changed), order.data());
+    }
+    else
+    {
+        std::memmove(order.data() + 1, order.data(), rank);
+        order[0] = value;
+    }
+    return value;
+}
+
 }
 
 quint32 NBzip2Block::GetCrc(const quint8* data, size_t size)
@@ -162,7 +181,7 @@ void NBzip2Block::ReadTables(NMsbBitReader& reader)
 
 void NBzip2Block::ReadSymbols(NMsbBitReader& reader, size_t maxSize)
 {
-    this->links.resize(std::max(this->links.size(), maxSize));
+    this->links.resize(std::max(this->links.size(), maxSize + 1));
     this->byteCounts.fill(0);
 
     std::array<quint8, 256> order = this->usedBytes;
@@ -178,7 +197,10 @@ void NBzip2Block::ReadSymbols(NMsbBitReader& reader, size_t maxSize)
         const NHuffmanTable<MAX_SYMBOLS>& table = this->tables[this->selectors[group]];
         for(size_t index = 0; index < GROUP_SIZE; index++)
         {
-            bits.Fill();
+            if(index % 2 == 0)
+            {
+                bits.Fill(); // enough for two symbols
+            }
             const quint32 symbol = table.Decode(bits);
             if(symbol <= 1)
             {
@@ -213,10 +235,7 @@ void NBzip2Block::ReadSymbols(NMsbBitReader& reader, size_t maxSize)
             {
                 ThrowDamaged();
             }
-            const size_t rank = symbol - 1;
-            const quint8 value = order[rank];
-            std::memmove(order.data() + 1, order.data(), rank);
-            order[0] = value;
+            const quint8 value = MoveToFront(order, symbol - 1);
             this->byteCounts[value]++;
             links[size++] = value;
         }
@@ -246,38 +265,117 @@ void NBzip2Block::Restore(quint32 origin, std::vector<quint8>& out)
         links[starts[links[index] & 0xFF]++] |= index << 8;
     }
 
-    // Undo the first run-length step at the same time.
+    FollowLinks(links[origin] >> 8);
+
+    // Undo the first run-length step.
     size_t outSize = out.size();
-    quint32 link = links[origin];
     size_t runLength = 0;
     quint32 previous = 256;             // no byte
     size_t spareSize = MAX_REPEAT * 16; // room for repeats, besides one byte for each link
     out.resize(outSize + size + spareSize);
     quint8* data = out.data();
-    for(quint32 index = 0; index < size; index++)
+    size_t left = size;
+    size_t path = 0;
+    while(left > 0)
     {
-        link = links[link >> 8];
-        const quint32 value = link & 0xFF;
-        if(runLength == RUN_LENGTH)
+        // Data that repeats itself makes several circles of links. Then the first one is used again.
+        const quint8* const start = this->pathData.get() + this->paths[path].start;
+        const quint8* const end = start + std::min<size_t>(this->paths[path].size, left);
+        left -= static_cast<size_t>(end - start);
+        path = this->paths[path].next;
+        for(const quint8* byte = start; byte < end; byte++)
         {
-            if(value > spareSize) [[unlikely]]
+            const quint32 value = *byte;
+            if(runLength == RUN_LENGTH)
             {
-                spareSize += out.size();
-                out.resize(out.size() * 2);
-                data = out.data();
+                if(value > spareSize) [[unlikely]]
+                {
+                    spareSize += out.size();
+                    out.resize(out.size() * 2);
+                    data = out.data();
+                }
+                std::memset(data + outSize, static_cast<int>(previous), value);
+                outSize += value;
+                spareSize -= value;
+                runLength = 0;
+                previous = 256;
+                continue;
             }
-            std::memset(data + outSize, static_cast<int>(previous), value);
-            outSize += value;
-            spareSize -= value;
-            runLength = 0;
-            previous = 256;
-            continue;
+            runLength = value == previous ? runLength + 1 : 1;
+            previous = value;
+            data[outSize++] = static_cast<quint8>(value);
         }
-        runLength = value == previous ? runLength + 1 : 1;
-        previous = value;
-        data[outSize++] = static_cast<quint8>(value);
     }
     out.resize(outSize);
+}
+
+void NBzip2Block::FollowLinks(quint32 first)
+{
+    // The next link is almost never in the cache, so following them one by one would mostly be waiting. Instead the links are cut
+    // into many paths, and several of them are followed at the same time. A path ends where another one starts.
+    quint32* const links = this->links.data();
+    const quint32 size = static_cast<quint32>(this->blockSize);
+    const quint32 pathCount = std::min(MAX_PATHS, size);
+    std::array<quint32, MAX_PATHS> firstLinks;
+    for(quint32 path = 0; path < pathCount; path++)
+    {
+        // The data begins with the first path. The other ones start anywhere.
+        quint32 position = path == 0 ? first : path * (size / pathCount);
+        while((links[position] & PATH_MARK) != 0)
+        {
+            position = (position + 1) % size;
+        }
+        firstLinks[path] = links[position];
+        links[position] = PATH_MARK | path;
+    }
+    if(this->pathCapacity < size)
+    {
+        this->pathData = std::make_unique_for_overwrite<quint8[]>(size_t{ LANE_COUNT } * size);
+        this->pathCapacity = size;
+    }
+
+    // Every lane follows one path after another. All of them write one byte in each step.
+    // Lanes without a path stay at one more link, which leads to itself.
+    links[size] = size << 8;
+    std::array<quint32, LANE_COUNT> current;
+    std::array<quint32, LANE_COUNT> currentPaths{};
+    quint32 nextPath = 0;
+    quint32 activeCount = 0;
+    const auto startPath = [&](quint32 lane, quint32 position)
+    {
+        current[lane] = links[size];
+        if(nextPath < pathCount)
+        {
+            current[lane] = firstLinks[nextPath];
+            currentPaths[lane] = nextPath;
+            this->paths[nextPath].start = lane * size + position;
+            nextPath++;
+            activeCount++;
+        }
+    };
+    for(quint32 lane = 0; lane < LANE_COUNT; lane++)
+    {
+        startPath(lane, 0);
+    }
+    quint8* const data = this->pathData.get();
+    for(quint32 position = 0; activeCount > 0; position++)
+    {
+#pragma GCC unroll 16
+        for(quint32 lane = 0; lane < LANE_COUNT; lane++)
+        {
+            data[size_t{ lane } * size + position] = static_cast<quint8>(current[lane]);
+            const quint32 link = links[current[lane] >> 8];
+            current[lane] = link;
+            if((link & PATH_MARK) != 0) [[unlikely]]
+            {
+                NPath& path = this->paths[currentPaths[lane]];
+                path.size = lane * size + position + 1 - path.start;
+                path.next = link & ~PATH_MARK;
+                activeCount--;
+                startPath(lane, position + 1);
+            }
+        }
+    }
 }
 
 }

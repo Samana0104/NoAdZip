@@ -22,8 +22,9 @@ public:
     using NLoad = std::function<NBlock(quint64 index)>;
 
     // blockSize: the size of an unpacked block or more, which limits how many are kept in memory.
+    // maxAhead: how many blocks other threads may prepare, if more threads would not make it faster.
     // All functions may throw NArchiveError. The reader gets it after the data of the blocks before.
-    NBlockSource(quint64 blockSize, NNext next);
+    NBlockSource(quint64 blockSize, NNext next, size_t maxAhead = std::numeric_limits<size_t>::max());
     NBlockSource(quint64 blockCount, quint64 blockSize, NLoad load);
 
     [[nodiscard]] size_t Read(quint8* out, size_t size) override;

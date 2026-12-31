@@ -34,9 +34,9 @@ NBlockSource::NNext CountBlocks(quint64 blockCount, NBlockSource::NLoad load)
 
 }
 
-NBlockSource::NBlockSource(quint64 blockSize, NNext next)
+NBlockSource::NBlockSource(quint64 blockSize, NNext next, size_t maxAhead)
     : next(std::move(next))
-    , ahead(static_cast<size_t>(std::min<quint64>(MAX_AHEAD_MEMORY / std::max<quint64>(blockSize, 1), NSpareThreads::GetMaxCount())) + 1)
+    , ahead(static_cast<size_t>(std::min<quint64>({ MAX_AHEAD_MEMORY / std::max<quint64>(blockSize, 1), NSpareThreads::GetMaxCount(), maxAhead })) + 1)
 {
 }
 

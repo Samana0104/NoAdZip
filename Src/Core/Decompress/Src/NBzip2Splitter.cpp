@@ -3,7 +3,6 @@
 #include <QtEndian>
 
 #include "NArchiveError.h"
-#include "NBzip2Block.h"
 #include "NFileSource.h"
 #include "NMemorySource.h"
 
@@ -17,23 +16,28 @@ constexpr quint64 BLOCK_MAGIC = 0x314159265359;
 constexpr quint64 END_MAGIC = 0x177245385090;
 constexpr unsigned MAGIC_BITS = 48;
 constexpr quint64 STREAM_HEADER_SIZE = 4; // "BZh" and the level
+// Each thread reads a table of 3.6 MB in random order. When the tables do not fit in the cache together, more threads only wait
+// for the memory: with 30 MB of cache, 8 threads are faster than 24 and use less than half of the processor time.
+// shortcut: a constant for usual processors, use the size of the cache if larger ones matter
+constexpr size_t MAX_AHEAD = 8;
 constexpr quint64 TYPICAL_BLOCK_SIZE = NBzip2Block::MAX_LEVEL * NBzip2Block::SIZE_PER_LEVEL;
 
-// For each value of the third byte: a bit for each shift with which one of the magic numbers has that byte.
-constexpr std::array<quint8, 256> MakeShiftTable()
+// For each value of one byte: a bit for each shift with which one of the magic numbers has that byte.
+constexpr std::array<quint8, 256> MakeShiftTable(size_t byte)
 {
     std::array<quint8, 256> table{};
     for(const quint64 magic : { BLOCK_MAGIC, END_MAGIC })
     {
         for(unsigned shift = 0; shift < 8; shift++)
         {
-            table[(magic >> (24 + shift)) & 0xFF] |= static_cast<quint8>(1U << shift);
+            table[(magic >> (MAGIC_BITS - 8 - 8 * byte + shift)) & 0xFF] |= static_cast<quint8>(1U << shift);
         }
     }
     return table;
 }
 
-constexpr std::array<quint8, 256> SHIFT_TABLE = MakeShiftTable();
+constexpr std::array<quint8, 256> THIRD_BYTE_SHIFTS = MakeShiftTable(2);
+constexpr std::array<quint8, 256> FOURTH_BYTE_SHIFTS = MakeShiftTable(3);
 
 bool IsStreamHeader(const QByteArray& data, qsizetype offset)
 {
@@ -47,6 +51,7 @@ NBzip2Splitter::NBzip2Splitter(NFileReaderPtr file, const NPackedRange& range)
     : file(std::move(file))
     , range(range)
     , chain(std::make_shared<NChain>())
+    , pool(std::make_shared<NPool>())
 {
     this->chain->expectedBit = STREAM_HEADER_SIZE * 8;
 }
@@ -54,11 +59,12 @@ NBzip2Splitter::NBzip2Splitter(NFileReaderPtr file, const NPackedRange& range)
 NSourcePtr NBzip2Splitter::Open(const NFileReaderPtr& file, const NPackedRange& range)
 {
     const auto splitter = std::make_shared<NBzip2Splitter>(file, range);
-    NSourcePtr source = std::make_unique<NBlockSource>(2 * TYPICAL_BLOCK_SIZE, [splitter]
-                                                       {
-                                                           NBlockSource::NWork work = splitter->MakeNext();
-                                                           return work;
-                                                       });
+    const auto next = [splitter]
+    {
+        NBlockSource::NWork work = splitter->MakeNext();
+        return work;
+    };
+    NSourcePtr source = std::make_unique<NBlockSource>(2 * TYPICAL_BLOCK_SIZE, next, MAX_AHEAD);
     return source;
 }
 
@@ -74,7 +80,7 @@ std::optional<NBzip2Splitter::NMark> NBzip2Splitter::FindMark()
         quint64 index = this->searchOffset - this->bufferOffset;
         for(; index + sizeof(quint64) <= size && !found; index++)
         {
-            unsigned shifts = SHIFT_TABLE[data[index + 2]];
+            unsigned shifts = THIRD_BYTE_SHIFTS[data[index + 2]] & FOURTH_BYTE_SHIFTS[data[index + 3]];
             while(shifts != 0 && !found)
             {
                 const auto shift = static_cast<unsigned>(std::countr_zero(shifts));
@@ -105,8 +111,22 @@ std::optional<NBzip2Splitter::NMark> NBzip2Splitter::FindMark()
     return found;
 }
 
-NBzip2Splitter::NResult NBzip2Splitter::Decode(NSourcePtr source, unsigned startBit)
+NBzip2Splitter::NResult NBzip2Splitter::Decode(NPool& pool, NSourcePtr source, unsigned startBit)
 {
+    std::unique_ptr<NBzip2Block> decoder;
+    {
+        const std::scoped_lock lock(pool.mutex);
+        if(!pool.decoders.empty())
+        {
+            decoder = std::move(pool.decoders.back());
+            pool.decoders.pop_back();
+        }
+    }
+    if(!decoder)
+    {
+        decoder = std::make_unique<NBzip2Block>();
+    }
+
     NResult result;
     try
     {
@@ -120,7 +140,7 @@ NBzip2Splitter::NResult NBzip2Splitter::Decode(NSourcePtr source, unsigned start
         static_cast<void>(bits.Read(MAGIC_BITS / 2));
         bits.Fill();
         result.crc = bits.Peek(32);
-        NBzip2Block().Decode(bits, NBzip2Block::MAX_LEVEL, true, result.data);
+        decoder->Decode(bits, NBzip2Block::MAX_LEVEL, true, result.data);
         bits.CheckEnd();
         result.endBit = bits.GetBitOffset();
     }
@@ -128,10 +148,12 @@ NBzip2Splitter::NResult NBzip2Splitter::Decode(NSourcePtr source, unsigned start
     {
         result.error = std::current_exception();
     }
+    const std::scoped_lock lock(pool.mutex);
+    pool.decoders.push_back(std::move(decoder));
     return result;
 }
 
-NBlockSource::NBlock NBzip2Splitter::CheckBlock(NChain& chain, NResult& result, quint64 startBit, const NFileReaderPtr& file, const NPackedRange& range)
+NBlockSource::NBlock NBzip2Splitter::CheckBlock(NPool& pool, NChain& chain, NResult& result, quint64 startBit, const NFileReaderPtr& file, const NPackedRange& range)
 {
     if(chain.isFinished || startBit < chain.expectedBit)
     {
@@ -145,7 +167,7 @@ NBlockSource::NBlock NBzip2Splitter::CheckBlock(NChain& chain, NResult& result, 
     if(result.error)
     {
         // The data was too short if the magic number appears in the block. Try again without a limit.
-        result = Decode(std::make_unique<NFileSource>(file, range.offset + offset, range.size - offset), startBit % 8);
+        result = Decode(pool, std::make_unique<NFileSource>(file, range.offset + offset, range.size - offset), startBit % 8);
     }
     if(result.error)
     {
@@ -239,12 +261,12 @@ NBlockSource::NWork NBzip2Splitter::MakeNext()
     }
     else
     {
-        work = [chain = this->chain, file = this->file, range = this->range, current, data]
+        work = [chain = this->chain, pool = this->pool, file = this->file, range = this->range, current, data]
         {
-            const auto result = std::make_shared<NResult>(Decode(std::make_unique<NMemorySource>(data), current.bitOffset % 8));
-            return [chain, file, range, current, result]
+            const auto result = std::make_shared<NResult>(Decode(*pool, std::make_unique<NMemorySource>(data), current.bitOffset % 8));
+            return [chain, pool, file, range, current, result]
             {
-                NBlockSource::NBlock block = CheckBlock(*chain, *result, current.bitOffset, file, range);
+                NBlockSource::NBlock block = CheckBlock(*pool, *chain, *result, current.bitOffset, file, range);
                 return block;
             };
         };

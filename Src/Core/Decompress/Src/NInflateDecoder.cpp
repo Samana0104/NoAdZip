@@ -10,6 +10,7 @@ constexpr size_t HISTORY_SIZE = 32 * 1024;
 constexpr size_t HISTORY_SIZE_64 = 64 * 1024;
 constexpr size_t MAX_MATCH = 258;
 constexpr size_t MAX_MATCH_64 = 65538;
+constexpr size_t MAX_LITERALS_BEFORE_MATCH = 2; // that DecodeSymbols writes in the same step
 
 constexpr unsigned MAX_CODE_BITS = 15;
 constexpr unsigned LITERAL_TABLE_BITS = 11;
@@ -198,7 +199,7 @@ void BuildTable(std::span<quint32> table, unsigned tableBits, std::span<const qu
 }
 
 NInflateDecoder::NInflateDecoder(NInputPtr input, NInflateKind kind)
-    : NWindowDecoder(kind == NInflateKind::DEFLATE64 ? HISTORY_SIZE_64 : HISTORY_SIZE, kind == NInflateKind::DEFLATE64 ? MAX_MATCH_64 : MAX_MATCH)
+    : NWindowDecoder(kind == NInflateKind::DEFLATE64 ? HISTORY_SIZE_64 : HISTORY_SIZE, (kind == NInflateKind::DEFLATE64 ? MAX_MATCH_64 : MAX_MATCH) + MAX_LITERALS_BEFORE_MATCH)
     , input(std::move(input))
     , bits(*this->input)
     , kind(kind)

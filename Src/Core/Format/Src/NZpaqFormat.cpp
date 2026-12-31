@@ -2,6 +2,7 @@
 
 #include "NFileSource.h"
 #include "NNameDecoder.h"
+#include "NZpaqCipher.h"
 #include "NZpaqJournal.h"
 #include <QFileInfo>
 
@@ -201,6 +202,14 @@ void NZpaqReader::ReadGroup(size_t group, NEntrySink& sink) const
     }
 }
 
+bool HasMark(const NFileReader& file)
+{
+    const QByteArray mark = NZpaqBlock::GetMark();
+    const QByteArray start = file.Peek(0, static_cast<size_t>(mark.size()));
+    const bool hasMark = start == mark || start.startsWith(mark.sliced(NZpaqBlock::LOCATOR_SIZE));
+    return hasMark;
+}
+
 }
 
 QStringList NZpaqFormat::GetSuffixes() const
@@ -210,24 +219,29 @@ QStringList NZpaqFormat::GetSuffixes() const
 
 bool NZpaqFormat::IsMatch(const NFileReader& file) const
 {
-    const QByteArray mark = NZpaqBlock::GetMark();
-    const QByteArray start = file.Peek(0, static_cast<size_t>(mark.size()));
-    const bool isMatch = start == mark || start.startsWith(mark.sliced(NZpaqBlock::LOCATOR_SIZE));
+    constexpr quint64 MIN_ENCRYPTED_SIZE = 64;
+    // An encrypted archive looks random, so only the name tells.
+    const bool isMatch = HasMark(file) || (file.GetSize() >= MIN_ENCRYPTED_SIZE && file.GetPath().endsWith(QLatin1StringView(".zpaq"), Qt::CaseInsensitive));
     return isMatch;
 }
 
 NArchiveReaderPtr NZpaqFormat::Open(const NFileReaderPtr& file) const
 {
-    NZpaqBlock first(MakeInput(std::make_unique<NFileSource>(file, 0, file->GetSize())));
+    const NFileReaderPtr plain = HasMark(*file) ? file : NZpaqCipher::Open(file);
+    if(!HasMark(*plain))
+    {
+        throw NArchiveError(NArchiveErrorKind::WRONG_PASSWORD);
+    }
+    NZpaqBlock first(MakeInput(std::make_unique<NFileSource>(plain, 0, plain->GetSize())));
     const std::optional<NZpaqBlock::NSegment> segment = first.Next();
     NArchiveReaderPtr reader;
     if(segment && NZpaqJournal::IsMatch(*segment))
     {
-        reader = NZpaqJournal::Open(file);
+        reader = NZpaqJournal::Open(plain);
     }
     else
     {
-        reader = std::make_unique<NZpaqReader>(file);
+        reader = std::make_unique<NZpaqReader>(plain);
     }
     return reader;
 }

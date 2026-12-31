@@ -35,6 +35,7 @@ private:
     {
         NArchiveEntry entry;
         quint64 offset = 0; // from the start of the data
+        bool isUninstaller = false;
     };
 
     void DetectMethod(quint64 start, quint32 headerSize);
@@ -45,10 +46,14 @@ private:
     [[nodiscard]] static QString GetVariable(quint32 number);
     [[nodiscard]] static QString GetFolder(quint32 number);
     [[nodiscard]] QString MakePath(const QString& name) const;
+    // The setup program makes the uninstaller from a copy of itself. readBlock: gives the two pieces of data that this needs
+    [[nodiscard]] QByteArray MakeUninstaller(const std::function<QByteArray()>& readBlock) const;
+    static void AddUninstaller(NPackedReader& reader, NArchiveEntry entry, const QByteArray& program);
     [[nodiscard]] NArchiveReaderPtr ListSolid(const NContainer& container, NByteSource& source, quint64 position);
     [[nodiscard]] NArchiveReaderPtr ListFiles(quint64 dataStart);
 
     NFileReaderPtr file;
+    quint64 start = 0; // of the installer data. The program is in front of it.
     NMethod method = NMethod::STORED;
     bool isSolid = false;
     QByteArray texts; // all strings of the script

@@ -4,6 +4,8 @@
 
 #include "NApfsFormat.h"
 #include "NByteParser.h"
+#include "NDiskVolumes.h"
+#include "NDmgCipher.h"
 #include "NDmgImage.h"
 #include "NFatFormat.h"
 #include "NFileSource.h"
@@ -87,27 +89,30 @@ QStringList NDmgFormat::GetSuffixes() const
 
 bool NDmgFormat::IsMatch(const NFileReader& file) const
 {
-    const bool isMatch = NDmgImage::IsMatch(file) || HasAppleMap(file) || file.Peek(0, 8) == "encrcdsa";
+    const bool isMatch = NDmgImage::IsMatch(file) || HasAppleMap(file) || NDmgCipher::IsMatch(file);
     return isMatch;
 }
 
 NArchiveReaderPtr NDmgFormat::Open(const NFileReaderPtr& file) const
 {
-    NFileReaderPtr disk = file;
+    // The image inside can also be a plain disk.
+    const NFileReaderPtr plain = NDmgCipher::IsMatch(*file) ? NDmgCipher::Open(file) : file;
+    NFileReaderPtr disk = plain;
     NPartitions partitions;
-    if(NDmgImage::IsMatch(*file))
+    if(NDmgImage::IsMatch(*plain))
     {
-        const auto image = std::make_shared<NDmgImage>(file);
+        const auto image = std::make_shared<NDmgImage>(plain);
         disk = NDmgImage::OpenDisk(image);
         partitions = image->GetPartitions();
     }
-    else if(HasAppleMap(*file))
+    else if(HasAppleMap(*plain))
     {
-        partitions = ReadAppleMap(*file);
+        partitions = ReadAppleMap(*plain);
     }
     else
     {
-        ThrowUnsupported(QStringLiteral("DMG encryption"));
+        NArchiveReaderPtr reader = NDiskVolumes::OpenDisk(plain, std::nullopt);
+        return reader;
     }
 
     // Disks for macOS often also have a small FAT partition for the firmware, which is of no interest.

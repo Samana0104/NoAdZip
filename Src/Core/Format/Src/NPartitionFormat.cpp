@@ -4,9 +4,8 @@
 
 #include "NByteParser.h"
 #include "NCrc32.h"
+#include "NDiskVolumes.h"
 #include "NFatParser.h"
-#include "NFileSource.h"
-#include "NPackedReader.h"
 
 namespace NoAdZip
 {
@@ -24,6 +23,46 @@ struct NPartition
     quint64 first;
     quint64 last;
 };
+
+bool IsExtended(quint8 kind)
+{
+    constexpr std::array<quint8, 3> KINDS{ 0x05, 0x0F, 0x85 };
+    const bool isExtended = std::ranges::find(KINDS, kind) != KINDS.end();
+    return isExtended;
+}
+
+// An extended partition has a chain of tables. Each one describes one logical partition and where the next table is.
+void AddLogical(const NFileReader& file, quint64 start, quint64 size, std::vector<NPartition>& parts)
+{
+    constexpr int FIRST_NUMBER = 5;
+    constexpr int MAX_COUNT = 128;
+    quint64 current = 0; // from start
+    for(int index = 0; index < MAX_COUNT; index++)
+    {
+        const QByteArray sector = file.Peek((start + current) * SECTOR, SECTOR);
+        if(!sector.endsWith("\x55\xAA"))
+        {
+            break;
+        }
+        NByteParser table(sector);
+        table.Seek(TABLE_OFFSET + 8);
+        const quint64 first = current + table.ReadLe32();
+        const quint64 count = table.ReadLe32();
+        if(first > current && count > 0 && first + count <= size)
+        {
+            parts.push_back({ FIRST_NUMBER + index, start + first, start + first + count - 1 });
+        }
+        table.Skip(4);
+        const quint8 nextKind = table.ReadU8();
+        table.Skip(3);
+        const quint64 next = table.ReadLe32();
+        if(!IsExtended(nextKind) || next <= current || next >= size)
+        {
+            break;
+        }
+        current = next;
+    }
+}
 
 std::vector<NPartition> ReadMbr(const NFileReader& file, bool& isGpt)
 {
@@ -63,6 +102,11 @@ std::vector<NPartition> ReadMbr(const NFileReader& file, bool& isGpt)
         if(!kind || !first || !count || first + count > file.GetSize() / SECTOR)
         {
             return {};
+        }
+        if(IsExtended(kind))
+        {
+            AddLogical(file, first, count, parts);
+            continue;
         }
         parts.push_back({ i, first, first + count - 1 });
     }
@@ -180,7 +224,7 @@ NArchiveReaderPtr NPartitionFormat::Open(const NFileReaderPtr& file) const
         parts = ReadGpt(*file);
     }
     std::ranges::sort(parts, {}, &NPartition::first);
-    auto reader = std::make_unique<NPackedReader>();
+    std::vector<NDiskVolumes::NPartition> places;
     quint64 previous = 0;
     for(const auto& part : parts)
     {
@@ -189,16 +233,9 @@ NArchiveReaderPtr NPartitionFormat::Open(const NFileReaderPtr& file) const
             ThrowDamaged();
         }
         previous = part.last;
-        const quint64 size = (part.last - part.first + 1) * SECTOR;
-        NArchiveEntry entry;
-        entry.path = QStringLiteral("partition-%1.img").arg(part.number);
-        entry.size = static_cast<qint64>(size);
-        reader->AddFile(std::move(entry), size, std::nullopt, [file, offset = part.first * SECTOR, size]
-                        {
-                            auto source = std::make_unique<NFileSource>(file, offset, size);
-                            return source;
-                        });
+        places.push_back({ part.number, part.first * SECTOR, (part.last - part.first + 1) * SECTOR });
     }
+    NArchiveReaderPtr reader = NDiskVolumes::OpenPartitions(file, places);
     return reader;
 }
 

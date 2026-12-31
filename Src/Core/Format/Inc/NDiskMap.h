@@ -15,16 +15,19 @@ public:
     void AddFill(quint64 count, quint32 pattern = 0);
     void SetChecksum(quint32 checksum);
     [[nodiscard]] quint64 Remaining() const;
+    // Shows the files on the disk, or the disk as one file.
     [[nodiscard]] NArchiveReaderPtr Finish();
 
 private:
-    class NSource;
     struct NRun
     {
+        quint64 start; // on the disk
         quint64 offset;
         quint64 size;
         std::optional<quint32> pattern;
     };
+
+    [[nodiscard]] size_t ReadAt(quint64 offset, quint8* out, size_t wanted) const;
 
     NFileReaderPtr file;
     quint64 size;

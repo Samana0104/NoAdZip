@@ -68,8 +68,9 @@ std::optional<NUdfParser::NAnchor> NUdfParser::FindAnchor(const NFileReader& fil
         {
             if(!anchor && sector < count)
             {
-                const QByteArray tag = file.Peek(sector * size, LOCATION_POS + sizeof(quint32));
-                if(qFromLittleEndian<quint16>(tag.constData()) == TAG_ANCHOR && qFromLittleEndian<quint32>(tag.constData() + LOCATION_POS) == sector)
+                constexpr qsizetype TAG_SIZE = LOCATION_POS + sizeof(quint32);
+                const QByteArray tag = file.Peek(sector * size, TAG_SIZE);
+                if(tag.size() == TAG_SIZE && qFromLittleEndian<quint16>(tag.constData()) == TAG_ANCHOR && qFromLittleEndian<quint32>(tag.constData() + LOCATION_POS) == sector)
                 {
                     anchor = { size, sector };
                 }

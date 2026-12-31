@@ -1,9 +1,8 @@
 #include "NDiskMap.h"
 
-#include <QFileInfo>
 #include <QtEndian>
 
-#include "NPackedReader.h"
+#include "NDiskVolumes.h"
 
 namespace NoAdZip
 {
@@ -15,57 +14,6 @@ constexpr size_t MAX_RUNS = 2 * 1024 * 1024;
 constexpr quint64 MAX_DISK_SIZE = 2ULL << 40;
 
 }
-
-class NDiskMap::NSource final : public NByteSource
-{
-public:
-    explicit NSource(std::shared_ptr<const NDiskMap> map)
-        : map(std::move(map))
-    {
-    }
-
-    size_t Read(quint8* out, size_t size) override
-    {
-        if(this->index == this->map->runs.size())
-        {
-            return 0;
-        }
-        const NRun& run = this->map->runs[this->index];
-        const size_t count = static_cast<size_t>(std::min<quint64>(size, run.size - this->pos));
-        if(!run.pattern)
-        {
-            if(this->map->file->ReadAt(run.offset + this->pos, out, count) != count)
-            {
-                ThrowDamaged();
-            }
-        }
-        else if(*run.pattern == 0)
-        {
-            std::memset(out, 0, count);
-        }
-        else
-        {
-            std::array<quint8, 4> bytes;
-            qToLittleEndian(*run.pattern, bytes.data());
-            for(size_t i = 0; i < count; ++i)
-            {
-                out[i] = bytes[(this->pos + i) % bytes.size()];
-            }
-        }
-        this->pos += count;
-        if(this->pos == run.size)
-        {
-            ++this->index;
-            this->pos = 0;
-        }
-        return count;
-    }
-
-private:
-    std::shared_ptr<const NDiskMap> map;
-    size_t index = 0;
-    quint64 pos = 0;
-};
 
 NDiskMap::NDiskMap(NFileReaderPtr file, quint64 size)
     : file(std::move(file))
@@ -84,6 +32,7 @@ void NDiskMap::AddData(quint64 offset, quint64 count)
     {
         ThrowDamaged();
     }
+    const quint64 start = this->size - this->left;
     this->left -= count;
     if(!this->runs.empty() && !this->runs.back().pattern && this->runs.back().offset + this->runs.back().size == offset)
     {
@@ -94,7 +43,7 @@ void NDiskMap::AddData(quint64 offset, quint64 count)
     {
         throw NArchiveError(NArchiveErrorKind::TOO_LARGE);
     }
-    this->runs.push_back({ offset, count, std::nullopt });
+    this->runs.push_back({ start, offset, count, std::nullopt });
 }
 
 void NDiskMap::AddFill(quint64 count, quint32 pattern)
@@ -103,6 +52,7 @@ void NDiskMap::AddFill(quint64 count, quint32 pattern)
     {
         ThrowDamaged();
     }
+    const quint64 start = this->size - this->left;
     this->left -= count;
     if(!this->runs.empty() && this->runs.back().pattern == pattern)
     {
@@ -113,7 +63,7 @@ void NDiskMap::AddFill(quint64 count, quint32 pattern)
     {
         throw NArchiveError(NArchiveErrorKind::TOO_LARGE);
     }
-    this->runs.push_back({ 0, count, pattern });
+    this->runs.push_back({ start, 0, count, pattern });
 }
 
 void NDiskMap::SetChecksum(quint32 checksum)
@@ -136,17 +86,51 @@ NArchiveReaderPtr NDiskMap::Finish()
     {
         ThrowDamaged();
     }
-    auto reader = std::make_unique<NPackedReader>();
-    NArchiveEntry entry;
-    entry.path = QFileInfo(this->file->GetPath()).completeBaseName() + QStringLiteral(".raw");
-    entry.size = static_cast<qint64>(this->size);
     const auto map = std::make_shared<const NDiskMap>(std::move(*this));
-    reader->AddFile(std::move(entry), map->size, map->crc, [map]
-                    {
-                        auto source = std::make_unique<NSource>(map);
-                        return source;
-                    });
+    const auto disk = std::make_shared<NFileReader>(map->file, map->size, [map](quint64 offset, quint8* out, size_t size)
+                                                    {
+                                                        const size_t count = map->ReadAt(offset, out, size);
+                                                        return count;
+                                                    });
+    NArchiveReaderPtr reader = NDiskVolumes::OpenDisk(disk, map->crc);
     return reader;
+}
+
+size_t NDiskMap::ReadAt(quint64 offset, quint8* out, size_t wanted) const
+{
+    const size_t total = static_cast<size_t>(std::min<quint64>(wanted, this->size - std::min(offset, this->size)));
+    auto run = std::ranges::upper_bound(this->runs, offset, {}, &NRun::start);
+    size_t done = 0;
+    while(done < total)
+    {
+        const NRun& current = *std::prev(run);
+        const quint64 pos = offset + done - current.start;
+        const size_t count = static_cast<size_t>(std::min<quint64>(total - done, current.size - pos));
+        quint8* const target = out + done;
+        if(!current.pattern)
+        {
+            if(this->file->ReadAt(current.offset + pos, target, count) != count)
+            {
+                ThrowDamaged();
+            }
+        }
+        else if(*current.pattern == 0)
+        {
+            std::memset(target, 0, count);
+        }
+        else
+        {
+            std::array<quint8, sizeof(quint32)> bytes;
+            qToLittleEndian(*current.pattern, bytes.data());
+            for(size_t index = 0; index < count; index++)
+            {
+                target[index] = bytes[(pos + index) % bytes.size()];
+            }
+        }
+        done += count;
+        ++run;
+    }
+    return total;
 }
 
 }

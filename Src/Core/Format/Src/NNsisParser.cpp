@@ -9,6 +9,7 @@
 #include "NFileSource.h"
 #include "NInflateDecoder.h"
 #include "NLzmaDecoder.h"
+#include "NMemorySource.h"
 #include "NNameDecoder.h"
 #include "NProgramFile.h"
 #include "NTimeDecoder.h"
@@ -23,7 +24,28 @@ constexpr quint64 FIRST_HEADER_SIZE = 28;
 constexpr quint64 SIZE_FIELD = sizeof(quint32); // before the header and before each file
 constexpr quint32 PACKED_FLAG = 0x80000000;     // in the size
 constexpr quint32 MAX_HEADER_SIZE = 64 * 1024 * 1024;
-constexpr quint32 INSTALL_FOLDER = 21; // the number of the variable $INSTDIR
+constexpr quint32 MAX_UNINSTALLER_SIZE = 16 * 1024 * 1024; // of each of its parts
+constexpr quint32 INSTALL_FOLDER = 21;                     // the number of the variable $INSTDIR
+
+// Reads a part of an uninstaller. Its size is not known.
+QByteArray ReadAll(NByteSource& source)
+{
+    constexpr qsizetype STEP = 64 * 1024;
+    QByteArray data;
+    size_t count = 0;
+    do
+    {
+        const qsizetype size = data.size();
+        data.resize(size + STEP);
+        count = source.ReadFully(reinterpret_cast<quint8*>(data.data()) + size, static_cast<size_t>(STEP));
+        data.resize(size + static_cast<qsizetype>(count));
+        if(data.size() > MAX_UNINSTALLER_SIZE)
+        {
+            ThrowDamaged();
+        }
+    } while(count > 0);
+    return data;
+}
 
 }
 
@@ -55,6 +77,7 @@ NArchiveReaderPtr NNsisParser::Parse()
     {
         ThrowDamaged();
     }
+    this->start = *start;
     NByteParser first(this->file->ReadBlock(*start, FIRST_HEADER_SIZE));
     first.Seek(20);
     const quint32 headerSize = first.ReadLe32();
@@ -181,6 +204,7 @@ void NNsisParser::ReadScript(const QByteArray& header)
     constexpr quint64 ENTRY_SIZE = 7 * sizeof(quint32);
     constexpr quint32 COMMAND_FOLDER = 11;
     constexpr quint32 COMMAND_FILE = 20;
+    constexpr quint32 COMMAND_UNINSTALLER = 62;
     struct NBlock
     {
         quint64 offset = 0;
@@ -253,12 +277,17 @@ void NNsisParser::ReadScript(const QByteArray& header)
         {
             this->folder = MakePath(ReadText(values[0]));
         }
-        else if(command == COMMAND_FILE)
+        // In other versions, that number is a command that leaves the size of the data at 0.
+        else if(command == COMMAND_FILE || (command == COMMAND_UNINSTALLER && values[2] > 0))
         {
             NItem item;
-            item.entry.path = MakePath(ReadText(values[1]));
-            item.entry.modified = NTimeDecoder::FromFileTime(quint64{ values[4] } << 32 | values[3]);
-            item.offset = values[2];
+            item.isUninstaller = command == COMMAND_UNINSTALLER;
+            item.entry.path = MakePath(ReadText(values[item.isUninstaller ? 0 : 1]));
+            item.offset = values[item.isUninstaller ? 1 : 2];
+            if(!item.isUninstaller)
+            {
+                item.entry.modified = NTimeDecoder::FromFileTime(quint64{ values[4] } << 32 | values[3]);
+            }
             if(!known.contains({ item.offset, item.entry.path }))
             {
                 known.insert({ item.offset, item.entry.path });
@@ -432,6 +461,43 @@ QString NNsisParser::MakePath(const QString& name) const
     return path;
 }
 
+QByteArray NNsisParser::MakeUninstaller(const std::function<QByteArray()>& readBlock) const
+{
+    if(this->start > MAX_UNINSTALLER_SIZE)
+    {
+        ThrowDamaged();
+    }
+    QByteArray program = this->file->ReadBlock(0, this->start);
+    // The uninstaller has its own icon: a list of places in the program, each with its new bytes
+    NByteParser patches(readBlock());
+    while(patches.GetLeft() >= 2 * sizeof(quint32))
+    {
+        const quint32 size = patches.ReadLe32();
+        const quint32 offset = patches.ReadLe32();
+        if(size == 0)
+        {
+            break;
+        }
+        if(offset > this->start || size > this->start - offset)
+        {
+            ThrowDamaged();
+        }
+        program.replace(offset, size, patches.ReadBytes(size));
+    }
+    program += readBlock();
+    return program;
+}
+
+void NNsisParser::AddUninstaller(NPackedReader& reader, NArchiveEntry entry, const QByteArray& program)
+{
+    entry.size = program.size();
+    reader.AddFile(std::move(entry), static_cast<quint64>(program.size()), std::nullopt, [program]
+                   {
+                       NSourcePtr source = std::make_unique<NMemorySource>(program);
+                       return source;
+                   });
+}
+
 NArchiveReaderPtr NNsisParser::ListSolid(const NContainer& container, NByteSource& source, quint64 position)
 {
     const quint64 dataStart = position;
@@ -440,6 +506,7 @@ NArchiveReaderPtr NNsisParser::ListSolid(const NContainer& container, NByteSourc
     std::optional<quint64> lastOffset;
     qsizetype firstIndex = 0;
     qint64 size = 0;
+    std::vector<std::pair<NArchiveEntry, QByteArray>> uninstallers;
     for(NItem& item : this->items)
     {
         const qsizetype index = reader->GetEntries().size();
@@ -458,6 +525,27 @@ NArchiveReaderPtr NNsisParser::ListSolid(const NContainer& container, NByteSourc
             ThrowDamaged();
         }
         source.Skip(start - position);
+        if(item.isUninstaller)
+        {
+            position = start;
+            const QByteArray program = MakeUninstaller([&source, &position]
+                                                       {
+                                                           std::array<quint8, SIZE_FIELD> sizeField{};
+                                                           source.ReadExact(sizeField.data(), sizeField.size());
+                                                           const quint32 blockSize = qFromLittleEndian<quint32>(sizeField.data());
+                                                           if(blockSize > MAX_UNINSTALLER_SIZE)
+                                                           {
+                                                               ThrowDamaged();
+                                                           }
+                                                           QByteArray block(blockSize, Qt::Uninitialized);
+                                                           source.ReadExact(reinterpret_cast<quint8*>(block.data()), blockSize);
+                                                           position += SIZE_FIELD + blockSize;
+                                                           return block;
+                                                       });
+            uninstallers.emplace_back(std::move(item.entry), program);
+            size = 0;
+            continue;
+        }
         std::array<quint8, SIZE_FIELD> sizeField{};
         source.ReadExact(sizeField.data(), sizeField.size());
         size = qFromLittleEndian<quint32>(sizeField.data());
@@ -479,22 +567,49 @@ NArchiveReaderPtr NNsisParser::ListSolid(const NContainer& container, NByteSourc
     {
         // Extracting that file reports it.
     }
+    // These have streams of their own, so they come after the files of the common stream.
+    for(auto& [entry, program] : uninstallers)
+    {
+        AddUninstaller(*reader, std::move(entry), program);
+    }
     return reader;
 }
 
 NArchiveReaderPtr NNsisParser::ListFiles(quint64 dataStart)
 {
     auto reader = std::make_unique<NPackedReader>();
-    for(NItem& item : this->items)
+    struct NBlock
     {
-        const quint64 start = dataStart + item.offset;
+        quint64 size = 0; // in the file
+        bool isPacked = false;
+    };
+    const auto findBlock = [this](quint64 start)
+    {
         const quint32 sizeField = NByteParser(this->file->ReadBlock(start, SIZE_FIELD)).ReadLe32();
-        const quint64 size = sizeField & ~PACKED_FLAG;
-        const bool isPacked = (sizeField & PACKED_FLAG) != 0;
-        if(size > this->file->GetSize() - start - SIZE_FIELD)
+        const NBlock block{ sizeField & ~PACKED_FLAG, (sizeField & PACKED_FLAG) != 0 };
+        if(block.size > this->file->GetSize() - start - SIZE_FIELD)
         {
             ThrowDamaged();
         }
+        return block;
+    };
+    for(NItem& item : this->items)
+    {
+        const quint64 start = dataStart + item.offset;
+        if(item.isUninstaller)
+        {
+            const QByteArray program = MakeUninstaller([this, &findBlock, position = start]() mutable
+                                                       {
+                                                           const NBlock block = findBlock(position);
+                                                           const NSourcePtr source = OpenPacked(this->file, block.isPacked ? this->method : NMethod::STORED, position + SIZE_FIELD, block.size);
+                                                           position += SIZE_FIELD + block.size;
+                                                           const QByteArray data = ReadAll(*source);
+                                                           return data;
+                                                       });
+            AddUninstaller(*reader, std::move(item.entry), program);
+            continue;
+        }
+        const auto [size, isPacked] = findBlock(start);
         item.entry.size = isPacked ? NArchiveEntry::UNKNOWN_SIZE : static_cast<qint64>(size);
         std::optional<quint64> knownSize;
         if(!isPacked)

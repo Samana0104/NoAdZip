@@ -2,8 +2,10 @@
 
 #include <QSet>
 
+#include "NApfsKeys.h"
 #include "NAppleFile.h"
 #include "NByteParser.h"
+#include "NFileSource.h"
 #include "NRunSource.h"
 #include "NTimeDecoder.h"
 #include "NUnixMode.h"
@@ -54,7 +56,20 @@ public:
         constexpr quint64 INCOMPATIBLE_FUSION = 0x100;
         constexpr quint64 VOLUME_LIST_POS = 184;
         constexpr quint32 MAX_VOLUMES = 100;
+        constexpr quint64 UUID_POS = 72;
+        constexpr quint64 KEY_BAG_POS = 1296;
         NByteParser header(ReadNewestHeader());
+        header.Seek(KEY_BAG_POS);
+        const quint64 keyBlock = header.ReadLe64();
+        const quint64 keyBlockCount = header.ReadLe64();
+        header.Seek(UUID_POS);
+        const QByteArray uuid = header.ReadBytes(NApfsKeys::UUID_SIZE);
+        const quint64 maxBlocks = this->file->GetSize() / this->blockSize;
+        if(keyBlock > maxBlocks || keyBlockCount > maxBlocks)
+        {
+            ThrowDamaged();
+        }
+        this->keys.emplace(this->file, uuid, NExtent{ keyBlock * this->blockSize, keyBlockCount * this->blockSize });
         header.Seek(64);
         if((header.ReadLe64() & INCOMPATIBLE_FUSION) != 0)
         {
@@ -70,7 +85,7 @@ public:
             const quint64 id = header.ReadLe64();
             if(id != 0)
             {
-                volumes.push_back(ReadObject(FindObject(objects, id)));
+                volumes.push_back(ReadObject(FindObject(objects, id).block, nullptr));
             }
         }
 
@@ -125,18 +140,25 @@ private:
     {
         quint64 transaction = 0;
         quint64 block = 0;
+        bool isEncrypted = false;
+        bool hasHeader = true; // nodes of sealed volumes have none, and so no checksum
     };
     using NObjectMap = QHash<quint64, NPlace>;
     using NVisit = std::function<void(const QByteArray& key, const QByteArray& value)>;
 
-    QByteArray ReadObject(quint64 block) const
+    // cipher: nullptr if the object is not encrypted
+    QByteArray ReadObject(quint64 block, const NSectorCipher* cipher, bool hasHeader = true) const
     {
         if(block > this->file->GetSize() / this->blockSize)
         {
             ThrowDamaged();
         }
-        const QByteArray data = this->file->ReadBlock(block * this->blockSize, this->blockSize);
-        if(!HasGoodChecksum(data))
+        QByteArray data = this->file->ReadBlock(block * this->blockSize, this->blockSize);
+        if(cipher)
+        {
+            cipher->Decrypt(reinterpret_cast<quint8*>(data.data()), static_cast<size_t>(data.size()), block * (this->blockSize / NSectorCipher::SECTOR_SIZE));
+        }
+        if(hasHeader && !HasGoodChecksum(data))
         {
             throw NArchiveError(NArchiveErrorKind::CHECKSUM);
         }
@@ -184,7 +206,7 @@ private:
         }
         if(newest.isEmpty())
         {
-            newest = ReadObject(0);
+            newest = ReadObject(0, nullptr);
         }
         return newest;
     }
@@ -193,10 +215,12 @@ private:
     {
         constexpr quint64 TREE_POS = 48;
         constexpr quint32 FLAG_DELETED = 1;
-        NByteParser header(ReadObject(block));
+        constexpr quint32 FLAG_ENCRYPTED = 4;
+        constexpr quint32 FLAG_NO_HEADER = 8;
+        NByteParser header(ReadObject(block, nullptr));
         header.Seek(TREE_POS);
         NObjectMap objects;
-        ReadTree(header.ReadLe64(), nullptr, [&objects](const QByteArray& key, const QByteArray& value)
+        ReadTree(header.ReadLe64(), nullptr, nullptr, [&objects](const QByteArray& key, const QByteArray& value)
                  {
                      NByteParser keyFields(key);
                      const quint64 id = keyFields.ReadLe64();
@@ -207,30 +231,31 @@ private:
                      NPlace& place = objects[id];
                      if((flags & FLAG_DELETED) == 0 && transaction >= place.transaction)
                      {
-                         place = { transaction, fields.ReadLe64() };
+                         place = { transaction, fields.ReadLe64(), (flags & FLAG_ENCRYPTED) != 0, (flags & FLAG_NO_HEADER) == 0 };
                      }
                  });
         return objects;
     }
 
-    static quint64 FindObject(const NObjectMap& objects, quint64 id)
+    static NPlace FindObject(const NObjectMap& objects, quint64 id)
     {
         const auto place = objects.constFind(id);
         if(place == objects.cend() || place->block == 0)
         {
             ThrowDamaged();
         }
-        return place->block;
+        return *place;
     }
 
     // Visits all leaves of a B-tree. objects: where the nodes are, or nullptr if the tree says it directly
-    void ReadTree(quint64 root, const NObjectMap* objects, const NVisit& visit) const
+    // cipher: for the encrypted nodes, or nullptr
+    void ReadTree(quint64 root, const NObjectMap* objects, const NSectorCipher* cipher, const NVisit& visit) const
     {
         QSet<quint64> visited;
-        ReadNode(objects ? FindObject(*objects, root) : root, objects, visit, visited);
+        ReadNode(root, objects, cipher, visit, visited);
     }
 
-    void ReadNode(quint64 block, const NObjectMap* objects, const NVisit& visit, QSet<quint64>& visited) const
+    void ReadNode(quint64 id, const NObjectMap* objects, const NSectorCipher* cipher, const NVisit& visit, QSet<quint64>& visited) const
     {
         constexpr quint16 FLAG_ROOT = 1;
         constexpr quint16 FLAG_LEAF = 2;
@@ -238,13 +263,14 @@ private:
         constexpr quint64 DATA_POS = 56;
         constexpr quint64 ROOT_INFO_SIZE = 40;
         constexpr quint16 NO_VALUE = 0xFFFF;
+        const NPlace place = objects ? FindObject(*objects, id) : NPlace{ 0, id };
         const qsizetype oldCount = visited.size();
-        visited.insert(block);
+        visited.insert(place.block);
         if(visited.size() == oldCount)
         {
             ThrowDamaged();
         }
-        const QByteArray data = ReadObject(block);
+        const QByteArray data = ReadObject(place.block, place.isEncrypted ? cipher : nullptr, place.hasHeader);
         NByteParser parser(data);
         parser.Seek(HEADER_SIZE);
         const quint16 flags = parser.ReadLe16();
@@ -290,7 +316,7 @@ private:
             else
             {
                 const quint64 child = NByteParser(value).ReadLe64();
-                ReadNode(objects ? FindObject(*objects, child) : child, objects, visit, visited);
+                ReadNode(child, objects, cipher, visit, visited);
             }
         }
     }
@@ -318,24 +344,37 @@ private:
             parser.Seek(128);
             this->objectMap = parser.ReadLe64();
             this->rootTree = parser.ReadLe64();
+            if((incompatible & INCOMPATIBLE_SEALED) != 0)
+            {
+                parser.Seek(1032);
+                this->extentTree = parser.ReadLe64();
+            }
+            parser.Seek(240);
+            const QByteArray uuid = parser.ReadBytes(NApfsKeys::UUID_SIZE);
             parser.Seek(264);
             if((parser.ReadLe64() & FLAG_UNENCRYPTED) == 0)
             {
-                ThrowUnsupported(QStringLiteral("APFS encryption"));
-            }
-            if((incompatible & INCOMPATIBLE_SEALED) != 0)
-            {
-                ThrowUnsupported(QStringLiteral("APFS sealed volume"));
+                this->cipher = container.keys->Unlock(uuid, container.blockSize);
             }
         }
 
         void AddTo(NPackedReader& reader, const QString& prefix)
         {
             const NObjectMap objects = this->container.ReadObjectMap(this->objectMap);
-            this->container.ReadTree(this->rootTree, &objects, [this](const QByteArray& key, const QByteArray& value)
+            this->container.ReadTree(this->rootTree, &objects, this->cipher.get(), [this](const QByteArray& key, const QByteArray& value)
                                      {
                                          ReadRecord(key, value);
                                      });
+            if(this->extentTree != 0)
+            {
+                this->container.ReadTree(this->extentTree, nullptr, nullptr, [this](const QByteArray& key, const QByteArray& value)
+                                         {
+                                             NByteParser keyFields(key);
+                                             NByteParser fields(value);
+                                             const quint64 id = keyFields.ReadLe64();
+                                             AddPiece(id, keyFields, fields, false);
+                                         });
+            }
             for(auto [id, file] : this->files.asKeyValueRange())
             {
                 AddFile(id, file);
@@ -344,6 +383,14 @@ private:
         }
 
     private:
+        // A part of a file
+        struct NPiece
+        {
+            quint64 position = 0; // in the file
+            NDataRun run;
+            quint64 firstSector = 0; // for the encryption. This does not change if the data is moved.
+        };
+
         struct NFile
         {
             bool isKnown = false;
@@ -379,23 +426,8 @@ private:
                 ReadAttribute(this->files[id], keyFields, fields);
                 break;
             case KIND_EXTENT:
-            {
-                constexpr quint64 SIZE_MASK = (1ULL << 56) - 1;
-                const quint64 position = keyFields.ReadLe64();
-                const quint64 size = fields.ReadLe64() & SIZE_MASK;
-                const quint64 block = fields.ReadLe64();
-                NDataRun run{ std::nullopt, size };
-                if(block > this->container.file->GetSize() / this->container.blockSize)
-                {
-                    ThrowDamaged();
-                }
-                if(block != 0)
-                {
-                    run.offset = block * this->container.blockSize;
-                }
-                this->extents[id].push_back({ position, run });
+                AddPiece(id, keyFields, fields, true);
                 break;
-            }
             case KIND_NAME:
             {
                 constexpr quint32 HASHED_SIZE_MASK = 0x3FF;
@@ -407,6 +439,26 @@ private:
             default:
                 break;
             }
+        }
+
+        // hasNumber: the number for the encryption follows. Otherwise it is the one of the block.
+        void AddPiece(quint64 id, NByteParser& key, NByteParser& fields, bool hasNumber)
+        {
+            constexpr quint64 SIZE_MASK = (1ULL << 56) - 1;
+            const quint64 position = key.ReadLe64();
+            const quint64 size = fields.ReadLe64() & SIZE_MASK;
+            const quint64 block = fields.ReadLe64();
+            const quint64 number = hasNumber && this->cipher ? fields.ReadLe64() : block;
+            NDataRun run{ std::nullopt, size };
+            if(block > this->container.file->GetSize() / this->container.blockSize)
+            {
+                ThrowDamaged();
+            }
+            if(block != 0)
+            {
+                run.offset = block * this->container.blockSize;
+            }
+            this->extents[id].push_back({ position, run, number * (this->container.blockSize / NSectorCipher::SECTOR_SIZE) });
         }
 
         static void ReadFile(NFile& file, NByteParser& fields)
@@ -474,17 +526,59 @@ private:
             }
         }
 
+        std::vector<NPiece> GetPieces(quint64 id) const
+        {
+            std::vector<NPiece> pieces = this->extents.value(id);
+            std::ranges::sort(pieces, {}, &NPiece::position);
+            return pieces;
+        }
+
+        // The decrypted data of a file on an encrypted volume
+        NFileReaderPtr Decrypt(quint64 id, quint64 size) const
+        {
+            [[maybe_unused]] const std::vector<NDataRun> checked = GetRuns(id, size);
+            const auto pieces = std::make_shared<const std::vector<NPiece>>(GetPieces(id));
+            const auto read = [file = this->container.file, volumeCipher = this->cipher, pieces, size](quint64 offset, quint8* out, size_t wanted)
+            {
+                constexpr quint64 SECTOR = NSectorCipher::SECTOR_SIZE;
+                const size_t total = static_cast<size_t>(std::min<quint64>(wanted, size - std::min(offset, size)));
+                std::memset(out, 0, total);
+                const quint64 end = offset + total;
+                for(auto piece = std::ranges::upper_bound(*pieces, offset, {}, [](const NPiece& item)
+                                                          {
+                                                              return item.position + item.run.size;
+                                                          });
+                    piece != pieces->end() && piece->position < end; ++piece)
+                {
+                    if(!piece->run.offset)
+                    {
+                        continue;
+                    }
+                    const quint64 first = std::max(offset, piece->position);
+                    const quint64 last = std::min(end, piece->position + piece->run.size);
+                    const quint64 firstSector = (first - piece->position) / SECTOR;
+                    const quint64 sectorCount = (last - piece->position + SECTOR - 1) / SECTOR - firstSector;
+                    std::vector<quint8> sectors(static_cast<size_t>(sectorCount * SECTOR));
+                    if(file->ReadAt(*piece->run.offset + firstSector * SECTOR, sectors.data(), sectors.size()) != sectors.size())
+                    {
+                        ThrowDamaged();
+                    }
+                    volumeCipher->Decrypt(sectors.data(), sectors.size(), piece->firstSector + firstSector);
+                    std::memcpy(out + (first - offset), sectors.data() + (first - piece->position - firstSector * SECTOR), static_cast<size_t>(last - first));
+                }
+                return total;
+            };
+            const auto view = std::make_shared<NFileReader>(this->container.file, size, read);
+            return view;
+        }
+
         // The pieces of a file in the right order, with holes for what is missing
         std::vector<NDataRun> GetRuns(quint64 id, quint64 size) const
         {
-            std::vector<std::pair<quint64, NDataRun>> pieces = this->extents.value(id);
-            std::ranges::sort(pieces, {}, [](const auto& piece)
-                              {
-                                  return piece.first;
-                              });
+            const std::vector<NPiece> pieces = GetPieces(id);
             std::vector<NDataRun> runs;
             quint64 end = 0;
-            for(const auto& [position, run] : pieces)
+            for(const auto& [position, run, firstSector] : pieces)
             {
                 if(position < end || run.size > std::numeric_limits<quint64>::max() - position)
                 {
@@ -518,10 +612,11 @@ private:
             else if(mode.IsFile() && (file.flags & NAppleFile::PACKED_FLAG) != 0 && !file.packed.isEmpty())
             {
                 node.entry.size = static_cast<qint64>(NAppleFile::GetSize(file.packed));
-                node.open = [container = this->container.file, attribute = file.packed, runs = GetRuns(file.resourceId, file.resourceSize), small = file.resource]
+                const NFileReaderPtr decrypted = this->cipher && file.resource.isEmpty() ? Decrypt(file.resourceId, file.resourceSize) : nullptr;
+                node.open = [container = this->container.file, attribute = file.packed, runs = GetRuns(file.resourceId, file.resourceSize), small = file.resource, decrypted]
                 {
-                    NFileReaderPtr view;
-                    if(small.isEmpty())
+                    NFileReaderPtr view = decrypted;
+                    if(!view && small.isEmpty())
                     {
                         std::vector<NExtent> places;
                         for(const NDataRun& run : runs)
@@ -530,7 +625,7 @@ private:
                         }
                         view = std::make_shared<NFileReader>(container, places);
                     }
-                    else
+                    else if(!view)
                     {
                         view = std::make_shared<NFileReader>(container, static_cast<quint64>(small.size()), [small](quint64 offset, quint8* out, size_t size)
                                                              {
@@ -547,7 +642,15 @@ private:
             else if(mode.IsFile())
             {
                 node.entry.size = static_cast<qint64>(file.size);
-                if(file.size > 0)
+                if(file.size > 0 && this->cipher)
+                {
+                    node.open = [view = Decrypt(file.dataId, file.size), size = file.size]
+                    {
+                        NSourcePtr source = std::make_unique<NFileSource>(view, 0, size);
+                        return source;
+                    };
+                }
+                else if(file.size > 0)
                 {
                     node.open = [container = this->container.file, runs = GetRuns(file.dataId, file.size)]
                     {
@@ -562,13 +665,16 @@ private:
         bool hasHashedNames = false;
         quint64 objectMap = 0;
         quint64 rootTree = 0;
+        quint64 extentTree = 0; // only on sealed volumes. Others keep the extents with the files.
         QHash<quint64, NFile> files;
-        QHash<quint64, std::vector<std::pair<quint64, NDataRun>>> extents; // with the position in the file
+        QHash<quint64, std::vector<NPiece>> extents;
+        std::shared_ptr<const NSectorCipher> cipher; // nullptr if the volume is not encrypted
         NVolumeTree tree;
     };
 
     NFileReaderPtr file;
     quint64 blockSize = 0;
+    std::optional<NApfsKeys> keys;
 };
 
 }

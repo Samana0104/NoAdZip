@@ -119,11 +119,12 @@ void NFileReader::SetPassword(const QString& newPassword)
 
 QString NFileReader::GetPassword() const
 {
-    if(this->password.isEmpty())
+    const QString result = this->password.isEmpty() && this->container ? this->container->GetPassword() : this->password;
+    if(result.isEmpty())
     {
         throw NArchiveError(NArchiveErrorKind::ENCRYPTED);
     }
-    return this->password;
+    return result;
 }
 
 void NFileReader::Release() const
@@ -266,6 +267,11 @@ QByteArray NFileReader::ReadBlock(quint64 offset, quint64 size) const
         ThrowDamaged();
     }
     const QByteArray data = Peek(offset, static_cast<size_t>(size));
+    // Parts of a damaged disk image can lie outside of the file that holds it.
+    if(static_cast<quint64>(data.size()) != size)
+    {
+        ThrowDamaged();
+    }
     return data;
 }
 

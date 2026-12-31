@@ -4,8 +4,10 @@
 #include "N7zWriter.h"
 #include "NAceFormat.h"
 #include "NAlzFormat.h"
+#include "NAlzWriter.h"
 #include "NAmigaLzxFormat.h"
 #include "NAndroidSparseFormat.h"
+#include "NApfsFormat.h"
 #include "NArFormat.h"
 #include "NArcFormat.h"
 #include "NArchiveHub.h"
@@ -16,12 +18,18 @@
 #include "NCompoundFormat.h"
 #include "NCpioFormat.h"
 #include "NCramfsFormat.h"
+#include "NDmgFormat.h"
 #include "NEggFormat.h"
+#include "NEggWriter.h"
 #include "NExtFormat.h"
 #include "NFatFormat.h"
+#include "NHfsFormat.h"
 #include "NIntelHexFormat.h"
 #include "NIsoFormat.h"
+#include "NIsoWriter.h"
 #include "NLzhFormat.h"
+#include "NNsisFormat.h"
+#include "NNtfsFormat.h"
 #include "NPartitionFormat.h"
 #include "NRarFormat.h"
 #include "NRpmFormat.h"
@@ -35,10 +43,12 @@
 #include "NUueFormat.h"
 #include "NVirtualDiskFormat.h"
 #include "NWimFormat.h"
+#include "NWimWriter.h"
 #include "NXarFormat.h"
 #include "NZipFormat.h"
 #include "NZipWriter.h"
 #include "NZooFormat.h"
+#include "NZpaqFormat.h"
 
 namespace NoAdZip
 {
@@ -46,6 +56,8 @@ namespace NoAdZip
 void NFormatRegistry::Register(NArchiveHub& hub)
 {
     // The first match wins. Zip comes last, because it also finds archives that start in the middle of a file.
+    // Setup programs come first, because they can contain other archives.
+    hub.AddFormat(std::make_unique<NNsisFormat>());
     hub.AddFormat(std::make_unique<N7zFormat>());
     hub.AddFormat(std::make_unique<NCabFormat>());
     hub.AddFormat(std::make_unique<NLzhFormat>());
@@ -60,6 +72,7 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NVirtualDiskFormat>());
     hub.AddFormat(std::make_unique<NAndroidSparseFormat>());
     hub.AddFormat(std::make_unique<NIsoFormat>());
+    hub.AddFormat(std::make_unique<NDmgFormat>());
     hub.AddFormat(std::make_unique<NAsarFormat>());
     hub.AddFormat(std::make_unique<NAlzFormat>());
     hub.AddFormat(std::make_unique<NEggFormat>());
@@ -73,10 +86,14 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NZooFormat>());
     hub.AddFormat(std::make_unique<NAmigaLzxFormat>());
     hub.AddFormat(std::make_unique<NSqzFormat>());
+    hub.AddFormat(std::make_unique<NZpaqFormat>());
     hub.AddFormat(std::make_unique<NIntelHexFormat>());
     hub.AddFormat(std::make_unique<NUueFormat>());
     hub.AddFormat(std::make_unique<NExtFormat>());
     hub.AddFormat(std::make_unique<NCramfsFormat>());
+    hub.AddFormat(std::make_unique<NNtfsFormat>());
+    hub.AddFormat(std::make_unique<NHfsFormat>());
+    hub.AddFormat(std::make_unique<NApfsFormat>());
     hub.AddFormat(std::make_unique<NPartitionFormat>());
     hub.AddFormat(std::make_unique<NFatFormat>());
     hub.AddFormat(std::make_unique<NZipFormat>());
@@ -85,6 +102,10 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<N7zWriter>());
     hub.AddWriter(std::make_unique<NTarWriter>());
     hub.AddWriter(std::make_unique<NStreamWriter>());
+    hub.AddWriter(std::make_unique<NIsoWriter>());
+    hub.AddWriter(std::make_unique<NWimWriter>());
+    hub.AddWriter(std::make_unique<NAlzWriter>());
+    hub.AddWriter(std::make_unique<NEggWriter>());
 }
 
 }

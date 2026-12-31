@@ -5,7 +5,7 @@
 namespace NoAdZip
 {
 
-// Zip with Deflate, UTF-8 names, and Zip64 where it is needed. Encrypts with AES-256 in the way of WinZip.
+// Zip with Deflate (or XZ for zipx), UTF-8 names, and Zip64 where it is needed. Encrypts with AES-256 in the way of WinZip.
 class NZipWriter final : public NArchiveWriter
 {
 public:

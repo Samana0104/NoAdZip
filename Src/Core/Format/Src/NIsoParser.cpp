@@ -3,6 +3,9 @@
 #include <QStringDecoder>
 #include <QTimeZone>
 
+#include "NBlockSource.h"
+#include "NInflateDecoder.h"
+#include "NMemorySource.h"
 #include "NNameDecoder.h"
 #include "NUnixMode.h"
 
@@ -56,6 +59,49 @@ QString DecodeUtf16Be(const QByteArray& name)
     QStringDecoder decoder(QStringDecoder::Utf16BE, QStringConverter::Flag::Stateless);
     const QString text = decoder.decode(name);
     return text;
+}
+
+// A file that mkzftree packed: a header, a table with the place of each block, and the blocks
+NSourcePtr OpenZisofs(const NFileReaderPtr& file, quint64 size)
+{
+    constexpr quint64 HEADER_SIZE = 16;
+    constexpr quint8 MIN_BLOCK_BITS = 15;
+    constexpr quint8 MAX_BLOCK_BITS = 20;
+    NByteParser header(file->ReadBlock(0, HEADER_SIZE));
+    if(header.ReadBytes(8) != QByteArrayLiteral("\x37\xE4\x53\x96\xC9\xDB\xD6\x07"))
+    {
+        ThrowUnsupported(QStringLiteral("zisofs"));
+    }
+    const quint32 storedSize = header.ReadLe32();
+    const quint64 tableOffset = header.ReadU8() * sizeof(quint32);
+    const quint8 blockBits = header.ReadU8();
+    if(storedSize != size || blockBits < MIN_BLOCK_BITS || blockBits > MAX_BLOCK_BITS)
+    {
+        ThrowDamaged();
+    }
+    const quint64 blockSize = 1ULL << blockBits;
+    const quint64 blockCount = (size + blockSize - 1) / blockSize;
+    const QByteArray table = file->ReadBlock(tableOffset, (blockCount + 1) * sizeof(quint32));
+    return std::make_unique<NBlockSource>(blockCount, blockSize, [file, table, size, blockSize](quint64 index)
+                                          {
+                                              constexpr quint64 ZLIB_HEADER_SIZE = 2;
+                                              NBlockSource::NBlock block(static_cast<size_t>(std::min(blockSize, size - index * blockSize)));
+                                              NByteParser places(table);
+                                              places.Seek(index * sizeof(quint32));
+                                              const quint64 start = places.ReadLe32();
+                                              const quint64 end = places.ReadLe32();
+                                              if(end < start || end - start > 2 * blockSize)
+                                              {
+                                                  ThrowDamaged();
+                                              }
+                                              // A block without data is zero.
+                                              if(end > start)
+                                              {
+                                                  const QByteArray packed = file->ReadBlock(start, end - start);
+                                                  NInflateDecoder(MakeInput(std::make_unique<NMemorySource>(packed.mid(ZLIB_HEADER_SIZE)))).ReadExact(block.data(), block.size());
+                                              }
+                                              return block;
+                                          });
 }
 
 }
@@ -271,15 +317,12 @@ void NIsoParser::AddRecord(const NRecord& record, std::vector<NExtent>& extents,
     {
         return; // devices and pipes
     }
-    entry.size = static_cast<qint64>(totalSize);
+    const quint64 size = rock.realSize.value_or(totalSize);
+    entry.size = static_cast<qint64>(size);
     entry.isExecutable = mode.IsExecutable();
-    this->reader->AddFile(std::move(entry), totalSize, std::nullopt, [file = this->file, pieces = std::move(extents), isPacked = rock.isPacked]
+    this->reader->AddFile(std::move(entry), size, std::nullopt, [file = this->file, pieces = std::move(extents), size, isPacked = rock.realSize.has_value()]
                           {
-                              if(isPacked)
-                              {
-                                  ThrowUnsupported(QStringLiteral("zisofs"));
-                              }
-                              NSourcePtr source = std::make_unique<NFileSource>(file, pieces);
+                              NSourcePtr source = isPacked ? OpenZisofs(std::make_shared<NFileReader>(file, pieces), size) : std::make_unique<NFileSource>(file, pieces);
                               return source;
                           });
 }
@@ -413,9 +456,11 @@ void NIsoParser::ReadSystemUse(const QByteArray& area, NRockRidge& result, std::
         {
             result.isMoved = true;
         }
-        else if(id == "ZF")
+        else if(id == "ZF" && data.size() >= 8)
         {
-            result.isPacked = true;
+            constexpr quint64 SIZE_POS = 4;
+            field.Seek(SIZE_POS);
+            result.realSize = field.ReadLe32();
         }
     }
 }

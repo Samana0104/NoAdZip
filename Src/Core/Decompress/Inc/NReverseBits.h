@@ -7,7 +7,7 @@
 namespace NoAdZip
 {
 
-// Reads bits from the end of the data to the start (Zstandard).
+// Reads bits from the end of the data to the start (Zstandard, LZFSE).
 class NReverseBits final
 {
 public:
@@ -24,6 +24,15 @@ public:
         this->pos = dataEnd - sizeof(quint64);
         this->used = static_cast<unsigned>(std::countl_zero(dataEnd[-1])) + 1;
         this->bits = qFromLittleEndian<quint64>(this->pos);
+    }
+
+    // The same for data without a mark. unused: how many bits at the top of the last byte do not count
+    NReverseBits(const quint8* data, const quint8* dataEnd, unsigned unused)
+        : start(data)
+        , pos(dataEnd - sizeof(quint64))
+        , bits(qFromLittleEndian<quint64>(this->pos))
+        , used(unused)
+    {
     }
 
     [[gnu::always_inline]] inline void Fill()

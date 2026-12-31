@@ -200,7 +200,7 @@ NSourcePtr OpenItem(const NFileReaderPtr& file, const NZipItem& item)
         source = std::make_unique<NInflateDecoder>(input);
         break;
     case NZipMethod::DEFLATE64:
-        source = std::make_unique<NInflateDecoder>(input, true);
+        source = std::make_unique<NInflateDecoder>(input, NInflateKind::DEFLATE64);
         break;
     case NZipMethod::BZIP2:
         source = std::make_unique<NBzip2Decoder>(input);

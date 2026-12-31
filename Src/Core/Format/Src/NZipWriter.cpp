@@ -2,12 +2,14 @@
 
 #include "NArchiveError.h"
 #include "NByteBuilder.h"
-#include "NCrc32.h"
+#include "NCountingSink.h"
+#include "NCrcEncoder.h"
 #include "NDeflateEncoder.h"
 #include "NParallelEncoder.h"
 #include "NSaltedSink.h"
 #include "NTimeEncoder.h"
 #include "NVectorSink.h"
+#include "NXzEncoder.h"
 
 namespace NoAdZip
 {
@@ -23,11 +25,13 @@ constexpr quint32 END_64_LOCATOR_MAGIC = 0x07064B50;
 constexpr quint16 VERSION_DEFLATE = 20;
 constexpr quint16 VERSION_64 = 45;
 constexpr quint16 VERSION_AES = 51;
+constexpr quint16 VERSION_XZ = 63;
 constexpr quint16 MADE_BY_UNIX = 3 << 8; // the attributes hold a Unix mode
 constexpr quint16 FLAG_ENCRYPTED = 0x0001;
 constexpr quint16 FLAG_UTF8 = 0x0800;
 constexpr quint16 METHOD_STORED = 0;
 constexpr quint16 METHOD_DEFLATE = 8;
+constexpr quint16 METHOD_XZ = 95;
 constexpr quint16 METHOD_AES = 99;
 constexpr quint16 EXTRA_ZIP64 = 0x0001;
 constexpr quint16 EXTRA_TIME = 0x5455;
@@ -55,75 +59,6 @@ struct NZipRecord
     quint64 offset = 0;
 };
 
-// Counts and passes on.
-class NCountingSink final : public NByteSink
-{
-public:
-    explicit NCountingSink(NByteSink& sink)
-        : sink(sink)
-    {
-    }
-
-    using NByteSink::Write;
-    void Write(const quint8* data, size_t size) override
-    {
-        this->sink.Write(data, size);
-        this->count += size;
-    }
-
-    [[nodiscard]] quint64 GetCount() const
-    {
-        return this->count;
-    }
-
-private:
-    NByteSink& sink;
-    quint64 count = 0;
-};
-
-// Deflate that also calculates the checksum
-class NZipEncoder final : public NBlockEncoder
-{
-public:
-    explicit NZipEncoder(NPackLevel level)
-        : deflate(level)
-    {
-    }
-
-    [[nodiscard]] size_t GetBlockSize() const override
-    {
-        const size_t size = this->deflate.GetBlockSize();
-        return size;
-    }
-
-    [[nodiscard]] size_t GetHistorySize() const override
-    {
-        const size_t size = this->deflate.GetHistorySize();
-        return size;
-    }
-
-    void AddOriginal(std::span<const quint8> data) override
-    {
-        this->crc = NCrc32::Update(this->crc, data.data(), data.size());
-    }
-
-    [[nodiscard]] NOrderedPool::NStep Encode(std::span<const quint8> data, size_t historySize, bool isLast, NByteSink& sink) override
-    {
-        NOrderedPool::NStep step = this->deflate.Encode(data, historySize, isLast, sink);
-        Advance(data.size() - historySize);
-        return step;
-    }
-
-    [[nodiscard]] quint32 GetCrc() const
-    {
-        return this->crc;
-    }
-
-private:
-    NDeflateEncoder deflate;
-    quint32 crc = 0;
-};
-
 class NZipBuilder final
 {
 public:
@@ -132,8 +67,9 @@ public:
         , input(input)
         , out(out)
         , password(job.password.toUtf8())
+        , method(job.suffix == QLatin1StringView("zipx") ? METHOD_XZ : METHOD_DEFLATE)
         , records(static_cast<size_t>(job.items.size()))
-        , pool(std::max(1U, std::thread::hardware_concurrency()))
+        , pool(NParallelEncoder::GetThreadCount(*MakeEncoder()))
     {
     }
 
@@ -165,6 +101,32 @@ public:
     }
 
 private:
+    [[nodiscard]] NBlockEncoderPtr MakeEncoder() const
+    {
+        NBlockEncoderPtr encoder;
+        if(this->method == METHOD_XZ)
+        {
+            encoder = std::make_unique<NXzEncoder>(this->job.level, false);
+        }
+        else
+        {
+            encoder = std::make_unique<NDeflateEncoder>(this->job.level);
+        }
+        return encoder;
+    }
+
+    // Packs in one go.
+    [[nodiscard]] std::vector<quint8> PackSmall(std::span<const quint8> data) const
+    {
+        const NBlockEncoderPtr encoder = MakeEncoder();
+        encoder->SetMonitor(this->input.GetMonitor());
+        NVectorSink sink;
+        encoder->Begin(sink);
+        encoder->Encode(data, 0, true, sink)();
+        encoder->Finish(sink);
+        return std::move(sink.GetBytes());
+    }
+
     // One thread does everything for a small file.
     void AddSmall(NZipRecord& record)
     {
@@ -175,12 +137,11 @@ private:
                            {
                                this->input.Open(*record.item)->ReadExact(data.data(), data.size());
                                record.crc = NCrc32::Update(0, data.data(), data.size());
-                               std::vector<quint8> packed = NDeflateEncoder::Pack(data, 0, true, this->job.level);
-                               this->input.GetMonitor().Advance(record.size);
+                               std::vector<quint8> packed = PackSmall(data);
                                if(packed.size() < data.size())
                                {
                                    data = std::move(packed);
-                                   record.method = METHOD_DEFLATE;
+                                   record.method = this->method;
                                }
                            }
                            if(record.isEncrypted)
@@ -204,21 +165,20 @@ private:
     // Several threads work on one file. Its header is completed at the end.
     void AddBig(NZipRecord& record)
     {
-        record.method = METHOD_DEFLATE;
+        record.method = this->method;
         struct NChain
         {
-            NChain(NByteSink& sink, NPackLevel level)
+            NChain(NByteSink& sink, NBlockEncoderPtr encoder, const NPackMonitor& monitor)
                 : counter(sink)
-                , encoder(level)
+                , encoder(std::move(encoder), monitor)
             {
             }
 
             NCountingSink counter;
-            NZipEncoder encoder;
+            NCrcEncoder encoder;
             std::optional<NSaltedSink> salted;
         };
-        const auto chain = std::make_shared<NChain>(this->out, this->job.level);
-        chain->encoder.SetMonitor(this->input.GetMonitor());
+        const auto chain = std::make_shared<NChain>(this->out, MakeEncoder(), this->input.GetMonitor());
         this->pool.AddStep([this, &record]
                            {
                                record.offset = this->out.GetPos();
@@ -259,8 +219,9 @@ private:
                                              return static_cast<quint8>(letter) < 0x80;
                                          });
         const quint32 time = NTimeEncoder::ToDos(record.item->modified);
-        builder.AddLe(record.isEncrypted ? VERSION_AES : is64 ? VERSION_64
-                                                              : VERSION_DEFLATE);
+        builder.AddLe(record.method == METHOD_XZ ? VERSION_XZ : record.isEncrypted ? VERSION_AES
+                                                            : is64                 ? VERSION_64
+                                                                                   : VERSION_DEFLATE);
         builder.AddLe(static_cast<quint16>((record.isEncrypted ? FLAG_ENCRYPTED : 0) | (isAscii ? 0 : FLAG_UTF8)));
         builder.AddLe(record.isEncrypted ? METHOD_AES : record.method);
         builder.AddLe(static_cast<quint16>(time));
@@ -313,7 +274,8 @@ private:
         header.AddLe(static_cast<quint16>(extra.GetBytes().size()));
         header.AddBytes(record.name);
         header.AddBytes(extra.GetBytes());
-        return header.GetBytes();
+        const std::vector<quint8> bytes = header.GetBytes();
+        return bytes;
     }
 
     [[nodiscard]] static std::vector<quint8> MakeCentralHeader(const NZipRecord& record)
@@ -343,7 +305,7 @@ private:
                                                                           : MODE_FILE;
         NByteBuilder header;
         header.AddLe(CENTRAL_MAGIC);
-        header.AddLe(static_cast<quint16>(MADE_BY_UNIX | VERSION_64));
+        header.AddLe(static_cast<quint16>(MADE_BY_UNIX | VERSION_XZ));
         AddCommon(header, record, record.isLarge || isSize64 || isPacked64 || isOffset64);
         header.AddLe(isPacked64 ? MAX_32 : static_cast<quint32>(record.packedSize));
         header.AddLe(isSize64 ? MAX_32 : static_cast<quint32>(record.size));
@@ -356,7 +318,8 @@ private:
         header.AddLe(isOffset64 ? MAX_32 : static_cast<quint32>(record.offset));
         header.AddBytes(record.name);
         header.AddBytes(extra.GetBytes());
-        return header.GetBytes();
+        const std::vector<quint8> bytes = header.GetBytes();
+        return bytes;
     }
 
     void WriteDirectory()
@@ -377,7 +340,7 @@ private:
             constexpr quint64 REST_SIZE = 44; // of this record, after this field
             trailer.AddLe(END_64_MAGIC);
             trailer.AddLe(REST_SIZE);
-            trailer.AddLe(static_cast<quint16>(MADE_BY_UNIX | VERSION_64));
+            trailer.AddLe(static_cast<quint16>(MADE_BY_UNIX | VERSION_XZ));
             trailer.AddLe(VERSION_64);
             trailer.AddLe(quint32{ 0 }); // this disk
             trailer.AddLe(quint32{ 0 }); // the disk with the directory
@@ -404,6 +367,7 @@ private:
     const NPackInput& input;
     NFileWriter& out;
     QByteArray password;
+    quint16 method; // of files that get smaller
     std::vector<NZipRecord> records;
     NOrderedPool pool; // the last member, because its work uses the others
 };
@@ -412,7 +376,7 @@ private:
 
 QStringList NZipWriter::GetSuffixes() const
 {
-    return { QStringLiteral("zip") };
+    return { QStringLiteral("zip"), QStringLiteral("zipx") };
 }
 
 bool NZipWriter::CanPackMany() const

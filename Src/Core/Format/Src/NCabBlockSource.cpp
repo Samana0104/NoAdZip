@@ -4,6 +4,7 @@
 
 #include "NArchiveError.h"
 #include "NByteParser.h"
+#include "NQuantumDecoder.h"
 
 namespace NoAdZip
 {
@@ -57,6 +58,11 @@ void NCabBlockSource::ReadBlock()
     if(expectedSum != 0 && AddChecksum(AddChecksum(0, this->block), header.mid(sizeof(quint32))) != expectedSum)
     {
         throw NArchiveError(NArchiveErrorKind::CHECKSUM);
+    }
+    if((this->folder->method & NCabFolder::KIND_MASK) == NCabFolder::KIND_QUANTUM)
+    {
+        // The decoder looks for this byte to find the next frame, but cabinets leave it out.
+        this->block.append(static_cast<char>(NQuantumDecoder::FRAME_END));
     }
 
     this->blockIndex++;

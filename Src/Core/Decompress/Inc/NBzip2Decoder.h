@@ -10,7 +10,8 @@ namespace NoAdZip
 enum class NBzip2Kind
 {
     STANDARD,
-    ALZ // the variant in ALZ files: other markers, no checksums
+    ALZ, // the variant in ALZ files: other markers, no checksums
+    NSIS // the same with one byte as a marker
 };
 
 // BZip2, one block at a time. Files made of several joined BZip2 streams are supported.
@@ -24,7 +25,7 @@ public:
 private:
     // Fills output with the next block. Returns false at the end.
     bool DecodeNext();
-    bool DecodeNextAlz();
+    bool DecodeNextPlain();
     bool ReadStreamHeader();
 
     NInputPtr input;

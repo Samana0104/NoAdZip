@@ -3,13 +3,13 @@
 #include "NCabBlockSource.h"
 #include "NLzxSource.h"
 #include "NMszipDecoder.h"
+#include "NQuantumDecoder.h"
 
 namespace NoAdZip
 {
 
 NSourcePtr NCabFolder::Open(const NFileReaderPtr& file, const std::shared_ptr<const NCabFolder>& folder)
 {
-    constexpr quint16 KIND_MASK = 0x0F;
     constexpr quint16 KIND_NONE = 0;
     constexpr quint16 KIND_MSZIP = 1;
     constexpr quint16 KIND_LZX = 3;
@@ -29,8 +29,11 @@ NSourcePtr NCabFolder::Open(const NFileReaderPtr& file, const std::shared_ptr<co
     case KIND_LZX:
         source = std::make_unique<NLzxSource>(MakeInput(std::move(source)), NLzxStyle{ (folder->method >> 8) & 0x1FU, false }, folder->size);
         break;
+    case KIND_QUANTUM:
+        source = std::make_unique<NQuantumDecoder>(MakeInput(std::move(source)), (folder->method >> 8) & 0x1FU, folder->size);
+        break;
     default:
-        ThrowUnsupported(QStringLiteral("cab Quantum"));
+        ThrowUnsupported(QStringLiteral("cab"));
     }
     return source;
 }

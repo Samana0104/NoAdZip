@@ -1,10 +1,12 @@
 #pragma once
 
+#include <QHash>
 #include <QSet>
 
 #include "NByteParser.h"
 #include "NFileSource.h"
 #include "NPackedReader.h"
+#include "NRunSource.h"
 
 namespace NoAdZip
 {
@@ -19,8 +21,6 @@ public:
     [[nodiscard]] NArchiveReaderPtr Parse();
 
 private:
-    static constexpr quint64 SECTOR_SIZE = 2048;
-
     struct NAddress
     {
         quint32 block = 0;
@@ -30,14 +30,18 @@ private:
     {
         quint16 number = 0;
         quint64 start = 0; // byte offset in the file
-        bool isMetadata = false;
-        std::vector<NExtent> extents; // where the blocks of a metadata partition are
+        // The blocks are in other places, one extent after another.
+        bool isMapped = false;
+        std::vector<NExtent> extents;
+        std::vector<quint64> starts; // of each extent in the partition
+        // Some packets were replaced: their number, and the byte offset of the new one.
+        quint64 packetSize = 0;
+        QHash<quint64, quint64> packets;
     };
-    // One piece of a file. Without an offset, it is zero.
-    struct NPiece
+    struct NAnchor
     {
-        std::optional<quint64> offset;
-        quint64 size = 0;
+        quint64 sectorSize = 0;
+        quint64 sector = 0;
     };
     struct NNode
     {
@@ -45,9 +49,10 @@ private:
         quint64 size = 0;
         QDateTime modified;
         bool isExecutable = false;
-        std::vector<NPiece> pieces;
+        std::vector<NDataRun> pieces;
     };
 
+    [[nodiscard]] static std::optional<NAnchor> FindAnchor(const NFileReader& file);
     // Reads a descriptor block and checks its tag. Returns an empty array if it has another kind.
     [[nodiscard]] QByteArray ReadDescriptor(quint64 offset, quint16 kind) const;
     [[nodiscard]] static NAddress ReadAddress(NByteParser& parser);
@@ -56,7 +61,11 @@ private:
 
     void ReadVolume();
     void ReadPartitionMaps(const QByteArray& descriptor);
-    [[nodiscard]] quint64 GetOffset(const NAddress& address) const;
+    [[nodiscard]] quint16 FindBase(quint16 number) const;
+    void ReadSpareBlocks(NByteParser& map, NPartition& partition) const;
+    void ReadVirtualBlocks(quint16 base, NPartition& partition) const;
+    [[nodiscard]] NExtent GetPlace(const NAddress& address) const;
+    [[nodiscard]] NNode ReadNode(quint64 offset, quint16 partition) const;
     [[nodiscard]] NNode ReadNode(const NAddress& address) const;
     void ReadPieces(const QByteArray& area, bool isLong, quint16 partition, NNode& node) const;
     [[nodiscard]] QByteArray ReadAll(const NNode& node) const;
@@ -64,6 +73,7 @@ private:
     void AddNode(const NAddress& address, const QString& path, int depth);
 
     NFileReaderPtr file;
+    quint64 sectorSize = 0;
     std::unique_ptr<NPackedReader> reader;
     std::vector<NPartition> physical;   // by the number in the partition descriptor
     std::vector<NPartition> partitions; // as addresses refer to them

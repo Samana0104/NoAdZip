@@ -23,6 +23,20 @@ public:
         qToLittleEndian(value, this->bytes.data() + this->bytes.size() - sizeof(TNumber));
     }
 
+    template <typename TNumber>
+        requires std::is_unsigned_v<TNumber>
+    void AddBe(TNumber value)
+    {
+        this->bytes.resize(this->bytes.size() + sizeof(TNumber));
+        qToBigEndian(value, this->bytes.data() + this->bytes.size() - sizeof(TNumber));
+    }
+
+    // Adds zeros until the size is a multiple of alignment.
+    void Pad(size_t alignment)
+    {
+        this->bytes.resize((this->bytes.size() + alignment - 1) / alignment * alignment);
+    }
+
     void AddBytes(std::span<const quint8> data)
     {
         this->bytes.insert(this->bytes.end(), data.begin(), data.end());

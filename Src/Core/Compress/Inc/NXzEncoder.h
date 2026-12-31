@@ -10,7 +10,8 @@ namespace NoAdZip
 class NXzEncoder final : public NBlockEncoder
 {
 public:
-    explicit NXzEncoder(NPackLevel level);
+    // hasChecksum: false inside zip files, which have a checksum of their own. Some programs cannot read both.
+    explicit NXzEncoder(NPackLevel level, bool hasChecksum = true);
 
     [[nodiscard]] size_t GetBlockSize() const override;
     [[nodiscard]] quint64 GetBlockMemory() const override;
@@ -26,6 +27,7 @@ private:
     };
 
     NLzmaPacker::NSettings settings;
+    std::array<quint8, 2> streamFlags;
     std::vector<NRecord> records;
 };
 

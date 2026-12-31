@@ -197,11 +197,12 @@ void BuildTable(std::span<quint32> table, unsigned tableBits, std::span<const qu
 
 }
 
-NInflateDecoder::NInflateDecoder(NInputPtr input, bool isDeflate64)
-    : NWindowDecoder(isDeflate64 ? HISTORY_SIZE_64 : HISTORY_SIZE, isDeflate64 ? MAX_MATCH_64 : MAX_MATCH)
+NInflateDecoder::NInflateDecoder(NInputPtr input, NInflateKind kind)
+    : NWindowDecoder(kind == NInflateKind::DEFLATE64 ? HISTORY_SIZE_64 : HISTORY_SIZE, kind == NInflateKind::DEFLATE64 ? MAX_MATCH_64 : MAX_MATCH)
     , input(std::move(input))
     , bits(*this->input)
-    , isDeflate64(isDeflate64)
+    , kind(kind)
+    , isDeflate64(kind == NInflateKind::DEFLATE64)
 {
 }
 
@@ -250,8 +251,7 @@ void NInflateDecoder::ReadBlockHeader()
     {
         this->bits.AlignToByte();
         const quint16 size = this->input->ReadLe16();
-        const quint16 inverted = this->input->ReadLe16();
-        if((size ^ inverted) != 0xFFFF)
+        if(this->kind != NInflateKind::NSIS && (size ^ this->input->ReadLe16()) != 0xFFFF)
         {
             ThrowDamaged();
         }

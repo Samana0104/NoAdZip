@@ -7,11 +7,18 @@
 namespace NoAdZip
 {
 
-// Deflate (RFC 1951) and Deflate64
+enum class NInflateKind
+{
+    DEFLATE,
+    DEFLATE64,
+    NSIS // Deflate, but the size of a stored block comes without its inverted copy
+};
+
+// Deflate (RFC 1951) and its variants
 class NInflateDecoder final : public NWindowDecoder
 {
 public:
-    explicit NInflateDecoder(NInputPtr input, bool isDeflate64 = false);
+    explicit NInflateDecoder(NInputPtr input, NInflateKind kind = NInflateKind::DEFLATE);
 
     // Starts the next Deflate stream in the same input. Matches can reach into the previous output (MSZIP needs this).
     void Restart();
@@ -40,6 +47,7 @@ private:
 
     NInputPtr input;
     NLsbBitReader bits;
+    NInflateKind kind;
     bool isDeflate64 = false;
     bool isLastBlock = false;
     NBlockState blockState = NBlockState::HEADER;

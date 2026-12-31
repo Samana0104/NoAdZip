@@ -28,6 +28,9 @@ public:
     explicit NFileReader(const QString& path, const std::atomic_bool* isCanceled = nullptr);
     // A file that is stored unpacked inside another one
     NFileReader(NFileReaderPtr container, const std::vector<NExtent>& extents);
+    // Data that is made from the container, such as the disk in a packed image. read works like ReadAt, also on several threads.
+    using NReadAt = std::function<size_t(quint64 offset, quint8* out, size_t size)>;
+    NFileReader(NFileReaderPtr container, quint64 size, NReadAt read);
     NFileReader(const NFileReader&) = delete;
     NFileReader& operator=(const NFileReader&) = delete;
 
@@ -84,6 +87,7 @@ private:
 
     NFileReaderPtr container; // nullptr for a file on the disk
     std::vector<NPiece> pieces;
+    NReadAt read; // empty if the pieces are used
     std::vector<NPart> parts;
     QString password;
     quint64 totalSize = 0;

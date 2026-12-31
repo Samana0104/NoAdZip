@@ -63,6 +63,14 @@ NFileReader::NFileReader(NFileReaderPtr container, const std::vector<NExtent>& e
     }
 }
 
+NFileReader::NFileReader(NFileReaderPtr container, quint64 size, NReadAt read)
+    : container(std::move(container))
+    , read(std::move(read))
+    , password(this->container->password)
+    , totalSize(size)
+{
+}
+
 void NFileReader::AddPart(const QString& path, quint64 headSize, quint64 tailSize)
 {
     if(this->container)
@@ -203,7 +211,7 @@ size_t NFileReader::ReadAt(quint64 offset, quint8* out, size_t size) const
 {
     if(this->container)
     {
-        const size_t count = ReadPieces(offset, out, size);
+        const size_t count = this->read ? this->read(offset, out, size) : ReadPieces(offset, out, size);
         return count;
     }
     if(this->isCanceled && *this->isCanceled)

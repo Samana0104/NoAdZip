@@ -18,11 +18,13 @@ constexpr quint16 TAG_NAME = 257;
 constexpr quint16 TAG_FILE = 261;
 constexpr quint16 TAG_LARGE_FILE = 266;
 
-constexpr quint64 ANCHOR_SECTOR = 256;
+constexpr quint64 ANCHOR_SECTOR = 256; // also counted from the end
+constexpr std::array<quint64, 4> SECTOR_SIZES{ 2048, 512, 4096, 1024 };
 constexpr quint64 MAX_VOLUME_DESCRIPTORS = 256;
 constexpr int MAX_DEPTH = 256;
 constexpr quint64 MAX_DIRECTORY_SIZE = 256ULL * 1024 * 1024;
 constexpr size_t MAX_PIECES = 1024 * 1024;
+constexpr size_t MAX_TABLE_SIZE = 1024 * 1024;
 
 constexpr quint8 KIND_DIRECTORY = 4;
 constexpr quint8 KIND_FILE = 5;
@@ -30,49 +32,6 @@ constexpr quint8 KIND_LINK = 12;
 constexpr quint8 KIND_REAL_TIME_FILE = 249;
 
 constexpr quint32 SIZE_MASK = 0x3FFFFFFF; // the two highest bits of an extent size tell its type
-
-// Gives the pieces of a file one after another.
-class NUdfSource final : public NByteSource
-{
-public:
-    NUdfSource(NFileReaderPtr file, std::vector<NExtent> extents, std::vector<bool> isZero)
-        : file(std::move(file))
-        , extents(std::move(extents))
-        , isZero(std::move(isZero))
-    {
-    }
-
-    [[nodiscard]] size_t Read(quint8* out, size_t size) override
-    {
-        while(this->index < this->extents.size() && this->extents[this->index].size == 0)
-        {
-            this->index++;
-        }
-        size_t count = 0;
-        if(this->index < this->extents.size())
-        {
-            NExtent& extent = this->extents[this->index];
-            count = static_cast<size_t>(std::min<quint64>(size, extent.size));
-            if(this->isZero[this->index])
-            {
-                std::memset(out, 0, count);
-            }
-            else
-            {
-                count = this->file->ReadAt(extent.offset, out, count);
-            }
-            extent.offset += count;
-            extent.size -= count;
-        }
-        return count;
-    }
-
-private:
-    NFileReaderPtr file;
-    std::vector<NExtent> extents;
-    std::vector<bool> isZero;
-    size_t index = 0;
-};
 
 }
 
@@ -83,18 +42,41 @@ NUdfParser::NUdfParser(NFileReaderPtr file)
 
 bool NUdfParser::IsMatch(const NFileReader& file)
 {
-    // The list of descriptors after the first 16 sectors names the file system.
-    constexpr quint64 FIRST_SECTOR = 16;
-    constexpr quint64 MAX_SECTORS = 32;
-    const QByteArray area = file.Peek(FIRST_SECTOR * SECTOR_SIZE, MAX_SECTORS * SECTOR_SIZE);
+    // The list of descriptors after the first 32 KiB names the file system.
+    constexpr quint64 LIST_OFFSET = 32768;
+    constexpr quint64 ITEM_SIZE = 2048;
+    constexpr quint64 MAX_ITEMS = 32;
+    const QByteArray area = file.Peek(LIST_OFFSET, MAX_ITEMS * ITEM_SIZE);
     bool hasName = false;
-    for(qsizetype pos = 0; pos + 6 <= area.size(); pos += static_cast<qsizetype>(SECTOR_SIZE))
+    for(qsizetype pos = 0; pos + 6 <= area.size(); pos += static_cast<qsizetype>(ITEM_SIZE))
     {
         const QByteArray name = area.mid(pos + 1, 5);
         hasName = hasName || name == "NSR02" || name == "NSR03";
     }
-    const QByteArray anchor = file.Peek(ANCHOR_SECTOR * SECTOR_SIZE, sizeof(quint16));
-    return hasName && anchor.size() == 2 && qFromLittleEndian<quint16>(anchor.constData()) == TAG_ANCHOR;
+    const bool isMatch = hasName && FindAnchor(file).has_value();
+    return isMatch;
+}
+
+std::optional<NUdfParser::NAnchor> NUdfParser::FindAnchor(const NFileReader& file)
+{
+    constexpr qsizetype LOCATION_POS = 12;
+    std::optional<NAnchor> anchor;
+    for(const quint64 size : SECTOR_SIZES)
+    {
+        const quint64 count = file.GetSize() / size;
+        for(const quint64 sector : { ANCHOR_SECTOR, count - 1, count - 1 - ANCHOR_SECTOR })
+        {
+            if(!anchor && sector < count)
+            {
+                const QByteArray tag = file.Peek(sector * size, LOCATION_POS + sizeof(quint32));
+                if(qFromLittleEndian<quint16>(tag.constData()) == TAG_ANCHOR && qFromLittleEndian<quint32>(tag.constData() + LOCATION_POS) == sector)
+                {
+                    anchor = { size, sector };
+                }
+            }
+        }
+    }
+    return anchor;
 }
 
 NArchiveReaderPtr NUdfParser::Parse()
@@ -114,7 +96,7 @@ QByteArray NUdfParser::ReadDescriptor(quint64 offset, quint16 kind) const
 {
     constexpr qsizetype TAG_SIZE = 16;
     constexpr qsizetype CHECKSUM_POS = 4;
-    QByteArray block = this->file->ReadBlock(offset, SECTOR_SIZE);
+    QByteArray block = this->file->ReadBlock(offset, this->sectorSize);
     quint8 sum = 0;
     for(qsizetype index = 0; index < TAG_SIZE; index++)
     {
@@ -182,19 +164,25 @@ QString NUdfParser::ReadName(const QByteArray& data)
 
 void NUdfParser::ReadVolume()
 {
-    const QByteArray anchor = ReadDescriptor(ANCHOR_SECTOR * SECTOR_SIZE, TAG_ANCHOR);
+    const std::optional<NAnchor> place = FindAnchor(*this->file);
+    if(!place)
+    {
+        ThrowDamaged();
+    }
+    this->sectorSize = place->sectorSize;
+    const QByteArray anchor = ReadDescriptor(place->sector * this->sectorSize, TAG_ANCHOR);
     if(anchor.isEmpty())
     {
         ThrowDamaged();
     }
     NByteParser parser(anchor);
     parser.Seek(16);
-    const quint64 count = std::min<quint64>(parser.ReadLe32() / SECTOR_SIZE, MAX_VOLUME_DESCRIPTORS);
+    const quint64 count = std::min<quint64>(parser.ReadLe32() / this->sectorSize, MAX_VOLUME_DESCRIPTORS);
     const quint64 first = parser.ReadLe32();
     QByteArray volume;
     for(quint64 index = 0; index < count; index++)
     {
-        const quint64 offset = (first + index) * SECTOR_SIZE;
+        const quint64 offset = (first + index) * this->sectorSize;
         const QByteArray partition = ReadDescriptor(offset, TAG_PARTITION);
         if(!partition.isEmpty())
         {
@@ -203,7 +191,7 @@ void NUdfParser::ReadVolume()
             fields.Seek(22);
             entry.number = fields.ReadLe16();
             fields.Seek(188);
-            entry.start = quint64{ fields.ReadLe32() } * SECTOR_SIZE;
+            entry.start = quint64{ fields.ReadLe32() } * this->sectorSize;
             this->physical.push_back(entry);
         }
         const QByteArray logical = ReadDescriptor(offset, TAG_LOGICAL_VOLUME);
@@ -221,7 +209,7 @@ void NUdfParser::ReadVolume()
 
     NByteParser fields(volume);
     fields.Seek(248 + sizeof(quint32));
-    const QByteArray fileSet = ReadDescriptor(GetOffset(ReadAddress(fields)), TAG_FILE_SET);
+    const QByteArray fileSet = ReadDescriptor(GetPlace(ReadAddress(fields)).offset, TAG_FILE_SET);
     if(fileSet.isEmpty())
     {
         ThrowDamaged();
@@ -236,7 +224,7 @@ void NUdfParser::ReadPartitionMaps(const QByteArray& descriptor)
     constexpr quint8 MAP_PHYSICAL = 1;
     NByteParser parser(descriptor);
     parser.Seek(212);
-    if(parser.ReadLe32() != SECTOR_SIZE)
+    if(parser.ReadLe32() != this->sectorSize)
     {
         ThrowUnsupported(QStringLiteral("UDF"));
     }
@@ -253,67 +241,187 @@ void NUdfParser::ReadPartitionMaps(const QByteArray& descriptor)
         }
         const QByteArray data = parser.ReadBytes(size - 2U);
         NByteParser map(data);
-        const bool isMetadata = kind != MAP_PHYSICAL && data.contains("*UDF Metadata Partition");
-        if(kind != MAP_PHYSICAL && !isMetadata)
+        const auto isKind = [&](const char* name)
         {
-            ThrowUnsupported(QStringLiteral("UDF")); // discs that were written in several steps
-        }
-        map.Seek(isMetadata ? 36 : 2);
+            const bool isMatch = kind != MAP_PHYSICAL && data.contains(name);
+            return isMatch;
+        };
+        map.Seek(kind == MAP_PHYSICAL ? 2 : 36);
         const quint16 number = map.ReadLe16();
-        const auto partition = std::ranges::find(this->physical, number, &NPartition::number);
-        if(partition == this->physical.end())
+        const auto physicalPartition = std::ranges::find(this->physical, number, &NPartition::number);
+        if(physicalPartition == this->physical.end())
         {
             ThrowDamaged();
         }
-        this->partitions.push_back(*partition);
-        if(isMetadata)
+        NPartition partition = *physicalPartition;
+        if(isKind("*UDF Metadata Partition"))
         {
             // The blocks of this partition are the content of a file in the physical one.
-            NNode node;
-            const quint32 block = map.ReadLe32();
-            const auto base = std::ranges::find(this->partitions, number, &NPartition::number);
-            node = ReadNode({ block, static_cast<quint16>(base - this->partitions.begin()) });
-            NPartition& entry = this->partitions.back();
-            entry.isMetadata = true;
-            for(const NPiece& piece : node.pieces)
+            const NNode node = ReadNode(partition.start + quint64{ map.ReadLe32() } * this->sectorSize, FindBase(number));
+            partition.isMapped = true;
+            for(const NDataRun& piece : node.pieces)
             {
-                entry.extents.push_back({ piece.offset.value_or(0), piece.size });
+                partition.extents.push_back({ piece.offset.value_or(0), piece.size });
+            }
+        }
+        else if(isKind("*UDF Sparable Partition"))
+        {
+            ReadSpareBlocks(map, partition);
+        }
+        else if(isKind("*UDF Virtual Partition"))
+        {
+            ReadVirtualBlocks(FindBase(number), partition);
+        }
+        else if(kind != MAP_PHYSICAL)
+        {
+            ThrowUnsupported(QStringLiteral("UDF"));
+        }
+        quint64 position = 0;
+        for(const NExtent& extent : partition.extents)
+        {
+            partition.starts.push_back(position);
+            position += extent.size;
+        }
+        if(partition.isMapped && partition.extents.empty())
+        {
+            ThrowDamaged();
+        }
+        this->partitions.push_back(std::move(partition));
+    }
+}
+
+quint16 NUdfParser::FindBase(quint16 number) const
+{
+    const auto base = std::ranges::find(this->partitions, number, &NPartition::number);
+    if(base == this->partitions.end())
+    {
+        ThrowDamaged();
+    }
+    return static_cast<quint16>(base - this->partitions.begin());
+}
+
+// Rewritable discs replace worn out packets with spare ones.
+void NUdfParser::ReadSpareBlocks(NByteParser& map, NPartition& partition) const
+{
+    constexpr quint8 MAX_TABLES = 4;
+    constexpr quint64 COUNT_POS = 48;
+    constexpr quint64 ITEMS_POS = 56;
+    constexpr quint32 FIRST_UNUSED = 0xFFFFFFF0;
+    partition.packetSize = map.ReadLe16() * this->sectorSize;
+    const quint8 tableCount = std::min(map.ReadU8(), MAX_TABLES);
+    map.Skip(1);
+    const quint32 tableSize = map.ReadLe32();
+    if(partition.packetSize == 0 || tableSize < ITEMS_POS)
+    {
+        ThrowDamaged();
+    }
+    for(quint8 index = 0; index < tableCount && partition.packets.isEmpty(); index++)
+    {
+        const QByteArray table = this->file->Peek(map.ReadLe32() * this->sectorSize, std::min<size_t>(tableSize, MAX_TABLE_SIZE));
+        if(!table.contains("*UDF Sparing Table"))
+        {
+            continue; // there are several copies
+        }
+        NByteParser parser(table);
+        parser.Seek(COUNT_POS);
+        const quint16 count = parser.ReadLe16();
+        parser.Seek(ITEMS_POS);
+        for(quint16 item = 0; item < count; item++)
+        {
+            const quint32 original = parser.ReadLe32();
+            const quint32 replacement = parser.ReadLe32();
+            if(original < FIRST_UNUSED)
+            {
+                partition.packets.insert(original * this->sectorSize / partition.packetSize, replacement * this->sectorSize);
             }
         }
     }
 }
 
-quint64 NUdfParser::GetOffset(const NAddress& address) const
+// Discs that can be written only once have a table that gives the newest place of each block. The last one written counts.
+void NUdfParser::ReadVirtualBlocks(quint16 base, NPartition& partition) const
+{
+    constexpr quint64 MAX_SEARCH = 1024; // sectors
+    constexpr quint8 KIND_TABLE = 248;
+    constexpr quint8 KIND_OLD_TABLE = 0;
+    constexpr qsizetype OLD_TRAILER_SIZE = 36;
+    const quint64 count = this->file->GetSize() / this->sectorSize;
+    for(quint64 back = 1; back <= std::min(count, MAX_SEARCH); back++)
+    {
+        const quint64 offset = (count - back) * this->sectorSize;
+        if(ReadDescriptor(offset, TAG_FILE).isEmpty() && ReadDescriptor(offset, TAG_LARGE_FILE).isEmpty())
+        {
+            continue;
+        }
+        const NNode node = ReadNode(offset, base);
+        QByteArray table = node.kind == KIND_TABLE || node.kind == KIND_OLD_TABLE ? ReadAll(node) : QByteArray();
+        if(node.kind == KIND_OLD_TABLE)
+        {
+            table = table.last(std::min(table.size(), OLD_TRAILER_SIZE)).contains("*UDF Virtual Alloc Tbl") ? table.chopped(OLD_TRAILER_SIZE) : QByteArray();
+        }
+        else if(!table.isEmpty())
+        {
+            const quint16 headerSize = NByteParser(table).ReadLe16();
+            table = table.mid(headerSize);
+        }
+        if(!table.isEmpty())
+        {
+            partition.isMapped = true;
+            NByteParser parser(table);
+            while(parser.GetLeft() >= sizeof(quint32))
+            {
+                partition.extents.push_back({ partition.start + parser.ReadLe32() * this->sectorSize, this->sectorSize });
+            }
+            return;
+        }
+    }
+    ThrowDamaged();
+}
+
+// Where a block is, and how much data follows it there
+NExtent NUdfParser::GetPlace(const NAddress& address) const
 {
     if(address.partition >= this->partitions.size())
     {
         ThrowDamaged();
     }
     const NPartition& partition = this->partitions[address.partition];
-    quint64 position = quint64{ address.block } * SECTOR_SIZE;
-    if(!partition.isMetadata)
+    const quint64 position = address.block * this->sectorSize;
+    NExtent place{ partition.start + position, std::numeric_limits<quint64>::max() };
+    if(partition.isMapped)
     {
-        return partition.start + position;
-    }
-    for(const NExtent& extent : partition.extents)
-    {
-        if(position < extent.size)
+        const auto extent = std::ranges::upper_bound(partition.starts, position) - 1;
+        const NExtent& found = partition.extents[static_cast<size_t>(extent - partition.starts.begin())];
+        const quint64 inside = position - *extent;
+        if(inside >= found.size)
         {
-            return extent.offset + position;
+            ThrowDamaged();
         }
-        position -= extent.size;
+        place = { found.offset + inside, found.size - inside };
     }
-    ThrowDamaged();
+    else if(partition.packetSize > 0)
+    {
+        const quint64 inside = position % partition.packetSize;
+        const auto packet = partition.packets.constFind(position / partition.packetSize);
+        place.offset = packet == partition.packets.cend() ? place.offset : *packet + inside;
+        place.size = partition.packetSize - inside;
+    }
+    return place;
 }
 
 NUdfParser::NNode NUdfParser::ReadNode(const NAddress& address) const
+{
+    const NNode node = ReadNode(GetPlace(address).offset, address.partition);
+    return node;
+}
+
+NUdfParser::NNode NUdfParser::ReadNode(quint64 offset, quint16 partition) const
 {
     constexpr quint16 LAYOUT_MASK = 7;
     constexpr quint16 LAYOUT_LONG = 1;
     constexpr quint16 LAYOUT_INLINE = 3;
     constexpr quint32 ANY_EXECUTE = 0x1 | 0x20 | 0x400;
 
-    const quint64 offset = GetOffset(address);
     QByteArray block = ReadDescriptor(offset, TAG_FILE);
     const bool isLarge = block.isEmpty();
     if(isLarge)
@@ -353,7 +461,7 @@ NUdfParser::NNode NUdfParser::ReadNode(const NAddress& address) const
     }
     else
     {
-        ReadPieces(area, layout == LAYOUT_LONG, address.partition, node);
+        ReadPieces(area, layout == LAYOUT_LONG, partition, node);
     }
     return node;
 }
@@ -392,27 +500,35 @@ void NUdfParser::ReadPieces(const QByteArray& firstArea, bool isLong, quint16 pa
                 next = address;
                 continue;
             }
-            if(node.pieces.size() >= MAX_PIECES)
+            quint64 pieceLeft = std::min(size, left);
+            left -= pieceLeft;
+            while(pieceLeft > 0)
             {
-                ThrowDamaged();
+                if(node.pieces.size() >= MAX_PIECES)
+                {
+                    ThrowDamaged();
+                }
+                NDataRun piece;
+                piece.size = pieceLeft;
+                if(type == TYPE_RECORDED)
+                {
+                    const NExtent place = GetPlace(address);
+                    piece.offset = place.offset;
+                    piece.size = std::min(piece.size, place.size);
+                }
+                pieceLeft -= piece.size;
+                address.block += static_cast<quint32>(piece.size / this->sectorSize);
+                node.pieces.push_back(piece);
             }
-            NPiece piece;
-            piece.size = std::min(size, left);
-            if(type == TYPE_RECORDED)
-            {
-                piece.offset = GetOffset(address);
-            }
-            left -= piece.size;
-            node.pieces.push_back(piece);
         }
         if(!next)
         {
             break;
         }
         // A block with more pieces: a tag, the offset of the previous one, and the size of the list
-        NByteParser block(this->file->ReadBlock(GetOffset(*next), SECTOR_SIZE));
+        NByteParser block(this->file->ReadBlock(GetPlace(*next).offset, this->sectorSize));
         block.Seek(20);
-        area = block.ReadBytes(std::min<quint64>(block.ReadLe32(), SECTOR_SIZE - 24));
+        area = block.ReadBytes(std::min<quint64>(block.ReadLe32(), this->sectorSize - 24));
     }
     if(left > 0)
     {
@@ -427,7 +543,7 @@ QByteArray NUdfParser::ReadAll(const NNode& node) const
         ThrowDamaged();
     }
     QByteArray data;
-    for(const NPiece& piece : node.pieces)
+    for(const NDataRun& piece : node.pieces)
     {
         data += piece.offset ? this->file->ReadBlock(*piece.offset, piece.size) : QByteArray(static_cast<qsizetype>(piece.size), '\0');
     }
@@ -504,18 +620,11 @@ void NUdfParser::AddNode(const NAddress& address, const QString& path, int depth
     }
     else if(node.kind == KIND_FILE || node.kind == KIND_REAL_TIME_FILE)
     {
-        std::vector<NExtent> extents;
-        std::vector<bool> isZero;
-        for(const NPiece& piece : node.pieces)
-        {
-            extents.push_back({ piece.offset.value_or(0), piece.size });
-            isZero.push_back(!piece.offset);
-        }
         entry.size = static_cast<qint64>(node.size);
         entry.isExecutable = node.isExecutable;
-        this->reader->AddFile(std::move(entry), node.size, std::nullopt, [file = this->file, extents = std::move(extents), isZero = std::move(isZero)]
+        this->reader->AddFile(std::move(entry), node.size, std::nullopt, [file = this->file, pieces = node.pieces]
                               {
-                                  NSourcePtr source = std::make_unique<NUdfSource>(file, extents, isZero);
+                                  NSourcePtr source = std::make_unique<NRunSource>(file, pieces);
                                   return source;
                               });
     }

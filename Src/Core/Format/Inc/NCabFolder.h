@@ -23,6 +23,9 @@ struct NCabFolder
     std::vector<NCabSegment> segments;
     bool isIncomplete = false; // a cabinet of the set is missing
 
+    static constexpr quint16 KIND_MASK = 0x0F;
+    static constexpr quint16 KIND_QUANTUM = 2;
+
     // Builds the decoder.
     [[nodiscard]] static NSourcePtr Open(const NFileReaderPtr& file, const std::shared_ptr<const NCabFolder>& folder);
 };

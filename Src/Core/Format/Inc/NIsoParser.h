@@ -40,7 +40,7 @@ private:
         std::optional<quint32> mode;
         std::optional<quint64> childBlock; // the directory was moved there
         bool isMoved = false;
-        bool isPacked = false; // zisofs
+        std::optional<quint64> realSize; // of a file that is packed with zisofs
     };
 
     void ReadDescriptors();

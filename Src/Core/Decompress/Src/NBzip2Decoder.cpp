@@ -10,7 +10,9 @@ constexpr quint64 BLOCK_MAGIC = 0x314159265359;
 constexpr quint64 END_MAGIC = 0x177245385090;
 constexpr quint32 ALZ_BLOCK_MAGIC = 0x444C5A01; // "DLZ" 1
 constexpr quint32 ALZ_END_MAGIC = 0x444C5A02;   // "DLZ" 2
-constexpr size_t STREAM_HEADER_SIZE = 4;        // "BZh" and the level
+constexpr quint32 NSIS_BLOCK_MAGIC = 0x31;
+constexpr quint32 NSIS_END_MAGIC = 0x17;
+constexpr size_t STREAM_HEADER_SIZE = 4; // "BZh" and the level
 
 }
 
@@ -29,7 +31,7 @@ size_t NBzip2Decoder::Read(quint8* out, size_t size)
         this->readPos = 0;
         if(!this->isFinished)
         {
-            this->isFinished = this->kind == NBzip2Kind::ALZ ? !DecodeNextAlz() : !DecodeNext();
+            this->isFinished = this->kind == NBzip2Kind::STANDARD ? !DecodeNext() : !DecodeNextPlain();
         }
         if(this->isFinished)
         {
@@ -102,14 +104,15 @@ bool NBzip2Decoder::DecodeNext()
     }
 }
 
-bool NBzip2Decoder::DecodeNextAlz()
+bool NBzip2Decoder::DecodeNextPlain()
 {
-    const quint32 magic = this->bits.Read(32);
-    if(magic == ALZ_END_MAGIC)
+    const bool isAlz = this->kind == NBzip2Kind::ALZ;
+    const quint32 magic = this->bits.Read(isAlz ? 32 : 8);
+    if(magic == (isAlz ? ALZ_END_MAGIC : NSIS_END_MAGIC))
     {
         return false;
     }
-    if(magic != ALZ_BLOCK_MAGIC)
+    if(magic != (isAlz ? ALZ_BLOCK_MAGIC : NSIS_BLOCK_MAGIC))
     {
         ThrowDamaged();
     }

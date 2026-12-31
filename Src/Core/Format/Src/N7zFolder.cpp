@@ -285,7 +285,7 @@ NSourcePtr N7zFolder::OpenCoder(const NFileReaderPtr& file, const NKeyMakerPtr& 
     }
     else if(coder.method == METHOD_DEFLATE || coder.method == METHOD_DEFLATE64)
     {
-        source = std::make_unique<NInflateDecoder>(MakeInput(std::move(input)), coder.method == METHOD_DEFLATE64);
+        source = std::make_unique<NInflateDecoder>(MakeInput(std::move(input)), coder.method == METHOD_DEFLATE64 ? NInflateKind::DEFLATE64 : NInflateKind::DEFLATE);
     }
     else if(coder.method == METHOD_BZIP2)
     {

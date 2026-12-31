@@ -18,6 +18,10 @@ public:
 
     void Update(const quint8* data, size_t size)
     {
+        if(size == 0)
+        {
+            return; // data may be nullptr, which memcpy does not allow
+        }
         this->totalSize += size;
         if(this->bufferSize > 0)
         {

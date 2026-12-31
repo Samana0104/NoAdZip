@@ -16,7 +16,9 @@ public:
     static constexpr quint64 SECTOR_SIZE = 2048;
     static constexpr quint64 FIRST_DESCRIPTOR = 16; // sector
 
-    explicit NIsoParser(NFileReaderPtr file);
+    // wholeSectors: the same disc with all 2352 bytes of each sector, if they are known. Movies and sound on the discs of
+    // consoles use the space of the error correction, so that the usual 2048 bytes are not enough.
+    explicit NIsoParser(NFileReaderPtr file, NFileReaderPtr wholeSectors = nullptr);
 
     [[nodiscard]] static bool IsMatch(const NFileReader& file);
     [[nodiscard]] NArchiveReaderPtr Parse();
@@ -54,6 +56,7 @@ private:
     [[nodiscard]] quint64 GetDirectorySize(quint64 block) const;
 
     NFileReaderPtr file;
+    NFileReaderPtr wholeSectors;
     std::unique_ptr<NPackedReader> reader;
     quint64 blockSize = SECTOR_SIZE;
     NRecord root;

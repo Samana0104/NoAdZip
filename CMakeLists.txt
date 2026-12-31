@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(NoAdZip VERSION 0.1 LANGUAGES CXX)
+project(NoAdZip VERSION 0.2 LANGUAGES CXX)
 
 # Install to build/dist by default. Program Files needs administrator rights.
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)

@@ -540,7 +540,7 @@ void ScanLocalHeaders(NPackedReader& reader, const NFileReaderPtr& file)
 
 QStringList NZipFormat::GetSuffixes() const
 {
-    const QString names = QStringLiteral("zip zipx jar war ear apk aar ipa xpi crx nupkg whl vsix appx msix docx docm xlsx xlsm pptx pptm odt ods odp epub cbz kmz 3mf");
+    const QString names = QStringLiteral("zip zipx jar war ear apk aar ipa xpi crx nupkg whl vsix appx msix docx docm xlsx xlsm pptx pptm odt ods odp epub cbz kmz 3mf pk3 pk4");
     const QStringList suffixes = names.split(QLatin1Char(' '));
     return suffixes;
 }

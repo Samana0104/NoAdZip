@@ -212,8 +212,21 @@ size_t NFileReader::ReadAt(quint64 offset, quint8* out, size_t size) const
 {
     if(this->container)
     {
-        const size_t count = this->read ? this->read(offset, out, size) : ReadPieces(offset, out, size);
-        return count;
+        if(!this->read)
+        {
+            const size_t count = ReadPieces(offset, out, size);
+            return count;
+        }
+        // read may stop earlier, such as at the end of a block.
+        const size_t total = static_cast<size_t>(std::min<quint64>(size, this->totalSize - std::min(offset, this->totalSize)));
+        size_t position = 0;
+        size_t count = 0;
+        do
+        {
+            count = position < total ? this->read(offset + position, out + position, total - position) : 0;
+            position += count;
+        } while(count > 0);
+        return position;
     }
     if(this->isCanceled && *this->isCanceled)
     {

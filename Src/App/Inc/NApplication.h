@@ -7,10 +7,10 @@
 namespace NoAdZip
 {
 
-class NArchiveHub;
+class NArchiveClient;
 class NMainWindow;
 
-// Where the app is put together: prepares settings, the string table, and NArchiveHub, then shows the main window.
+// Where the app is put together: prepares settings, the string table, and NArchiveClient, then shows the main window.
 class NApplication final : public QObject
 {
     Q_OBJECT
@@ -24,8 +24,8 @@ private:
     void ApplyStyle();
 
     NAppConfig appConfig;
-    NArchiveHub* archiveHub = nullptr;
-    std::unique_ptr<NMainWindow> mainWindow; // destroyed before archiveHub, which is a child object
+    NArchiveClient* archiveClient = nullptr;
+    std::unique_ptr<NMainWindow> mainWindow; // destroyed before archiveClient, which is a child object
 };
 
 }

@@ -1,6 +1,7 @@
 #include "N7zParser.h"
 
 #include "NCrc32.h"
+#include "NFuzzMode.h"
 #include "NInputBuffer.h"
 #include "NTimeDecoder.h"
 #include "NUnixMode.h"
@@ -71,7 +72,7 @@ bool N7zParser::IsStart(const NFileReader& file, quint64 offset)
     constexpr quint64 CRC_POS = 8;
     NByteParser parser(start);
     parser.Seek(CRC_POS);
-    return parser.ReadLe32() == GetCrc(start.mid(static_cast<qsizetype>(parser.GetPos())));
+    return parser.ReadLe32() == GetCrc(start.mid(static_cast<qsizetype>(parser.GetPos()))) || IS_FUZZING;
 }
 
 quint64 N7zParser::ReadNumber(NByteParser& parser)
@@ -158,7 +159,7 @@ QByteArray N7zParser::ReadHeader()
         ThrowDamaged();
     }
     header = this->file->ReadBlock(this->offset + headerOffset, headerSize);
-    if(GetCrc(header) != headerCrc)
+    if(GetCrc(header) != headerCrc && !IS_FUZZING)
     {
         ThrowDamaged();
     }
@@ -185,7 +186,7 @@ QByteArray N7zParser::ReadPackedHeader(const N7zFolder& folder) const
     {
         const NInputPtr input = MakeInput(folder.Open(this->file, this->keys));
         header = input->ReadBytes(static_cast<size_t>(folder.GetSize()));
-        if(header.isEmpty() || (folder.crc && GetCrc(header) != *folder.crc))
+        if(header.isEmpty() || (folder.crc && GetCrc(header) != *folder.crc && !IS_FUZZING))
         {
             ThrowDamaged();
         }

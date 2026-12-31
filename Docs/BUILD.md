@@ -27,7 +27,18 @@ The presets find the newest installed Qt and its matching compiler automatically
 
 On ARM64, use the same presets. Linux needs the Qt ARM64 kit. Windows needs the MSVC ARM64 kit of Qt, LLVM (`clang++` on PATH) and the C++ tools of Visual Studio.
 
-Every pull request is built on Windows and, with `linux-asan`, on Linux (`.github/workflows/check.yml`). The tests are not in the repository, so this only builds and starts the app.
+Every pull request is built on Windows and, with `linux-asan`, on Linux (`.github/workflows/check.yml`). The tests are not in the repository, so this only builds and starts the app. The fuzzers also run for a short time.
+
+### Fuzzing
+
+The programs in `Fuzz/Targets` give made-up data to the decoders, many thousands of times, and stop at the first crash, wrong memory access or endless loop. They need Clang and Linux.
+
+| Command | Result |
+|---|---|
+| `cmake --workflow --preset linux-fuzz` | Builds the fuzzers |
+| `ctest --preset linux-fuzz` | Runs each one for 20 seconds |
+| `Fuzz/Run.sh NInflateFuzz 3600` | Runs one for an hour, and goes on where the last run stopped |
+| `Fuzz/Run.sh NInflateFuzz build/crashes/<file>` | Runs a crash again |
 
 A push to `main` builds the app for every system (`.github/workflows/build.yml`). A tag such as `v0.1.0-alpha` also publishes the files in Releases with the text of `.github/RELEASE_NOTES.md`.
 

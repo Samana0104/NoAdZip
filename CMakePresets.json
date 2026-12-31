@@ -101,6 +101,18 @@
       }
     },
     {
+      "name": "linux-fuzz",
+      "displayName": "Linux Fuzzers",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_CXX_FLAGS": "-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -DFUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION",
+        "CMAKE_CXX_FLAGS_DEBUG": "-O2 -g",
+        "NOADZIP_FUZZ": "ON"
+      }
+    },
+    {
       "name": "linux-release",
       "displayName": "Linux Release",
       "inherits": "linux",
@@ -203,6 +215,15 @@
       "displayName": "Linux TSan",
       "inherits": "linux",
       "configurePreset": "linux-tsan"
+    },
+    {
+      "name": "linux-fuzz",
+      "displayName": "Linux Fuzzers",
+      "inherits": "linux",
+      "configurePreset": "linux-fuzz",
+      "targets": [
+        "NoAdZipFuzzers"
+      ]
     },
     {
       "name": "linux-release",
@@ -330,6 +351,15 @@
       "configurePreset": "linux-tsan"
     },
     {
+      "name": "linux-fuzz",
+      "displayName": "Linux Fuzzers",
+      "inherits": "linux",
+      "configurePreset": "linux-fuzz",
+      "environment": {
+        "UBSAN_OPTIONS": "print_stacktrace=1"
+      }
+    },
+    {
       "name": "macos-debug",
       "displayName": "macOS Debug",
       "inherits": "macos",
@@ -412,6 +442,19 @@
         {
           "type": "build",
           "name": "linux-tsan"
+        }
+      ]
+    },
+    {
+      "name": "linux-fuzz",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-fuzz"
+        },
+        {
+          "type": "build",
+          "name": "linux-fuzz"
         }
       ]
     },

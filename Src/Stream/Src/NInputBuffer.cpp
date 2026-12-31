@@ -3,6 +3,7 @@
 #include <QtEndian>
 
 #include "NArchiveError.h"
+#include "NMemoryGuard.h"
 
 namespace NoAdZip
 {
@@ -37,6 +38,7 @@ void NInputBuffer::Refill()
     }
 
     quint8* start = this->buffer.get() + KEPT_SIZE;
+    NMemoryGuard::Allow(start, BUFFER_SIZE + PADDING);
     size_t size = static_cast<size_t>(this->end - this->pos);
     this->bufferOffset += static_cast<quint64>(this->pos - start);
     std::memmove(start - KEPT_SIZE, this->pos - KEPT_SIZE, size + KEPT_SIZE);
@@ -48,6 +50,7 @@ void NInputBuffer::Refill()
         this->isSourceEnd = count == 0;
     }
     std::memset(start + size, 0, PADDING);
+    NMemoryGuard::Forbid(start + size + PADDING, BUFFER_SIZE - size); // old data
     this->pos = start;
     this->end = start + size;
 }

@@ -48,6 +48,7 @@ Docs/                  README 번역본, 지원 형식과 빌드 설명, README 
 ### 테스트
 
 - `ctest --preset debug`로 실행한다. `Tests/Suites/*.cpp`는 파일 하나가 실행 파일 하나다.
+- 메모리 오류는 `linux-asan`, 데이터 레이스는 `linux-tsan` 프리셋으로 찾는다. `linux-tsan`에 필요한 Qt는 `Docs/BUILD.ko.md`에 있다. Qt를 통째로 무시하는 TSan 억제 규칙은 쓰지 않는다. Qt 스레드에서 도는 우리 코드의 레이스까지 가려진다.
 - 새 형식을 넣으면 다른 프로그램으로 만든 작은 압축 파일을 `Tests/Data`에 두고 `fixtures.csv`에 `파일;암호;다이제스트`를 적는다. 다이제스트는 `NFileTree::GetDigest`와 같고, 그 파일을 푼 다른 프로그램의 결과와 비교해서 정한다.
 - `Tests/Data`의 파일은 손상 시험(`NDamageTest`)에도 자동으로 쓰인다.
 

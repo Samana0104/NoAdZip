@@ -1,0 +1,82 @@
+# Checks every pull request and every change of main: does it build, and does it run without memory errors?
+name: Check
+
+on:
+  pull_request:
+    paths-ignore: ["**.md", "Docs/**"]
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "Docs/**"]
+
+permissions:
+  contents: read
+
+# A new push makes the older run of the same pull request useless.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: 6.12.1
+  AQT: git+https://github.com/miurahr/aqtinstall@4c759852b1108cc801d8e24979136b895b5155d4 # the same as in build.yml
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install Qt
+        run: |
+          python -m pip install "$AQT"
+          python -m aqt install-qt windows desktop $QT_VERSION win64_mingw -O "$HOME/Qt"
+          python -m aqt install-tool windows desktop tools_mingw1510 -O "$HOME/Qt"
+
+      - name: Build
+        run: cmake --workflow --preset debug
+
+      # The repository does not contain the tests. This runs them as soon as they are there.
+      - name: Test
+        run: ctest --preset debug --no-tests=ignore
+
+  linux-asan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install Qt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+          python -m pip install "$AQT"
+          python -m aqt install-qt linux desktop $QT_VERSION linux_gcc_64 -O "$HOME/Qt"
+
+      - name: Build
+        run: cmake --workflow --preset linux-asan
+
+      - name: Test
+        run: ctest --preset linux-asan --no-tests=ignore
+
+      # Exit code 124: the app was still running when the time was up, as it should be.
+      - name: Start the app
+        env:
+          QT_QPA_PLATFORM: offscreen
+          NOADZIP_HOME: ${{ runner.temp }}/home
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: |
+          code=0
+          timeout 20 build/linux-asan/NoAdZip || code=$?
+          test $code -eq 124

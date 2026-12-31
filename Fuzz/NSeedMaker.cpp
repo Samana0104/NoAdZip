@@ -344,6 +344,74 @@ void MakeDocuments(const QString& root)
     WriteBytes(root + QStringLiteral("/NRtfFormatFuzz"), QStringLiteral("made"), QByteArrayLiteral(R"({\rtf1\ansi\ansicpg1252{\fonttbl{\f0\fcharset129 Batang;}}\f0 Hi \u54620?\'b0\'a1\par{\header Top}{\pict\pngblip 89504e470d0a1a0a}{\pict\wmetafile8 \bin4 abcd}{\object\objemb{\*\objdata 0105000002000000080000005061636b61676500000000000000000004000000 02006100}}\trowd a\cell b\cell\row})"));
 }
 
+QByteArray ToFloats(std::initializer_list<float> values)
+{
+    QByteArray bytes;
+    for(const float value : values)
+    {
+        bytes += ToBytes(std::bit_cast<quint32>(value), 4);
+    }
+    return bytes;
+}
+
+// One triangle in each 3D format, with little more than what the readers look for
+void MakeModels(const QString& root)
+{
+    const auto write = [&root](const char* format, const QByteArray& data)
+    {
+        WriteBytes(root + QLatin1Char('/') + QLatin1StringView(format), QStringLiteral("made"), data);
+    };
+    const QByteArray triangle = ToFloats({ 0, 0, 0, 1, 0, 0, 0, 1, 0 });
+    const QByteArray corners = QByteArray::fromHex("0000 0100 0200");
+
+    write("NStlFormatFuzz", QByteArray(80, ' ') + ToBytes(1, 4) + ToFloats({ 0, 0, 1 }) + triangle + QByteArray(2, '\0'));
+    write("NPlyFormatFuzz", QByteArrayLiteral("ply\nformat ascii 1.0\ncomment TextureFile a.png\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nelement face 1\nproperty list uchar int vertex_indices\nelement tristrips 1\nproperty list int int vertex_indices\nend_header\n0 0 0 255 0 0\n1 0 0 0 255 0\n0 1 0 0 0 255\n3 0 1 2\n4 0 1 2 -1\n"));
+    write("NMd5FormatFuzz", QByteArrayLiteral("MD5Version 10\nnumJoints 1\nnumMeshes 1\njoints {\n\"origin\" -1 ( 0 0 0 ) ( 0 0 0 )\n}\nmesh {\nshader \"a\"\nnumverts 3\nvert 0 ( 0 0 ) 0 1\nvert 1 ( 1 0 ) 1 1\nvert 2 ( 0 1 ) 2 1\nnumtris 1\ntri 0 0 1 2\nnumweights 3\nweight 0 0 1 ( 0 0 0 )\nweight 1 0 1 ( 1 0 0 )\nweight 2 0 1 ( 0 1 0 )\n}\n"));
+    write("NDirectXFormatFuzz", QByteArrayLiteral("xof 0303txt 0032\nFrame F { FrameTransformMatrix { 1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1;; } Mesh M { 3; 0;0;0;, 1;0;0;, 0;1;0;; 1; 3;0,1,2;; MeshMaterialList { 1; 1; 0;; Material { 1;1;1;1;; 0; 0;0;0;; 0;0;0;; TextureFilename { \"a.png\"; } } } MeshTextureCoords { 3; 0;0;, 1;0;, 0;1;; } } }\n"));
+    write("NColladaFormatFuzz", QByteArrayLiteral("<COLLADA><library_geometries><geometry id=\"g\"><mesh><source id=\"p\"><float_array id=\"a\" count=\"9\">0 0 0 1 0 0 0 1 0</float_array><technique_common><accessor source=\"#a\" count=\"3\" stride=\"3\"/></technique_common></source><vertices id=\"v\"><input semantic=\"POSITION\" source=\"#p\"/></vertices><polylist count=\"1\" material=\"m\"><input semantic=\"VERTEX\" source=\"#v\" offset=\"0\"/><vcount>3</vcount><p>0 1 2</p></polylist></mesh></geometry></library_geometries><library_visual_scenes><visual_scene id=\"s\"><node><translate>1 2 3</translate><instance_geometry url=\"#g\"/></node></visual_scene></library_visual_scenes><scene><instance_visual_scene url=\"#s\"/></scene></COLLADA>"));
+    write("NUsdFormatFuzz", QByteArrayLiteral("#usda 1.0\n( upAxis = \"Z\" )\ndef Xform \"A\"\n{\n    double3 xformOp:translate = (1, 2, 3)\n    uniform token[] xformOpOrder = [\"xformOp:translate\"]\n    def Mesh \"M\"\n    {\n        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\n        int[] faceVertexCounts = [3]\n        int[] faceVertexIndices = [0, 1, 2]\n    }\n}\n"));
+    write("NGltfFormatFuzz", QByteArrayLiteral(R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0,"translation":[1,2,3]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0}]}],"materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1]}}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],"bufferViews":[{"buffer":0,"byteLength":36}],"buffers":[{"byteLength":36,"uri":"data:;base64,)") + triangle.toBase64() + QByteArrayLiteral("\"}]}"));
+    write("NFbxFormatFuzz", QByteArrayLiteral("; FBX 7.4.0 project file\nObjects:  {\n\tGeometry: 1, \"Geometry::\", \"Mesh\" {\n\t\tVertices: *9 {\n\t\t\ta: 0,0,0,1,0,0,0,1,0\n\t\t}\n\t\tPolygonVertexIndex: *3 {\n\t\t\ta: 0,1,-3\n\t\t}\n\t}\n\tModel: 2, \"Model::A\", \"Mesh\" {\n\t}\n}\nConnections:  {\n\tC: \"OO\",1,2\n\tC: \"OO\",2,0\n}\n"));
+    write("NPrintModelFuzz", QByteArrayLiteral("<model unit=\"millimeter\"><resources><object id=\"1\"><mesh><vertices><vertex x=\"0\" y=\"0\" z=\"0\"/><vertex x=\"1\" y=\"0\" z=\"0\"/><vertex x=\"0\" y=\"1\" z=\"0\"/></vertices><triangles><triangle v1=\"0\" v2=\"1\" v3=\"2\"/></triangles></mesh></object><object id=\"2\"><components><component objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 5 0 0\"/></components></object></resources><build><item objectid=\"2\"/></build></model>"));
+
+    // The old kind of model for MikuMikuDance: name, comment, points with a direction, a place in the texture and bones, then faces and a material
+    QByteArray doll = QByteArrayLiteral("Pmd") + ToFloats({ 1 }) + QByteArray("A").leftJustified(20, '\0') + QByteArray("B").leftJustified(256, '\0') + ToBytes(3, 4);
+    for(qsizetype point = 0; point < 3; point++)
+    {
+        doll += triangle.mid(point * 12, 12) + ToFloats({ 0, 0, 1, 0, 0 }) + QByteArray(6, '\0');
+    }
+    doll += ToBytes(3, 4) + corners + ToBytes(1, 4) + ToFloats({ 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0 }) + QByteArray(2, '\0') + ToBytes(3, 4) + QByteArray("a.png").leftJustified(20, '\0');
+    write("NMikuFormatFuzz", doll);
+
+    // Chunks: number or name, size, content
+    const auto wrap3ds = [](quint32 number, const QByteArray& data)
+    {
+        return ToBytes(number, 2) + ToBytes(static_cast<quint32>(data.size()) + 6, 4) + data;
+    };
+    const QByteArray mesh = wrap3ds(0x4100, wrap3ds(0x4110, ToBytes(3, 2) + triangle) + wrap3ds(0x4120, ToBytes(1, 2) + corners + QByteArray(2, '\0')));
+    write("N3dStudioFormatFuzz", wrap3ds(0x4D4D, wrap3ds(0x3D3D, wrap3ds(0x4000, QByteArray("A", 2) + mesh))));
+    const auto wrapIff = [](const char* name, const QByteArray& data)
+    {
+        return QByteArray(name) + ToBytes(qToBigEndian(static_cast<quint32>(data.size())), 4) + data;
+    };
+    const QByteArray place = QByteArray::fromHex("000000000000000000000000 3f8000000000000000000000 000000003f80000000000000");
+    write("NLightwaveFormatFuzz", wrapIff("FORM", QByteArrayLiteral("LWO2") + wrapIff("TAGS", QByteArray("A", 2)) + wrapIff("PNTS", place) + wrapIff("POLS", QByteArrayLiteral("FACE") + QByteArray::fromHex("0003 0000 0001 0002"))));
+    const auto wrapVox = [](const char* name, const QByteArray& data, const QByteArray& children = {})
+    {
+        return QByteArray(name) + ToBytes(static_cast<quint32>(data.size()), 4) + ToBytes(static_cast<quint32>(children.size()), 4) + data + children;
+    };
+    write("NVoxelFormatFuzz", QByteArrayLiteral("VOX ") + ToBytes(150, 4) + wrapVox("MAIN", {}, wrapVox("SIZE", ToBytes(2, 4) + ToBytes(2, 4) + ToBytes(2, 4)) + wrapVox("XYZI", ToBytes(1, 4) + QByteArray::fromHex("01010105"))));
+
+    write("NMilkshapeFormatFuzz", QByteArrayLiteral("MS3D000000") + ToBytes(4, 4) + ToBytes(1, 2) + '\0' + ToFloats({ 0, 0, 0 }) + QByteArray(2, '\0') + QByteArray(6, '\0'));
+    // For these, the fuzzer has to find the content by itself.
+    write("NQuakeModelFormatFuzz", QByteArrayLiteral("IDP2") + ToBytes(8, 4) + QByteArray(60, '\0'));
+    write("NHalfLifeModelFormatFuzz", QByteArrayLiteral("IDST") + ToBytes(10, 4) + QByteArray(236, '\0'));
+    write("NRhinoFormatFuzz", QByteArrayLiteral("3D Geometry File Format        5") + QByteArray(64, '\0'));
+    write("NBlendFormatFuzz", QByteArrayLiteral("BLENDER-v279DNA1") + ToBytes(32, 4) + QByteArray(16, '\0') + QByteArrayLiteral("SDNANAME") + ToBytes(0, 4) + QByteArrayLiteral("TYPE") + ToBytes(0, 4) + QByteArrayLiteral("TLENSTRC") + ToBytes(0, 4));
+    write("NDracoFormatFuzz", QByteArrayLiteral("DRACO") + QByteArray::fromHex("0202 0100 0000 01 03 00") + corners + QByteArray(64, '\1'));
+    write("NMeshoptFuzz", QByteArray::fromHex("010001 e1 00 fe 00") + QByteArray(15, '\0'));
+}
+
 }
 
 // Usage: NSeedMaker <folder>. Makes a folder with inputs for each fuzzer.
@@ -407,5 +475,6 @@ int main(int argc, char* argv[])
     MakeRarArchives(root, samples[3]);
     MakeNtfsImage(root, samples[2]);
     MakeDocuments(root);
+    MakeModels(root);
     return 0;
 }

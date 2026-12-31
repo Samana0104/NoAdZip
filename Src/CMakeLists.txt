@@ -20,7 +20,8 @@ endforeach()
 qt_add_library(NoAdZipEngine STATIC ${engine_sources})
 target_include_directories(NoAdZipEngine PUBLIC ${engine_include_dirs})
 target_compile_definitions(NoAdZipEngine PUBLIC NOADZIP_VERSION="${PROJECT_VERSION}")
-target_compile_options(NoAdZipEngine PRIVATE -Wall -Wextra)
+# Without contraction, 3D models come out the same on every processor.
+target_compile_options(NoAdZipEngine PRIVATE -Wall -Wextra -ffp-contract=off)
 target_link_libraries(NoAdZipEngine PUBLIC Qt6::Core)
 if(WIN32)
     target_compile_definitions(NoAdZipEngine PUBLIC NOMINMAX)   # windows.h must not replace std::min and std::max
@@ -33,6 +34,7 @@ target_precompile_headers(NoAdZipEngine PRIVATE
     <array>
     <atomic>
     <bit>
+    <charconv>
     <chrono>
     <cmath>
     <condition_variable>
@@ -47,6 +49,7 @@ target_precompile_headers(NoAdZipEngine PRIVATE
     <map>
     <memory>
     <mutex>
+    <numbers>
     <numeric>
     <optional>
     <ranges>
@@ -54,6 +57,7 @@ target_precompile_headers(NoAdZipEngine PRIVATE
     <span>
     <thread>
     <type_traits>
+    <unordered_map>
     <utility>
     <vector>
 )

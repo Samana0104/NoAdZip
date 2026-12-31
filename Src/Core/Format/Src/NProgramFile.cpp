@@ -95,6 +95,15 @@ QString NProgramFile::GuessSuffix(const NFileReader& file, const NExtent& data)
         NMagic{ 0, "<?xml", QLatin1StringView("xml") },
         NMagic{ 0, "\xEF\xBB\xBF<?xml", QLatin1StringView("xml") },
         NMagic{ 0, "<svg", QLatin1StringView("svg") },
+        NMagic{ 0, "DDS ", QLatin1StringView("dds") },
+        NMagic{ 0, "\xABKTX 20", QLatin1StringView("ktx2") },
+        NMagic{ 0, "\xABKTX 11", QLatin1StringView("ktx") },
+        NMagic{ 4, "ftypavif", QLatin1StringView("avif") },
+        NMagic{ 0, "8BPS", QLatin1StringView("psd") },
+        NMagic{ 0, "#?RADIANCE", QLatin1StringView("hdr") },
+        NMagic{ 0, "\x76\x2F\x31\x01", QLatin1StringView("exr") },
+        NMagic{ 0, "II*", QLatin1StringView("tif") },
+        NMagic{ 0, QByteArrayView("MM\0*", 4), QLatin1StringView("tif") },
         NMagic{ 0, "MZ", QLatin1StringView("exe") },
     };
     constexpr quint64 HEAD_SIZE = 16;

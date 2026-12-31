@@ -9,6 +9,7 @@
 #include "NImplodeDecoder.h"
 #include "NInflateDecoder.h"
 #include "NLzmaDecoder.h"
+#include "NModelPackage.h"
 #include "NNameDecoder.h"
 #include "NOfficeFiles.h"
 #include "NPackedReader.h"
@@ -151,31 +152,8 @@ NSourcePtr Decrypt(const NFileReaderPtr& file, const NZipItem& item, quint64 off
     return source;
 }
 
-NSourcePtr OpenItem(const NFileReaderPtr& file, const NZipItem& item)
+NSourcePtr Unpack(NSourcePtr packed, const NZipItem& item)
 {
-    // The local header has its own name and extra fields, with sizes that can differ from the central directory.
-    NByteParser header(file->ReadBlock(item.offset, LOCAL_SIZE));
-    if(header.ReadLe32() != LOCAL_MAGIC)
-    {
-        ThrowDamaged();
-    }
-    header.Seek(LOCAL_SIZE - 2 * sizeof(quint16));
-    const quint64 nameSize = header.ReadLe16();
-    const quint64 extraSize = header.ReadLe16();
-    const quint64 dataOffset = item.offset + LOCAL_SIZE + nameSize + extraSize;
-    NSourcePtr packed;
-    if((item.flags & FLAG_ENCRYPTED) != 0)
-    {
-        packed = NPasswordBytes::Try(file->GetPassword(), [&](const QByteArray& password)
-                                     {
-                                         NSourcePtr decrypted = Decrypt(file, item, dataOffset, password);
-                                         return decrypted;
-                                     });
-    }
-    else
-    {
-        packed = std::make_unique<NFileSource>(file, dataOffset, item.packedSize);
-    }
     if(static_cast<NZipMethod>(item.method) == NZipMethod::STORE)
     {
         return packed;
@@ -233,6 +211,34 @@ NSourcePtr OpenItem(const NFileReaderPtr& file, const NZipItem& item)
         break;
     default:
         ThrowUnsupported(QStringLiteral("zip %1").arg(item.method));
+    }
+    return source;
+}
+
+NSourcePtr OpenItem(const NFileReaderPtr& file, const NZipItem& item)
+{
+    // The local header has its own name and extra fields, with sizes that can differ from the central directory.
+    NByteParser header(file->ReadBlock(item.offset, LOCAL_SIZE));
+    if(header.ReadLe32() != LOCAL_MAGIC)
+    {
+        ThrowDamaged();
+    }
+    header.Seek(LOCAL_SIZE - 2 * sizeof(quint16));
+    const quint64 nameSize = header.ReadLe16();
+    const quint64 extraSize = header.ReadLe16();
+    const quint64 dataOffset = item.offset + LOCAL_SIZE + nameSize + extraSize;
+    NSourcePtr source;
+    if((item.flags & FLAG_ENCRYPTED) != 0)
+    {
+        source = NPasswordBytes::Try(file->GetPassword(), item.size, item.hasCrc ? std::optional(item.crc) : std::nullopt, [&](const QByteArray& password)
+                                     {
+                                         NSourcePtr unpacked = Unpack(Decrypt(file, item, dataOffset, password), item);
+                                         return unpacked;
+                                     });
+    }
+    else
+    {
+        source = Unpack(std::make_unique<NFileSource>(file, dataOffset, item.packedSize), item);
     }
     return source;
 }
@@ -541,7 +547,7 @@ void ScanLocalHeaders(NPackedReader& reader, const NFileReaderPtr& file)
 
 QStringList NZipFormat::GetSuffixes() const
 {
-    const QString names = QStringLiteral("zip zipx jar war ear apk aar ipa xpi crx nupkg whl vsix appx msix docx docm xlsx xlsm pptx pptm odt ods odp epub cbz kmz 3mf pk3 pk4 dotx dotm xlsb xltx xltm xlam potx potm ppsx ppsm hwpx odg xps");
+    const QString names = QStringLiteral("zip zipx jar war ear apk aar ipa xpi crx nupkg whl vsix appx msix docx docm xlsx xlsm pptx pptm odt ods odp epub cbz kmz 3mf pk3 pk4 dotx dotm xlsb xltx xltm xlam potx potm ppsx ppsm hwpx odg xps usdz zae");
     const QStringList suffixes = names.split(QLatin1Char(' '));
     return suffixes;
 }
@@ -568,6 +574,7 @@ NArchiveReaderPtr NZipFormat::Open(const NFileReaderPtr& file) const
         ScanLocalHeaders(*reader, file);
     }
     NOfficeFiles::AddPackageMacros(*reader, file);
+    NModelPackage::AddMeshes(*reader, file);
     return reader;
 }
 

@@ -51,7 +51,7 @@ namespace
 
 QStringList NCompoundFormat::GetSuffixes() const
 {
-    const QString names = QStringLiteral("msi msp doc dot xls xlt xla ppt pps pot hwp hwt");
+    const QString names = QStringLiteral("msi msp doc dot xls xlt xla ppt pps pot hwp hwt max");
     const QStringList suffixes = names.split(QLatin1Char(' '));
     return suffixes;
 }

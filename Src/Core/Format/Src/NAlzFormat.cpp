@@ -78,23 +78,8 @@ void AddVolumes(NFileReader& file)
     }
 }
 
-NSourcePtr OpenItem(const NFileReaderPtr& file, const NAlzItem& item)
+NSourcePtr Unpack(NSourcePtr source, const NAlzItem& item)
 {
-    if(item.offset + item.packedSize > file->GetSize())
-    {
-        throw NArchiveError(NArchiveErrorKind::MISSING_VOLUME, QStringLiteral("alz"));
-    }
-    NSourcePtr source = std::make_unique<NFileSource>(file, item.offset, item.packedSize);
-    if(item.isEncrypted)
-    {
-        const QByteArray header = file->ReadBlock(item.offset - ENCRYPTION_HEADER_SIZE, ENCRYPTION_HEADER_SIZE);
-        const quint8 check = static_cast<quint8>(item.hasLateCrc ? item.time >> 8 : item.crc >> 24);
-        source = NPasswordBytes::Try(file->GetPassword(), [&](const QByteArray& password)
-                                     {
-                                         auto encrypted = std::make_unique<NFileSource>(file, item.offset, item.packedSize);
-                                         return std::make_unique<NZipCryptoSource>(std::move(encrypted), password, header, check);
-                                     });
-    }
     switch(item.method)
     {
     case NAlzMethod::STORE:
@@ -107,6 +92,31 @@ NSourcePtr OpenItem(const NFileReaderPtr& file, const NAlzItem& item)
         break;
     default:
         ThrowUnsupported(QStringLiteral("ALZ %1").arg(static_cast<int>(item.method)));
+    }
+    return source;
+}
+
+NSourcePtr OpenItem(const NFileReaderPtr& file, const NAlzItem& item)
+{
+    if(item.offset + item.packedSize > file->GetSize())
+    {
+        throw NArchiveError(NArchiveErrorKind::MISSING_VOLUME, QStringLiteral("alz"));
+    }
+    NSourcePtr source;
+    if(item.isEncrypted)
+    {
+        const QByteArray header = file->ReadBlock(item.offset - ENCRYPTION_HEADER_SIZE, ENCRYPTION_HEADER_SIZE);
+        const quint8 check = static_cast<quint8>(item.hasLateCrc ? item.time >> 8 : item.crc >> 24);
+        source = NPasswordBytes::Try(file->GetPassword(), item.size, item.crc, [&](const QByteArray& password)
+                                     {
+                                         auto encrypted = std::make_unique<NFileSource>(file, item.offset, item.packedSize);
+                                         NSourcePtr unpacked = Unpack(std::make_unique<NZipCryptoSource>(std::move(encrypted), password, header, check), item);
+                                         return unpacked;
+                                     });
+    }
+    else
+    {
+        source = Unpack(std::make_unique<NFileSource>(file, item.offset, item.packedSize), item);
     }
     return source;
 }

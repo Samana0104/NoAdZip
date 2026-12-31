@@ -1,0 +1,401 @@
+#include "NLightwaveFormat.h"
+
+#include "NByteParser.h"
+#include "NDocumentFiles.h"
+#include "NModelFiles.h"
+#include "NNameDecoder.h"
+
+namespace NoAdZip
+{
+
+namespace
+{
+
+constexpr quint64 ID_SIZE = 4;
+constexpr quint64 HEAD_SIZE = 12;
+
+struct NChunk
+{
+    QByteArray id;
+    QByteArray data;
+};
+
+// sizeSize: chunks inside of others have a size of two bytes
+[[nodiscard]] std::vector<NChunk> ReadChunks(NByteParser& parser, quint64 sizeSize)
+{
+    std::vector<NChunk> chunks;
+    while(parser.GetLeft() >= ID_SIZE + sizeSize)
+    {
+        NChunk chunk;
+        chunk.id = parser.ReadBytes(ID_SIZE);
+        const quint64 size = sizeSize == sizeof(quint16) ? parser.ReadBe16() : parser.ReadBe32();
+        chunk.data = parser.ReadBytes(std::min(size, parser.GetLeft()));
+        parser.Skip(std::min(size % 2, parser.GetLeft()));
+        chunks.push_back(std::move(chunk));
+    }
+    return chunks;
+}
+
+[[nodiscard]] float ReadFloat(NByteParser& parser)
+{
+    return std::bit_cast<float>(parser.ReadBe32());
+}
+
+// Texts end with a zero byte, and always take an even number of bytes.
+[[nodiscard]] QByteArray ReadText(NByteParser& parser)
+{
+    const QByteArray text = parser.ReadCString();
+    parser.Skip(std::min<quint64>((static_cast<quint64>(text.size()) + 1) % 2, parser.GetLeft()));
+    return text;
+}
+
+[[nodiscard]] quint32 ReadIndex(NByteParser& parser)
+{
+    constexpr quint32 LARGE = 0xFF00; // marks an index of four bytes
+    constexpr quint32 HIGH_MASK = 0xFF;
+    const quint32 first = parser.ReadBe16();
+    return first < LARGE ? first : (first & HIGH_MASK) << 16 | parser.ReadBe16();
+}
+
+[[nodiscard]] QString GetFileName(const QByteArray& path)
+{
+    const QString name = NNameDecoder::Decode(path).replace(QLatin1Char('\\'), QLatin1Char('/')).replace(QLatin1Char(':'), QLatin1Char('/')).section(QLatin1Char('/'), -1);
+    return name;
+}
+
+// Where the points are in a texture. A face can have other places than its neighbors.
+struct NCoordMap
+{
+    QByteArray name;
+    QHash<quint32, quint32> points;                      // point -> number in the list of the mesh
+    QHash<std::pair<quint32, quint32>, quint32> corners; // face and point -> number
+};
+
+struct NLayer
+{
+    QString name;
+    NModelMesh mesh;
+    std::vector<NCoordMap> maps;
+    std::vector<quint32> tags; // of each face
+};
+
+class NLightwaveReader final
+{
+public:
+    explicit NLightwaveReader(const NFileReaderPtr& file)
+        : file(file)
+    {
+    }
+
+    [[nodiscard]] NArchiveReaderPtr Read()
+    {
+        NByteParser parser(NDocumentFiles::Read(*this->file));
+        parser.Skip(ID_SIZE * 2);
+        this->isOld = parser.ReadBytes(ID_SIZE) == "LWOB";
+        const std::vector<NChunk> chunks = ReadChunks(parser, sizeof(quint32));
+        // Surfaces come last, and faces need them.
+        for(const NChunk& chunk : chunks)
+        {
+            ReadNames(chunk);
+        }
+        for(const NChunk& chunk : chunks)
+        {
+            if(chunk.id == "SURF")
+            {
+                ReadSurface(chunk.data);
+            }
+        }
+        for(const NChunk& chunk : chunks)
+        {
+            ReadShape(chunk);
+        }
+        for(NLayer& layer : this->layers)
+        {
+            AddLayer(layer);
+        }
+        this->files.Finish();
+        return std::move(this->reader);
+    }
+
+private:
+    void ReadNames(const NChunk& chunk)
+    {
+        NByteParser parser(chunk.data);
+        if(chunk.id == "TAGS" || chunk.id == "SRFS")
+        {
+            while(parser.GetLeft() > 0)
+            {
+                this->tags.push_back(ReadText(parser));
+            }
+        }
+        else if(chunk.id == "CLIP")
+        {
+            const quint32 number = parser.ReadBe32();
+            for(const NChunk& part : ReadChunks(parser, sizeof(quint16)))
+            {
+                if(part.id == "STIL")
+                {
+                    NByteParser name(part.data);
+                    this->pictures.insert(number, GetFileName(name.ReadCString()));
+                }
+            }
+        }
+    }
+
+    void ReadSurface(const QByteArray& data)
+    {
+        NByteParser parser(data);
+        const QByteArray name = ReadText(parser);
+        if(!this->isOld)
+        {
+            static_cast<void>(ReadText(parser)); // the surface that this one is based on
+        }
+        NModelMaterial material;
+        material.name = NNameDecoder::Decode(name);
+        QByteArray coords;
+        QByteArray lastTexture;
+        for(const NChunk& part : ReadChunks(parser, sizeof(quint16)))
+        {
+            NByteParser values(part.data);
+            if(part.id == "COLR" && this->isOld)
+            {
+                constexpr double WHITE = 255;
+                material.color = { values.ReadU8() / WHITE, values.ReadU8() / WHITE, values.ReadU8() / WHITE };
+            }
+            else if(part.id == "COLR")
+            {
+                material.color = { ReadFloat(values), ReadFloat(values), ReadFloat(values) };
+            }
+            else if(part.id == "VTRN" || (part.id == "TRAN" && !this->isOld))
+            {
+                material.alpha = 1 - ReadFloat(values);
+            }
+            else if(this->isOld && part.id.endsWith("TEX"))
+            {
+                lastTexture = part.id;
+            }
+            else if(part.id == "TIMG" && lastTexture == "CTEX")
+            {
+                material.texture = GetFileName(values.ReadCString());
+            }
+            else if(part.id == "BLOK" && material.texture.isEmpty())
+            {
+                ReadTexture(values, material, coords);
+            }
+        }
+        this->coordNames.push_back(coords);
+        this->surfaces.insert(name, this->files.AddMaterial(std::move(material)));
+    }
+
+    // One layer of a texture. Only the ones for the color count.
+    void ReadTexture(NByteParser& parser, NModelMaterial& material, QByteArray& coords) const
+    {
+        QByteArray channel;
+        QString picture;
+        QByteArray name;
+        for(const NChunk& part : ReadChunks(parser, sizeof(quint16)))
+        {
+            NByteParser values(part.data);
+            if(part.id == "IMAP")
+            {
+                static_cast<void>(ReadText(values)); // the order
+                for(const NChunk& setting : ReadChunks(values, sizeof(quint16)))
+                {
+                    channel = setting.id == "CHAN" ? setting.data : channel;
+                }
+            }
+            else if(part.id == "IMAG")
+            {
+                picture = this->pictures.value(ReadIndex(values));
+            }
+            else if(part.id == "VMAP")
+            {
+                name = ReadText(values);
+            }
+        }
+        if(channel == "COLR" && !picture.isEmpty())
+        {
+            material.texture = picture;
+            coords = name;
+        }
+    }
+
+    [[nodiscard]] NLayer& GetLayer()
+    {
+        if(this->layers.empty())
+        {
+            this->layers.emplace_back();
+        }
+        return this->layers.back();
+    }
+
+    void ReadShape(const NChunk& chunk)
+    {
+        NByteParser parser(chunk.data);
+        if(chunk.id == "LAYR")
+        {
+            constexpr quint64 PIVOT_SIZE = sizeof(float) * 3;
+            NLayer layer;
+            parser.Skip(sizeof(quint16) * 2 + PIVOT_SIZE);
+            layer.name = NNameDecoder::Decode(ReadText(parser));
+            this->layers.push_back(std::move(layer));
+        }
+        else if(chunk.id == "PNTS")
+        {
+            NLayer& layer = GetLayer();
+            this->pointStart = static_cast<quint32>(layer.mesh.points.size());
+            while(parser.GetLeft() >= sizeof(float) * 3)
+            {
+                layer.mesh.points.push_back({ ReadFloat(parser), ReadFloat(parser), ReadFloat(parser) });
+            }
+        }
+        else if(chunk.id == "POLS")
+        {
+            this->faceStart = static_cast<quint32>(GetLayer().mesh.faces.size());
+            ReadFaces(parser);
+        }
+        else if(chunk.id == "PTAG" && parser.ReadBytes(ID_SIZE) == "SURF")
+        {
+            NLayer& layer = GetLayer();
+            while(parser.GetLeft() >= sizeof(quint16) * 2)
+            {
+                const quint32 face = ReadIndex(parser) + this->faceStart;
+                const quint16 tag = parser.ReadBe16();
+                if(face < layer.tags.size())
+                {
+                    layer.tags[face] = tag;
+                }
+            }
+        }
+        else if(chunk.id == "VMAP" || chunk.id == "VMAD")
+        {
+            ReadCoords(parser, chunk.id == "VMAD");
+        }
+    }
+
+    void ReadFaces(NByteParser& parser)
+    {
+        constexpr quint16 COUNT_MASK = 0x3FF;
+        NLayer& layer = GetLayer();
+        const QByteArray kind = this->isOld ? QByteArray("FACE") : parser.ReadBytes(ID_SIZE);
+        if(kind != "FACE" && kind != "PTCH" && kind != "SUBD")
+        {
+            return;
+        }
+        while(parser.GetLeft() >= sizeof(quint16))
+        {
+            const quint16 count = this->isOld ? parser.ReadBe16() : parser.ReadBe16() & COUNT_MASK;
+            for(quint16 corner = 0; corner < count; corner++)
+            {
+                const quint32 point = (this->isOld ? parser.ReadBe16() : ReadIndex(parser)) + this->pointStart;
+                layer.mesh.corners.push_back({ point });
+            }
+            quint32 tag = 0;
+            if(this->isOld)
+            {
+                const int surface = static_cast<qint16>(parser.ReadBe16());
+                tag = static_cast<quint32>(std::max(std::abs(surface) - 1, 0));
+                if(surface < 0) // smaller faces lie on this one
+                {
+                    static_cast<void>(parser.ReadBe16());
+                }
+            }
+            if(count > 0)
+            {
+                layer.mesh.EndFace();
+                layer.tags.push_back(tag);
+            }
+        }
+    }
+
+    // forFaces: the values are only for the corner of one face
+    void ReadCoords(NByteParser& parser, bool forFaces)
+    {
+        constexpr quint64 COORD_SIZE = sizeof(float) * 2;
+        const QByteArray kind = parser.ReadBytes(ID_SIZE);
+        const quint16 size = parser.ReadBe16();
+        const QByteArray name = ReadText(parser);
+        if(kind != "TXUV" || size != 2)
+        {
+            return;
+        }
+        NLayer& layer = GetLayer();
+        auto map = std::ranges::find(layer.maps, name, &NCoordMap::name);
+        if(map == layer.maps.end())
+        {
+            layer.maps.push_back({ name, {}, {} });
+            map = layer.maps.end() - 1;
+        }
+        while(parser.GetLeft() >= COORD_SIZE + sizeof(quint16))
+        {
+            const quint32 point = ReadIndex(parser) + this->pointStart;
+            const quint32 number = static_cast<quint32>(layer.mesh.coords.size());
+            if(forFaces)
+            {
+                map->corners.insert({ ReadIndex(parser) + this->faceStart, point }, number);
+            }
+            else
+            {
+                map->points.insert(point, number);
+            }
+            layer.mesh.coords.push_back({ ReadFloat(parser), ReadFloat(parser) });
+        }
+    }
+
+    void AddLayer(NLayer& layer)
+    {
+        size_t corner = 0;
+        for(size_t face = 0; face < layer.mesh.faces.size(); face++)
+        {
+            NModelMesh::NFace& current = layer.mesh.faces[face];
+            const quint32 tag = layer.tags[face];
+            current.material = this->surfaces.value(tag < this->tags.size() ? this->tags[tag] : QByteArray(), -1);
+            const QByteArray wanted = current.material >= 0 ? this->coordNames[static_cast<size_t>(current.material)] : QByteArray();
+            auto map = std::ranges::find(layer.maps, wanted, &NCoordMap::name);
+            map = map == layer.maps.end() ? layer.maps.begin() : map;
+            for(; corner < current.end && map != layer.maps.end(); corner++)
+            {
+                NModelMesh::NCorner& place = layer.mesh.corners[corner];
+                const quint32 shared = map->points.value(place.point, NModelMesh::NONE);
+                place.coord = map->corners.value({ static_cast<quint32>(face), place.point }, shared);
+            }
+            corner = current.end;
+        }
+        // This program counts the depth in the other direction.
+        this->files.AddMesh(layer.name, std::move(layer.mesh), NModelPlace::Scale(1, 1, -1));
+    }
+
+    NFileReaderPtr file;
+    bool isOld = false;
+    std::unique_ptr<NPackedReader> reader = std::make_unique<NPackedReader>();
+    NModelFiles files{ *this->reader };
+    std::vector<QByteArray> tags;
+    QHash<quint32, QString> pictures;
+    QHash<QByteArray, int> surfaces;
+    std::vector<QByteArray> coordNames; // of each surface
+    std::vector<NLayer> layers;
+    quint32 pointStart = 0;
+    quint32 faceStart = 0;
+};
+
+}
+
+QStringList NLightwaveFormat::GetSuffixes() const
+{
+    return { QStringLiteral("lwo") };
+}
+
+bool NLightwaveFormat::IsMatch(const NFileReader& file) const
+{
+    const QByteArray head = file.Peek(0, HEAD_SIZE);
+    const bool isMatch = head.startsWith("FORM") && (head.endsWith("LWOB") || head.endsWith("LWO2"));
+    return isMatch;
+}
+
+NArchiveReaderPtr NLightwaveFormat::Open(const NFileReaderPtr& file) const
+{
+    NArchiveReaderPtr reader = NLightwaveReader(file).Read();
+    return reader;
+}
+
+}

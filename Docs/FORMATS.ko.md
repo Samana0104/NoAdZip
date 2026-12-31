@@ -15,6 +15,7 @@
 | 백업 | zpaq |
 | 데이터베이스 | SQLite(db, db3, sqlite, sqlite3) |
 | 문서 | hwp, hwpx, doc, xls, ppt(와 dot, xlt, pps, pot), docx, xlsx, pptx, rtf |
+| 3D 모델 | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, dae, zae, 3ds, prj, stl, ply, 3mf, 3dm, vox, pmx, pmd, lwo, x, ms3d, md5mesh, mdl(Quake, Half-Life), md2, md3, max |
 | 실행 파일 | Windows PE(exe, dll, sys, ocx, scr 등), 리눅스 ELF(so, ko, o, 확장자 없는 파일), 맥 Mach-O(dylib, bundle, 유니버설 포함) |
 | 파티션 | MBR, GPT, 위 파티션 표를 쓰는 WIC 이미지 |
 | 가상 디스크 | Android Sparse, VHD, VDI, QCOW2, VMDK |
@@ -51,6 +52,12 @@
   - docx, xlsx, pptx, hwpx는 zip이라서 안에 든 파일을 그대로 보여주고, 매크로가 있으면 소스를 macros 폴더에 더한다.
   - 암호가 걸린 hwp는 열지 못한다. 배포용 hwp는 미리보기 글과 그림까지만 꺼낸다. doc, xls, ppt의 암호는 RC4만 지원하고 오래된 XOR 방식은 지원하지 않는다.
   - 링크의 주소와 글머리 번호는 글에 넣지 않는다. doc의 표에 빈칸이 있으면 줄이 나뉠 수 있다. Word 2, Excel 4, PowerPoint 95와 그 이전 버전, hwp 3.0은 지원하지 않는다.
+- 3D 모델은 물체마다 OBJ 파일 하나로 바꿔 meshes 폴더에 넣고, 색과 질감은 materials.mtl에 적는다. 파일에 들어 있는 텍스처와 미리보기 그림은 그대로 꺼낸다. 압축된 모양(Draco, meshopt)도 푼다.
+  - 뼈대와 움직임은 꺼내지 않는다. 물체는 파일에 저장된 위치에 놓인다. Quake의 mdl, md2, md3만 움직임의 단계마다 OBJ를 만든다.
+  - blend(2.4~5.0): 그림, 소리, 글꼴, 글도 꺼낸다. 아직 적용하지 않은 모디파이어의 결과와 점의 색은 넣지 않는다.
+  - 3mf, usdz, zae는 zip이라서 안에 든 파일을 그대로 보여주고 meshes 폴더를 더한다. usd가 가리키는 다른 usd 파일과 상자, 공 같은 기본 도형은 읽지 않는다.
+  - 3dm(Rhino)은 저장된 메시만 꺼내고 곡면은 바꾸지 않는다. max(3ds Max)는 안에 든 스트림을 그대로 꺼낸다.
+  - c4d, skp, dwg와 Source 엔진의 mdl은 지원하지 않는다.
 - 게임 파일은 안에 든 파일을 그대로 꺼낸다. 코드는 기계어 그대로이고 소스로 되돌리지 않는다.
   - Unity: 이름이 있는 항목을 종류별 폴더에 넣는다. 텍스처는 저장된 압축 방식 그대로 png, dds, ktx, astc, crn이 되며, Unity가 위아래를 뒤집어 저장하므로 png가 아닌 텍스처는 뒤집혀 보일 수 있다. 소리는 fsb 등 원래 형식이고, 메시처럼 바꿀 형식이 없는 항목은 .dat이다. 원본 파일은 files 폴더에 있다.
   - Unreal Engine: 암호 칸에 AES 키(Base64 또는 16진수)를 넣는다. Oodle로 압축한 파일과 새 형식(utoc, ucas)은 풀지 못한다.

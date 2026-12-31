@@ -1,5 +1,6 @@
 #include "NFormatRegistry.h"
 
+#include "N3dStudioFormat.h"
 #include "N3dsFormat.h"
 #include "N7zFormat.h"
 #include "N7zWriter.h"
@@ -15,28 +16,39 @@
 #include "NArjFormat.h"
 #include "NAsarFormat.h"
 #include "NBethesdaFormat.h"
+#include "NBlendFormat.h"
 #include "NCabFormat.h"
 #include "NCdFormat.h"
 #include "NChdFormat.h"
 #include "NChmFormat.h"
+#include "NColladaFormat.h"
 #include "NCompoundFormat.h"
 #include "NCpioFormat.h"
 #include "NCramfsFormat.h"
 #include "NCsoFormat.h"
+#include "NDirectXFormat.h"
 #include "NDmgFormat.h"
+#include "NDracoFormat.h"
 #include "NEggFormat.h"
 #include "NEggWriter.h"
 #include "NElfFormat.h"
 #include "NExtFormat.h"
 #include "NFatFormat.h"
+#include "NFbxFormat.h"
 #include "NGameCubeFormat.h"
+#include "NGltfFormat.h"
 #include "NGodotFormat.h"
+#include "NHalfLifeModelFormat.h"
 #include "NHfsFormat.h"
 #include "NIntelHexFormat.h"
 #include "NIsoFormat.h"
 #include "NIsoWriter.h"
+#include "NLightwaveFormat.h"
 #include "NLzhFormat.h"
 #include "NMachFormat.h"
+#include "NMd5Format.h"
+#include "NMikuFormat.h"
+#include "NMilkshapeFormat.h"
 #include "NMpqFormat.h"
 #include "NNarcFormat.h"
 #include "NNintendoDsFormat.h"
@@ -45,9 +57,12 @@
 #include "NPartitionFormat.h"
 #include "NPbpFormat.h"
 #include "NPeFormat.h"
+#include "NPlyFormat.h"
 #include "NQuakeFormat.h"
+#include "NQuakeModelFormat.h"
 #include "NRarFormat.h"
 #include "NRenpyFormat.h"
+#include "NRhinoFormat.h"
 #include "NRpgMakerFormat.h"
 #include "NRpmFormat.h"
 #include "NRtfFormat.h"
@@ -56,14 +71,17 @@
 #include "NSquashFormat.h"
 #include "NSqueezeFormat.h"
 #include "NSqzFormat.h"
+#include "NStlFormat.h"
 #include "NStreamFormat.h"
 #include "NStreamWriter.h"
 #include "NTarFormat.h"
 #include "NTarWriter.h"
 #include "NUnityFormat.h"
 #include "NUnrealFormat.h"
+#include "NUsdFormat.h"
 #include "NUueFormat.h"
 #include "NVirtualDiskFormat.h"
+#include "NVoxelFormat.h"
 #include "NWimFormat.h"
 #include "NWimWriter.h"
 #include "NXarFormat.h"
@@ -103,6 +121,25 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NXboxDiscFormat>());
     hub.AddFormat(std::make_unique<NCdFormat>());
     hub.AddFormat(std::make_unique<NRtfFormat>());
+    // 3D models
+    hub.AddFormat(std::make_unique<NGltfFormat>());
+    hub.AddFormat(std::make_unique<NFbxFormat>());
+    hub.AddFormat(std::make_unique<NBlendFormat>());
+    hub.AddFormat(std::make_unique<NStlFormat>());
+    hub.AddFormat(std::make_unique<NPlyFormat>());
+    hub.AddFormat(std::make_unique<N3dStudioFormat>());
+    hub.AddFormat(std::make_unique<NQuakeModelFormat>());
+    hub.AddFormat(std::make_unique<NHalfLifeModelFormat>());
+    hub.AddFormat(std::make_unique<NMilkshapeFormat>());
+    hub.AddFormat(std::make_unique<NMd5Format>());
+    hub.AddFormat(std::make_unique<NVoxelFormat>());
+    hub.AddFormat(std::make_unique<NMikuFormat>());
+    hub.AddFormat(std::make_unique<NLightwaveFormat>());
+    hub.AddFormat(std::make_unique<NDirectXFormat>());
+    hub.AddFormat(std::make_unique<NColladaFormat>());
+    hub.AddFormat(std::make_unique<NUsdFormat>());
+    hub.AddFormat(std::make_unique<NRhinoFormat>());
+    hub.AddFormat(std::make_unique<NDracoFormat>());
     hub.AddFormat(std::make_unique<N7zFormat>());
     hub.AddFormat(std::make_unique<NCabFormat>());
     hub.AddFormat(std::make_unique<NLzhFormat>());

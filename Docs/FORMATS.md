@@ -15,6 +15,7 @@
 | Backup | zpaq |
 | Databases | SQLite (db, db3, sqlite, sqlite3) |
 | Documents | hwp, hwpx, doc, xls, ppt (also dot, xlt, pps, pot), docx, xlsx, pptx, rtf |
+| 3D models | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, dae, zae, 3ds, prj, stl, ply, 3mf, 3dm, vox, pmx, pmd, lwo, x, ms3d, md5mesh, mdl (Quake, Half-Life), md2, md3, max |
 | Programs | Windows PE (exe, dll, sys, ocx, scr and others), Linux ELF (so, ko, o, files without an extension), macOS Mach-O (dylib, bundle, universal files) |
 | Partitions | MBR, GPT, WIC images using these partition tables |
 | Virtual disks | Android Sparse, VHD, VDI, QCOW2, VMDK |
@@ -51,6 +52,12 @@ Limits when creating: iso and wim have no password, because the formats do not k
   - docx, xlsx, pptx and hwpx are zip files, so the files inside are shown as they are. If there are macros, their source is added in the folder macros.
   - An hwp with a password cannot be opened. An hwp for distribution only gives the preview text and the pictures. For doc, xls and ppt, passwords work with RC4, but not with the older XOR method.
   - Addresses of links and the numbers of lists are not part of the text. An empty cell in a table of a doc can split its row. Word 2, Excel 4, PowerPoint 95 and anything older, and hwp 3.0 are unsupported.
+- 3D models become one OBJ file for each object in the meshes folder, with the colors and textures in materials.mtl. Textures and preview pictures in the file come out as they are. Packed shapes (Draco, meshopt) are unpacked too.
+  - Bones and movements are left out. Objects are where the file puts them. Only mdl, md2 and md3 of Quake give one OBJ for each step of a movement.
+  - blend (2.4 to 5.0): also gives pictures, sounds, fonts and texts. The results of modifiers that were not applied, and the colors of points, are left out.
+  - 3mf, usdz and zae are zip files, so the files inside are shown as they are, plus a meshes folder. Other usd files that a usd file points to, and basic shapes such as cubes and spheres, are not read.
+  - 3dm (Rhino) gives the stored meshes only. Curved surfaces are not converted. max (3ds Max) gives the streams inside as they are.
+  - c4d, skp, dwg and mdl of the Source engine are not supported.
 - Game files give the files inside as they are. Code stays machine code and is not turned back into source.
   - Unity: items with a name are in a folder for each kind. Textures become png, dds, ktx, astc or crn, in the compression they are stored in. Unity stores them upside down, so textures other than png may look flipped. Sounds keep their format, such as fsb, and items without a common format, such as meshes, are .dat files. The original files are in the files folder.
   - Unreal Engine: enter the AES key (Base64 or hexadecimal) as the password. Files compressed with Oodle and the newer containers (utoc, ucas) cannot be extracted.

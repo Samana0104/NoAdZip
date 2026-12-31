@@ -17,9 +17,11 @@
 | 실행 파일 | Windows PE(exe, dll, sys, ocx, scr 등), 리눅스 ELF(so, ko, o, 확장자 없는 파일), 맥 Mach-O(dylib, bundle, 유니버설 포함) |
 | 파티션 | MBR, GPT, 위 파티션 표를 쓰는 WIC 이미지 |
 | 가상 디스크 | Android Sparse, VHD, VDI, QCOW2, VMDK |
+| PC 게임 | pak(Quake, Unreal Engine), wad(Doom, Quake, Half-Life), pk3, vpk, gma, bsa, ba2, mpq(w3x, scx 등), Unity(assets, bundle, unity3d), pck(Godot), rpa(Ren'Py), xp3(KiriKiri), rgssad, rgss2a, rgss3a(RPG Maker) |
+| 게임기 | nds, dsi, narc, 3ds(cci), cia, cxi, 3dsx, GameCube(gcm, iso, rvz, wia, gcz, ciso), PlayStation과 Dreamcast(bin/cue, gdi, chd), PSP(cso, zso, pbp), Xbox와 Xbox 360(xiso) |
 | 옛 형식 | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx(아미가), uue |
 
-자동 풀림 파일(zip, 7z, rar 등), 분할 압축, 암호(zip의 AES와 ZipCrypto, 7z, rar, alz, egg, ace, arj, arc, dmg, APFS, zpaq)도 지원한다.
+자동 풀림 파일(zip, 7z, rar 등), 분할 압축, 암호(zip의 AES와 ZipCrypto, 7z, rar, alz, egg, ace, arj, arc, dmg, APFS, zpaq, Unreal Engine의 pak)도 지원한다.
 
 | | 만들기 (아직 코드만) |
 |---|---|
@@ -42,6 +44,13 @@
   - Windows: resources 폴더에 아이콘과 커서(ico, cur), 비트맵(bmp), 문자열과 버전 정보(txt), 매니페스트(xml)를 넣고, 대화 상자와 메뉴 같은 나머지 리소스는 원본 그대로 꺼낸다. sections 폴더에는 섹션을, 그 밖에 서명과 파일 끝에 붙은 데이터를 꺼낸다.
   - 리눅스와 맥: 섹션마다 파일을 만든다. 압축된 디버그 섹션은 풀어 준다. 유니버설 파일은 프로세서마다 폴더를 나눈다.
   - 코드는 기계어 그대로이며 소스로 되돌리지 않는다. UPX로 압축된 프로그램의 원래 내용, .NET의 관리 리소스, Inno Setup 설치 파일의 내용은 풀지 않는다.
+- 게임 파일은 안에 든 파일을 그대로 꺼낸다. 코드는 기계어 그대로이고 소스로 되돌리지 않는다.
+  - Unity: 이름이 있는 항목을 종류별 폴더에 넣는다. 텍스처는 저장된 압축 방식 그대로 png, dds, ktx, astc, crn이 되며, Unity가 위아래를 뒤집어 저장하므로 png가 아닌 텍스처는 뒤집혀 보일 수 있다. 소리는 fsb 등 원래 형식이고, 메시처럼 바꿀 형식이 없는 항목은 .dat이다. 원본 파일은 files 폴더에 있다.
+  - Unreal Engine: 암호 칸에 AES 키(Base64 또는 16진수)를 넣는다. Oodle로 압축한 파일과 새 형식(utoc, ucas)은 풀지 못한다.
+  - mpq: 파일 목록이 없으면 이름 대신 번호를 쓰고, 이름을 알아야 풀리는 일부 암호화된 파일은 풀지 못한다. 패치 파일은 지원하지 않는다.
+  - 닌텐도 DS와 3DS: 안에 든 narc, LZ10, LZ11 파일까지 푼다. 암호화된 3DS와 Wii는 게임기의 키가 필요해서 풀지 않는다. 암호화된 Godot pck와 PSP의 암호화된 pbp도 마찬가지다.
+  - CD: cue나 gdi가 옆에 있으면 bin만 열어도 트랙을 나눈다. 음악 트랙은 wav가 된다. PlayStation의 XA 소리와 영상 파일은 2352바이트 섹터 그대로 꺼낸다.
+  - chd는 버전 5만 지원하고, 부모 파일이 따로 있는 chd는 지원하지 않는다.
 - EXT 볼륨에서 직접·간접 블록과 extent를 읽는다. 정상 종료되지 않은 볼륨은 저널의 변경 내용까지 반영해서 읽고, 원본 파일은 바꾸지 않는다. 암호화, 인라인 데이터, bigalloc, 빠른 커밋(fast commit) 저널은 지원하지 않는다. CramFS는 리틀 엔디언, 4 KiB 페이지, 표준 블록 포인터만 지원한다.
 - 파티션이 있는 이미지(512바이트 섹터의 MBR과 GPT, 논리 파티션 포함)는 partition-번호 폴더에 파티션별 파일을 보여준다. 모르는 파일 시스템은 partition-번호.img로 꺼낸다.
 - 가상 디스크와 Android Sparse v1은 안의 파일을 보여준다. 모르는 파일 시스템이면 .raw 한 개로 풀며, 이때 출력 폴더에 가상 용량만큼 여유 공간이 필요하다. VHD 고정·동적, VDI 1.1, QCOW2 v2·v3, VMDK monolithicSparse의 독립형 기본 이미지를 지원한다. 부모 이미지, 암호화, 압축 클러스터, VHDX는 지원하지 않는다. 최대 2 TiB이며 블록 수와 조각 수도 제한한다.

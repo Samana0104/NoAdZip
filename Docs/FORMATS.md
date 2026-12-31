@@ -17,9 +17,11 @@
 | Programs | Windows PE (exe, dll, sys, ocx, scr and others), Linux ELF (so, ko, o, files without an extension), macOS Mach-O (dylib, bundle, universal files) |
 | Partitions | MBR, GPT, WIC images using these partition tables |
 | Virtual disks | Android Sparse, VHD, VDI, QCOW2, VMDK |
+| PC games | pak (Quake, Unreal Engine), wad (Doom, Quake, Half-Life), pk3, vpk, gma, bsa, ba2, mpq (also w3x, scx and so on), Unity (assets, bundle, unity3d), pck (Godot), rpa (Ren'Py), xp3 (KiriKiri), rgssad, rgss2a, rgss3a (RPG Maker) |
+| Consoles | nds, dsi, narc, 3ds (cci), cia, cxi, 3dsx, GameCube (gcm, iso, rvz, wia, gcz, ciso), PlayStation and Dreamcast (bin/cue, gdi, chd), PSP (cso, zso, pbp), Xbox and Xbox 360 (xiso) |
 | Older | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx (Amiga), uue |
 
-Also supported: self-extracting archives (zip, 7z, rar and others), split archives, and passwords (AES and ZipCrypto in zip, 7z, rar, alz, egg, ace, arj, arc, dmg, APFS, zpaq).
+Also supported: self-extracting archives (zip, 7z, rar and others), split archives, and passwords (AES and ZipCrypto in zip, 7z, rar, alz, egg, ace, arj, arc, dmg, APFS, zpaq, pak of Unreal Engine).
 
 | | Create (code only for now) |
 |---|---|
@@ -42,6 +44,13 @@ Limits when creating: iso and wim have no password, because the formats do not k
   - Windows: the resources folder has icons and cursors (ico, cur), bitmaps (bmp), strings and version information (txt) and the manifest (xml). Other resources, such as dialogs and menus, are written as they are stored. The sections folder has the sections. The signature and data appended to the file are separate files.
   - Linux and macOS: each section becomes a file. Compressed debug sections are decompressed. A universal file has one folder for each processor.
   - Code stays machine code and is not turned back into source. The original contents of programs packed with UPX, .NET managed resources and the contents of Inno Setup installers are not extracted.
+- Game files give the files inside as they are. Code stays machine code and is not turned back into source.
+  - Unity: items with a name are in a folder for each kind. Textures become png, dds, ktx, astc or crn, in the compression they are stored in. Unity stores them upside down, so textures other than png may look flipped. Sounds keep their format, such as fsb, and items without a common format, such as meshes, are .dat files. The original files are in the files folder.
+  - Unreal Engine: enter the AES key (Base64 or hexadecimal) as the password. Files compressed with Oodle and the newer containers (utoc, ucas) cannot be extracted.
+  - mpq: without a file list, numbers are used as names, and some encrypted files that need their name cannot be extracted. Patch files are unsupported.
+  - Nintendo DS and 3DS: narc, LZ10 and LZ11 files inside are unpacked too. Encrypted 3DS files and Wii discs are not extracted, because they need the keys of the console. The same goes for encrypted Godot pck and PSP pbp files.
+  - CDs: if a cue or gdi is next to a bin, opening the bin also gives the separate tracks. Music tracks become wav files. XA sound and video files of the PlayStation come out as whole sectors of 2352 bytes.
+  - Only version 5 of chd is supported, without parent files.
 - EXT supports volumes with direct and indirect blocks or extents. If a volume was not shut down cleanly, the changes in its journal are included, and the file itself stays as it is. Encryption, inline data, bigalloc and fast commit journals are unsupported. CramFS supports little-endian images with 4 KiB pages and standard block pointers.
 - Images with partitions (MBR with logical partitions, GPT, 512-byte sectors) show the files of each partition in partition-N. A partition with an unknown file system comes out as partition-N.img.
 - Virtual disks and Android Sparse v1 show the files inside. If the file system is unknown, they produce one .raw file, which needs free space for the full virtual disk. Supported layouts include fixed and dynamic VHD, VDI 1.1, QCOW2 v2/v3 and monolithicSparse VMDK. No backing files, encryption, compressed clusters or VHDX. The size limit is 2 TiB with additional block and fragmentation limits.

@@ -12,6 +12,15 @@ You need Qt 6.12 (Widgets), CMake 3.25 or later, and Ninja. On Windows, install 
 
 On Linux and macOS, add a prefix to the preset name: `linux-debug`, `linux-dist`, `macos-release`, and so on. Linux was tested on Ubuntu 24.04 (all tests pass). macOS is only built by GitHub Actions. The macOS release presets make one app for Intel and Apple silicon. `clang-debug` builds with Clang on Windows.
 
+Two more presets for Linux build the app and the tests with checks of the compiler:
+
+| Preset | Finds |
+|---|---|
+| `linux-asan` | Wrong memory access and undefined behavior (ASan, UBSan) |
+| `linux-tsan` | Data races between threads (TSan) |
+
+`linux-tsan` needs a Qt that was built with `-sanitize thread`. With the normal Qt it reports many races that do not exist, because it cannot see the locks inside Qt. Install that Qt to `<folder>/<version>/gcc_64` and set `QT_ROOT` to `<folder>`. If the programs stop with `unexpected memory mapping`, put `setarch -R` before the `cmake` and `ctest` commands.
+
 The presets find the newest installed Qt and its matching compiler automatically. If Qt is not in a default location (`C:/Qt` to `F:/Qt`, or `~/Qt`), set the `QT_ROOT` environment variable to the Qt folder. In VSCode, choose a preset with `CMake: Select Configure Preset`.
 
 `build/debug` and `build/release` do not include the Qt DLLs, so start them from VSCode. To run the app by double-clicking, use `build/dist`.

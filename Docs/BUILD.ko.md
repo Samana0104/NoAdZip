@@ -12,6 +12,15 @@ Qt 6.12 (Widgets), CMake 3.25 이상, Ninja가 필요하다. Windows에서는 Qt
 
 리눅스와 맥에서는 `linux-debug`, `linux-dist`, `macos-release`처럼 앞에 OS 이름을 붙인다. 리눅스는 Ubuntu 24.04에서 테스트를 모두 통과했다. 맥은 GitHub Actions에서 빌드만 한다. 맥의 release와 dist는 인텔과 애플 실리콘에서 모두 실행되는 앱 하나를 만든다. `clang-debug`는 Windows에서 Clang으로 빌드한다.
 
+리눅스에는 앱과 테스트를 컴파일러의 검사 기능과 함께 빌드하는 프리셋이 두 개 더 있다.
+
+| 프리셋 | 찾는 것 |
+|---|---|
+| `linux-asan` | 잘못된 메모리 접근과 정의되지 않은 동작(ASan, UBSan) |
+| `linux-tsan` | 스레드 사이의 데이터 레이스(TSan) |
+
+`linux-tsan`에는 `-sanitize thread`로 빌드한 Qt가 필요하다. 보통 Qt로 실행하면 Qt 안의 잠금을 알아보지 못해서 실제로는 없는 레이스를 많이 보고한다. 그 Qt를 `<폴더>/<버전>/gcc_64`에 설치하고 `QT_ROOT`를 `<폴더>`로 지정한다. `unexpected memory mapping` 오류로 멈추면 `cmake`와 `ctest` 명령 앞에 `setarch -R`을 붙인다.
+
 프리셋은 설치된 Qt 중 가장 높은 버전과 그에 맞는 컴파일러를 자동으로 찾는다. Qt가 기본 위치(`C:/Qt`~`F:/Qt`, `~/Qt`)에 없으면 환경 변수 `QT_ROOT`에 Qt 폴더를 적는다. VSCode에서는 `CMake: Select Configure Preset`에서 프리셋을 고른다.
 
 `build/debug`와 `build/release`에는 Qt DLL이 없으므로 VSCode에서 실행한다. 더블클릭으로 실행하려면 `build/dist`를 쓴다.

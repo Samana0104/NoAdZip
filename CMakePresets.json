@@ -83,6 +83,24 @@
       }
     },
     {
+      "name": "linux-asan",
+      "displayName": "Linux ASan and UBSan",
+      "inherits": "linux-debug",
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer",
+        "CMAKE_CXX_FLAGS_DEBUG": "-O1 -g"
+      }
+    },
+    {
+      "name": "linux-tsan",
+      "displayName": "Linux TSan",
+      "inherits": "linux-debug",
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+        "CMAKE_CXX_FLAGS_DEBUG": "-O1 -g"
+      }
+    },
+    {
       "name": "linux-release",
       "displayName": "Linux Release",
       "inherits": "linux",
@@ -173,6 +191,18 @@
       "displayName": "Linux Debug",
       "inherits": "linux",
       "configurePreset": "linux-debug"
+    },
+    {
+      "name": "linux-asan",
+      "displayName": "Linux ASan and UBSan",
+      "inherits": "linux",
+      "configurePreset": "linux-asan"
+    },
+    {
+      "name": "linux-tsan",
+      "displayName": "Linux TSan",
+      "inherits": "linux",
+      "configurePreset": "linux-tsan"
     },
     {
       "name": "linux-release",
@@ -285,6 +315,21 @@
       "configurePreset": "linux-debug"
     },
     {
+      "name": "linux-asan",
+      "displayName": "Linux ASan and UBSan",
+      "inherits": "linux",
+      "configurePreset": "linux-asan",
+      "environment": {
+        "UBSAN_OPTIONS": "print_stacktrace=1"
+      }
+    },
+    {
+      "name": "linux-tsan",
+      "displayName": "Linux TSan",
+      "inherits": "linux",
+      "configurePreset": "linux-tsan"
+    },
+    {
       "name": "macos-debug",
       "displayName": "macOS Debug",
       "inherits": "macos",
@@ -341,6 +386,32 @@
         {
           "type": "build",
           "name": "linux-debug"
+        }
+      ]
+    },
+    {
+      "name": "linux-asan",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-asan"
+        },
+        {
+          "type": "build",
+          "name": "linux-asan"
+        }
+      ]
+    },
+    {
+      "name": "linux-tsan",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-tsan"
+        },
+        {
+          "type": "build",
+          "name": "linux-tsan"
         }
       ]
     },

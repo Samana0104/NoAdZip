@@ -14,6 +14,7 @@
 | 파일 시스템 | ext2, ext3, ext4, CramFS, NTFS, HFS+, APFS |
 | 백업 | zpaq |
 | 데이터베이스 | SQLite(db, db3, sqlite, sqlite3) |
+| 문서 | hwp, hwpx, doc, xls, ppt(와 dot, xlt, pps, pot), docx, xlsx, pptx, rtf |
 | 실행 파일 | Windows PE(exe, dll, sys, ocx, scr 등), 리눅스 ELF(so, ko, o, 확장자 없는 파일), 맥 Mach-O(dylib, bundle, 유니버설 포함) |
 | 파티션 | MBR, GPT, 위 파티션 표를 쓰는 WIC 이미지 |
 | 가상 디스크 | Android Sparse, VHD, VDI, QCOW2, VMDK |
@@ -21,7 +22,7 @@
 | 게임기 | nds, dsi, narc, 3ds(cci), cia, cxi, 3dsx, GameCube(gcm, iso, rvz, wia, gcz, ciso), PlayStation과 Dreamcast(bin/cue, gdi, chd), PSP(cso, zso, pbp), Xbox와 Xbox 360(xiso) |
 | 옛 형식 | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx(아미가), uue |
 
-자동 풀림 파일(zip, 7z, rar 등), 분할 압축, 암호(zip의 AES와 ZipCrypto, 7z, rar, alz, egg, ace, arj, arc, dmg, APFS, zpaq, Unreal Engine의 pak)도 지원한다.
+자동 풀림 파일(zip, 7z, rar 등), 분할 압축, 암호(zip의 AES와 ZipCrypto, 7z, rar, alz, egg, ace, arj, arc, dmg, APFS, zpaq, Unreal Engine의 pak, 워드·엑셀·파워포인트 문서)도 지원한다.
 
 | | 만들기 (아직 코드만) |
 |---|---|
@@ -44,6 +45,12 @@
   - Windows: resources 폴더에 아이콘과 커서(ico, cur), 비트맵(bmp), 문자열과 버전 정보(txt), 매니페스트(xml)를 넣고, 대화 상자와 메뉴 같은 나머지 리소스는 원본 그대로 꺼낸다. sections 폴더에는 섹션을, 그 밖에 서명과 파일 끝에 붙은 데이터를 꺼낸다.
   - 리눅스와 맥: 섹션마다 파일을 만든다. 압축된 디버그 섹션은 풀어 준다. 유니버설 파일은 프로세서마다 폴더를 나눈다.
   - 코드는 기계어 그대로이며 소스로 되돌리지 않는다. UPX로 압축된 프로그램의 원래 내용, .NET의 관리 리소스, Inno Setup 설치 파일의 내용은 풀지 않는다.
+- 문서에서는 글과 그림, 첨부 파일을 꺼낸다. 글꼴, 표 모양, 쪽 배치는 되살리지 않는다.
+  - hwp, doc, rtf는 본문을 document.txt로 꺼낸다. doc와 rtf의 머리글과 메모, doc의 각주는 따로 txt가 된다. ppt는 슬라이드마다 txt 하나와 발표자 노트를, xls는 시트마다 CSV 하나를 만든다. CSV의 수식 칸에는 마지막으로 계산된 값을 넣는다.
+  - 그림은 images, 문서 안에 넣은 다른 문서와 파일은 attachments, 매크로 소스는 macros, 소리는 sounds 폴더에 있다. 문서 파일의 원래 내용은 streams 폴더에 그대로 있다.
+  - docx, xlsx, pptx, hwpx는 zip이라서 안에 든 파일을 그대로 보여주고, 매크로가 있으면 소스를 macros 폴더에 더한다.
+  - 암호가 걸린 hwp는 열지 못한다. 배포용 hwp는 미리보기 글과 그림까지만 꺼낸다. doc, xls, ppt의 암호는 RC4만 지원하고 오래된 XOR 방식은 지원하지 않는다.
+  - 링크의 주소와 글머리 번호는 글에 넣지 않는다. doc의 표에 빈칸이 있으면 줄이 나뉠 수 있다. Word 2, Excel 4, PowerPoint 95와 그 이전 버전, hwp 3.0은 지원하지 않는다.
 - 게임 파일은 안에 든 파일을 그대로 꺼낸다. 코드는 기계어 그대로이고 소스로 되돌리지 않는다.
   - Unity: 이름이 있는 항목을 종류별 폴더에 넣는다. 텍스처는 저장된 압축 방식 그대로 png, dds, ktx, astc, crn이 되며, Unity가 위아래를 뒤집어 저장하므로 png가 아닌 텍스처는 뒤집혀 보일 수 있다. 소리는 fsb 등 원래 형식이고, 메시처럼 바꿀 형식이 없는 항목은 .dat이다. 원본 파일은 files 폴더에 있다.
   - Unreal Engine: 암호 칸에 AES 키(Base64 또는 16진수)를 넣는다. Oodle로 압축한 파일과 새 형식(utoc, ucas)은 풀지 못한다.

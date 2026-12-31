@@ -17,7 +17,7 @@ Get the alpha from [Releases](https://github.com/Samana0104/NoAdZip/releases): W
 
 <p align="center"><img src="Docs/Images/formats-en.svg" width="880" alt="Formats that NoAdZip can open, such as zip, 7z, rar, tar, iso, alz, egg, exe, SQLite and game files. The full list is in Docs/FORMATS.md."></p>
 
-It also takes apart programs (exe, dll, ELF, Mach-O) into icons, texts and sections, and turns SQLite databases into CSV files. It also opens the files of games and engines, such as Unity, Unreal Engine, Godot, Nintendo DS and GameCube.
+It also takes apart programs (exe, dll, ELF, Mach-O) into icons, texts and sections, and turns SQLite databases into CSV files. It also opens the files of games and engines, such as Unity, Unreal Engine, Godot, Nintendo DS and GameCube. From documents (hwp, doc, xls, ppt, rtf) it takes the text, pictures, sheets and macros.
 
 All compression methods are implemented in this repository, without external libraries. See [FORMATS.md](Docs/FORMATS.md) for details and limits.
 

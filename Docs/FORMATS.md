@@ -14,6 +14,7 @@
 | File systems | ext2, ext3, ext4, CramFS, NTFS, HFS+, APFS |
 | Backup | zpaq |
 | Databases | SQLite (db, db3, sqlite, sqlite3) |
+| Documents | hwp, hwpx, doc, xls, ppt (also dot, xlt, pps, pot), docx, xlsx, pptx, rtf |
 | Programs | Windows PE (exe, dll, sys, ocx, scr and others), Linux ELF (so, ko, o, files without an extension), macOS Mach-O (dylib, bundle, universal files) |
 | Partitions | MBR, GPT, WIC images using these partition tables |
 | Virtual disks | Android Sparse, VHD, VDI, QCOW2, VMDK |
@@ -21,7 +22,7 @@
 | Consoles | nds, dsi, narc, 3ds (cci), cia, cxi, 3dsx, GameCube (gcm, iso, rvz, wia, gcz, ciso), PlayStation and Dreamcast (bin/cue, gdi, chd), PSP (cso, zso, pbp), Xbox and Xbox 360 (xiso) |
 | Older | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx (Amiga), uue |
 
-Also supported: self-extracting archives (zip, 7z, rar and others), split archives, and passwords (AES and ZipCrypto in zip, 7z, rar, alz, egg, ace, arj, arc, dmg, APFS, zpaq, pak of Unreal Engine).
+Also supported: self-extracting archives (zip, 7z, rar and others), split archives, and passwords (AES and ZipCrypto in zip, 7z, rar, alz, egg, ace, arj, arc, dmg, APFS, zpaq, pak of Unreal Engine, documents of Word, Excel and PowerPoint).
 
 | | Create (code only for now) |
 |---|---|
@@ -44,6 +45,12 @@ Limits when creating: iso and wim have no password, because the formats do not k
   - Windows: the resources folder has icons and cursors (ico, cur), bitmaps (bmp), strings and version information (txt) and the manifest (xml). Other resources, such as dialogs and menus, are written as they are stored. The sections folder has the sections. The signature and data appended to the file are separate files.
   - Linux and macOS: each section becomes a file. Compressed debug sections are decompressed. A universal file has one folder for each processor.
   - Code stays machine code and is not turned back into source. The original contents of programs packed with UPX, .NET managed resources and the contents of Inno Setup installers are not extracted.
+- Documents give their text, pictures and attached files. Fonts, the look of tables and the layout of pages are not restored.
+  - The text of hwp, doc and rtf is in document.txt. Headers and comments of doc and rtf, and footnotes of doc, are separate txt files. A ppt has one txt for each slide, and one for its notes. An xls has one CSV file for each sheet, where formulas have the last value that was calculated.
+  - Pictures are in the folder images, documents and files inside the document in attachments, the source of macros in macros, and sounds in sounds. The original parts of the file are in the folder streams.
+  - docx, xlsx, pptx and hwpx are zip files, so the files inside are shown as they are. If there are macros, their source is added in the folder macros.
+  - An hwp with a password cannot be opened. An hwp for distribution only gives the preview text and the pictures. For doc, xls and ppt, passwords work with RC4, but not with the older XOR method.
+  - Addresses of links and the numbers of lists are not part of the text. An empty cell in a table of a doc can split its row. Word 2, Excel 4, PowerPoint 95 and anything older, and hwp 3.0 are unsupported.
 - Game files give the files inside as they are. Code stays machine code and is not turned back into source.
   - Unity: items with a name are in a folder for each kind. Textures become png, dds, ktx, astc or crn, in the compression they are stored in. Unity stores them upside down, so textures other than png may look flipped. Sounds keep their format, such as fsb, and items without a common format, such as meshes, are .dat files. The original files are in the files folder.
   - Unreal Engine: enter the AES key (Base64 or hexadecimal) as the password. Files compressed with Oodle and the newer containers (utoc, ucas) cannot be extracted.

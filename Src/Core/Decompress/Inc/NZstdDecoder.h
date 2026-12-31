@@ -16,7 +16,8 @@ class NZstdDecoder final : public NWindowDecoder
 public:
     static constexpr quint32 MAGIC = 0xFD2FB528;
 
-    explicit NZstdDecoder(NInputPtr input);
+    // hasHelpers: false if other threads are already busy with other parts of the same file
+    explicit NZstdDecoder(NInputPtr input, bool hasHelpers = true);
 
 protected:
     void Decode() override;

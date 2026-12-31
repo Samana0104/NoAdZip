@@ -14,7 +14,7 @@ public:
     // Runs on any thread. Exceptions come out of TakeFirst.
     using NWork = std::function<TResult()>;
 
-    // maxCount: how much work can wait at the same time
+    // maxCount: how much work can wait at the same time. With 0, the owner does all of it.
     explicit NAheadQueue(size_t maxCount)
         : maxCount(maxCount)
     {
@@ -100,7 +100,7 @@ private:
     // Tasks for which there was no thread the last time
     void StartWaiting()
     {
-        while(this->startedCount < this->tasks.size())
+        while(this->startedCount < std::min(this->tasks.size(), this->maxCount))
         {
             const NTaskPtr& task = this->tasks[this->startedCount];
             task->isStarted = NSpareThreads::TryStart([task]

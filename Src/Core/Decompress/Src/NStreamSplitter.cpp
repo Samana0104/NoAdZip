@@ -3,12 +3,13 @@
 #include <QtEndian>
 
 #include "NArchiveError.h"
-#include "NBlockSource.h"
 #include "NByteParser.h"
 #include "NBzip2Splitter.h"
 #include "NCrc32.h"
 #include "NFileSource.h"
 #include "NLzma2Decoder.h"
+#include "NPartSource.h"
+#include "NSpareThreads.h"
 #include "NXzDecoder.h"
 #include "NZstdDecoder.h"
 
@@ -290,32 +291,48 @@ NBlockRanges Find(const TFinder& finder, const NFileReader& file, const NPackedR
     return blocks;
 }
 
+// Throws DAMAGED if a block does not have the size that the file says.
+class NSizeCheck final : public NByteSource
+{
+public:
+    NSizeCheck(NSourcePtr source, quint64 size)
+        : source(std::move(source))
+        , leftSize(size)
+    {
+    }
+
+    [[nodiscard]] size_t Read(quint8* out, size_t size) override
+    {
+        const size_t count = this->source->Read(out, size);
+        if(count > this->leftSize || (count == 0 && this->leftSize > 0))
+        {
+            ThrowDamaged();
+        }
+        this->leftSize -= count;
+        return count;
+    }
+
+private:
+    NSourcePtr source;
+    quint64 leftSize;
+};
+
 // open: builds the decoder for one block
 template <typename TOpen>
 NSourcePtr JoinBlocks(NBlockRanges blocks, bool isSizeExact, TOpen open)
 {
-    constexpr size_t FIRST_SIZE = 1024 * 1024;
     const quint64 blockSize = std::ranges::max_element(blocks, {}, &NBlockRange::size)->size;
     const quint64 count = blocks.size();
-    return std::make_unique<NBlockSource>(count, blockSize, [blocks = std::move(blocks), isSizeExact, open](quint64 index)
-                                          {
-                                              const NBlockRange& range = blocks[index];
-                                              const NSourcePtr source = open(range);
-                                              NBlockSource::NBlock data(isSizeExact ? static_cast<size_t>(range.size) : FIRST_SIZE);
-                                              size_t size = source->ReadFully(data.data(), data.size());
-                                              while(!isSizeExact && size == data.size())
-                                              {
-                                                  data.resize(size * 2);
-                                                  size += source->ReadFully(data.data() + size, data.size() - size);
-                                              }
-                                              quint8 extra = 0;
-                                              if((isSizeExact && size != data.size()) || source->Read(&extra, 1) != 0)
-                                              {
-                                                  ThrowDamaged();
-                                              }
-                                              data.resize(size);
-                                              return data;
-                                          });
+    return std::make_unique<NPartSource>(count, blockSize, [blocks = std::move(blocks), isSizeExact, open](quint64 index)
+                                         {
+                                             const NBlockRange& range = blocks[index];
+                                             NSourcePtr source = open(range);
+                                             if(isSizeExact)
+                                             {
+                                                 source = std::make_unique<NSizeCheck>(std::move(source), range.size);
+                                             }
+                                             return source;
+                                         });
 }
 
 }
@@ -335,7 +352,13 @@ NSourcePtr NStreamSplitter::Open(NPackerKind kind, const NFileReaderPtr& file, c
         blocks = Find(FindZstdFrames, *file, range);
         if(!blocks.empty())
         {
-            source = JoinBlocks(std::move(blocks), false, openPacker);
+            // Enough frames keep all threads busy. Then more threads for each frame would only cost time.
+            const bool hasHelpers = blocks.size() < NSpareThreads::GetMaxCount() / 2;
+            source = JoinBlocks(std::move(blocks), false, [file, range, hasHelpers](const NBlockRange& block)
+                                {
+                                    NSourcePtr decoder = std::make_unique<NZstdDecoder>(MakeInput(std::make_unique<NFileSource>(file, range.offset + block.packed.offset, block.packed.size)), hasHelpers);
+                                    return decoder;
+                                });
         }
         break;
     case NPackerKind::LZIP:

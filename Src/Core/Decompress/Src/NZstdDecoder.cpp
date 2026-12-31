@@ -14,10 +14,10 @@ constexpr NZstdBlock::NOffsets FIRST_OFFSETS{ 1, 4, 8 };
 
 }
 
-NZstdDecoder::NZstdDecoder(NInputPtr input)
+NZstdDecoder::NZstdDecoder(NInputPtr input, bool hasHelpers)
     : NWindowDecoder(MIN_HISTORY, NZstdBlock::MAX_SIZE)
     , input(std::move(input))
-    , steps(MAX_AHEAD)
+    , steps(hasHelpers ? MAX_AHEAD : 0)
 {
 }
 

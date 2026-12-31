@@ -136,5 +136,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd out && sha256sum * > SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --prerelease --title "NoAdZip ${GITHUB_REF_NAME#v}" --notes-file .github/RELEASE_NOTES.md
+          publish()
+          {
+            ls -l out && (cd out && sha256sum * > SHA256SUMS.txt) &&
+              gh release create "$GITHUB_REF_NAME" out/* --verify-tag --prerelease --title "NoAdZip ${GITHUB_REF_NAME#v}" --notes-file .github/RELEASE_NOTES.md
+          }
+          if ! message=$(publish 2>&1); then
+            echo "::error::${message//$'\n'/%0A}"
+            exit 1
+          fi
+          echo "$message"

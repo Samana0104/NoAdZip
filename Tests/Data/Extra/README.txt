@@ -20,3 +20,20 @@ Raw input for disk.* and system.sparse (Python byte expression)
 system.sparse      Android img2simg, checked with simg2img
 disk.*             qemu-img convert -f raw -O FORMAT, using qcow2, vdi, vmdk and vpc (VHD)
                    Expected bytes from qemu-img convert -O raw, including VHD geometry padding.
+
+Files for bwt/mixed/stream.zpaq, setup-*, tree.ntfs, wof.ntfs and zisofs.iso
+  hello.txt, empty, sub/note.txt as above, sub/lines.txt (1000 lines "line N of the sample text"),
+  sub/noise.bin (SHA-256 of the numbers 0 to 79), and a file with a long Korean name
+bwt/mixed.zpaq     zpaq 7.15 add with -m2 and -m5
+stream.zpaq        zpaq 7.15 add with -ms4,0ci1,1,1m (without fragments and index)
+updates.zpaq       zpaq 7.15 add with -m1, and again with -m3 after a file was changed, one deleted and one added
+setup-*.exe        makensis 3.09: zlib and Unicode, bzip2 /SOLID and ANSI, lzma /SOLID and Unicode. Compared with 7-Zip.
+tree.ntfs          mkntfs -C (LZNT1), filled through ntfs-3g, with a hard link and a sparse file. Compared with ntfs-3g.
+wof.ntfs           mkntfs, with lines.txt four times as Windows CompactOS stores it: XPRESS 4K, LZX, XPRESS 8K and 16K.
+                   The packed data was made by wimlib (wimcapture --chunk-size).
+zisofs.iso         mkzftree and genisoimage -R -z
+udf-*              mkudffs -r 0x0201 with -m cdr (VAT), cdrw (sparing table) and hd (sectors of 512 and 4096 bytes).
+                   A script added hello.txt and data.bin, and moved one packet of the cdrw image to its spare area.
+mini.dmg           A small HFS+ volume from a script, because no tool for this system writes these files: fragments, hard links,
+                   a symbolic link, and packed files (zlib, LZVN and LZFSE). The lzfse tool of Apple packed the data.
+                   Its chunks use all methods of UDIF: ADC, zlib, bzip2, LZFSE, xz, and stored.

@@ -43,8 +43,9 @@ void NPackTest::Folder_data()
     const QStringList suffixes = NArchiveRunner().GetPackSuffixes();
     for(const QString& suffix : suffixes)
     {
-        const bool canEncrypt = suffix == QLatin1StringView("zip") || suffix == QLatin1StringView("7z");
-        if(!canEncrypt && !suffix.startsWith(QLatin1Char('t')))
+        const bool canEncrypt = suffix.startsWith(QLatin1StringView("zip")) || suffix == QLatin1StringView("7z");
+        const bool isStream = QStringList{ QStringLiteral("gz"), QStringLiteral("bz2"), QStringLiteral("xz"), QStringLiteral("zst"), QStringLiteral("lz4"), QStringLiteral("lz") }.contains(suffix);
+        if(isStream)
         {
             continue; // holds a single file
         }
@@ -114,7 +115,7 @@ void NPackTest::KeepsTimes()
 {
     const QString path = QStringLiteral("readme.txt");
     const QDateTime expected = QFileInfo(this->source.filePath(path)).lastModified();
-    for(const QString& suffix : { QStringLiteral("zip"), QStringLiteral("7z"), QStringLiteral("tar"), QStringLiteral("tar.zst"), QStringLiteral("gz") })
+    for(const QString& suffix : { QStringLiteral("zip"), QStringLiteral("7z"), QStringLiteral("tar"), QStringLiteral("tar.zst"), QStringLiteral("gz"), QStringLiteral("zipx"), QStringLiteral("iso"), QStringLiteral("wim"), QStringLiteral("alz"), QStringLiteral("egg") })
     {
         const QTemporaryDir dir;
         const QString archivePath = dir.filePath(QStringLiteral("readme.txt.") + suffix);

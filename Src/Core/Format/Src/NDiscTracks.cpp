@@ -1,6 +1,5 @@
 #include "NDiscTracks.h"
 
-#include "NByteBuilder.h"
 #include "NCdSector.h"
 #include "NFileSource.h"
 #include "NGamePack.h"
@@ -8,6 +7,7 @@
 #include "NJoinedSource.h"
 #include "NMemorySource.h"
 #include "NNestedReader.h"
+#include "NSoundFiles.h"
 
 namespace NoAdZip
 {
@@ -18,12 +18,6 @@ namespace
 constexpr quint32 SHORT_SIZE = 2336;
 
 using NTracks = std::shared_ptr<const std::vector<NDiscTrack>>;
-
-[[nodiscard]] QString GetTrackName(const NDiscTrack& track)
-{
-    const QString name = QStringLiteral("track-%1").arg(track.number, 2, 10, QLatin1Char('0'));
-    return name;
-}
 
 // Reads the same part of each sector: all of it, or only the data. Sectors that are not in the image are zero.
 [[nodiscard]] NFileReaderPtr MakeView(const NFileReaderPtr& file, const NTracks& tracks, quint64 firstSector, bool isWhole)
@@ -90,30 +84,6 @@ using NTracks = std::shared_ptr<const std::vector<NDiscTrack>>;
     return view;
 }
 
-[[nodiscard]] QByteArray MakeWavHeader(quint32 size)
-{
-    constexpr quint32 HEADER_SIZE = 36; // without the first two fields
-    constexpr quint32 FORMAT_SIZE = 16;
-    constexpr quint16 PLAIN = 1;
-    constexpr quint16 CHANNELS = 2;
-    constexpr quint32 RATE = 44100;
-    constexpr quint16 SAMPLE_SIZE = 2;
-    NByteBuilder header;
-    header.AddBytes(QByteArrayLiteral("RIFF"));
-    header.AddLe(HEADER_SIZE + size);
-    header.AddBytes(QByteArrayLiteral("WAVEfmt "));
-    header.AddLe(FORMAT_SIZE);
-    header.AddLe(PLAIN);
-    header.AddLe(CHANNELS);
-    header.AddLe(RATE);
-    header.AddLe(RATE * CHANNELS * SAMPLE_SIZE);
-    header.AddLe(static_cast<quint16>(CHANNELS * SAMPLE_SIZE));
-    header.AddLe(static_cast<quint16>(SAMPLE_SIZE * 8));
-    header.AddBytes(QByteArrayLiteral("data"));
-    header.AddLe(size);
-    return QByteArray(reinterpret_cast<const char*>(header.GetBytes().data()), static_cast<qsizetype>(header.GetBytes().size()));
-}
-
 // The sound of a track, without what images store between the sectors
 class NSoundSource final : public NByteSource
 {
@@ -170,9 +140,9 @@ private:
 void AddSound(NPackedReader& reader, const NFileReaderPtr& file, const NDiscTrack& track)
 {
     const quint64 size = (track.count - track.pauseCount) * NCdSector::SIZE;
-    const QByteArray header = MakeWavHeader(static_cast<quint32>(size));
+    const QByteArray header = NSoundFiles::MakeWavHead(NSoundFormat{}, size);
     NArchiveEntry entry;
-    entry.path = GetTrackName(track) + QStringLiteral(".wav");
+    entry.path = NSoundFiles::GetTrackName(track.number, track.title) + QStringLiteral(".wav");
     entry.size = static_cast<qint64>(size) + header.size();
     const quint64 totalSize = static_cast<quint64>(entry.size);
     reader.AddFile(std::move(entry), totalSize, std::nullopt, [file, track, header, size]
@@ -256,13 +226,13 @@ NArchiveReaderPtr NDiscTracks::Open(const NFileReaderPtr& file, std::vector<NDis
         else if(!isDreamcast || track.start < HIGH_DENSITY_START)
         {
             // Some consoles have no file system. On a Dreamcast disc, the last track belongs to the third one.
-            NGamePack::AddStored(*others, MakeView(file, shared, 0, false), GetTrackName(track) + QStringLiteral(".bin"), { firstSector * NCdSector::DATA_SIZE, (track.count - track.pauseCount) * NCdSector::DATA_SIZE });
+            NGamePack::AddStored(*others, MakeView(file, shared, 0, false), NSoundFiles::GetTrackName(track.number, track.title) + QStringLiteral(".bin"), { firstSector * NCdSector::DATA_SIZE, (track.count - track.pauseCount) * NCdSector::DATA_SIZE });
         }
     }
     auto result = std::make_unique<NNestedReader>();
     for(const NVolume& volume : volumes)
     {
-        const QString prefix = volumes.size() > 1 ? GetTrackName(volume.track) + QLatin1Char('/') : QString();
+        const QString prefix = volumes.size() > 1 ? NSoundFiles::GetTrackName(volume.track.number, volume.track.title) + QLatin1Char('/') : QString();
         result->Add(NIsoParser(volume.view, volume.wholeView).Parse(), [prefix](const QString& path)
                     {
                         const QString newPath = prefix + path;

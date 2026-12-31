@@ -23,17 +23,22 @@
 #include "NBlendFormat.h"
 #include "NBlitzFormat.h"
 #include "NCabFormat.h"
+#include "NCafFormat.h"
 #include "NCdFormat.h"
+#include "NCdrdaoFormat.h"
 #include "NChdFormat.h"
 #include "NChmFormat.h"
+#include "NCloneCdFormat.h"
 #include "NColladaFormat.h"
 #include "NCompoundFormat.h"
 #include "NCpioFormat.h"
 #include "NCramfsFormat.h"
 #include "NCsoFormat.h"
 #include "NDirectXFormat.h"
+#include "NDiscJugglerFormat.h"
 #include "NDmgFormat.h"
 #include "NDracoFormat.h"
+#include "NDsdFormat.h"
 #include "NDxfFormat.h"
 #include "NEggFormat.h"
 #include "NEggWriter.h"
@@ -41,6 +46,7 @@
 #include "NExtFormat.h"
 #include "NFatFormat.h"
 #include "NFbxFormat.h"
+#include "NFlacFormat.h"
 #include "NGameCubeFormat.h"
 #include "NGltfFormat.h"
 #include "NGodotFormat.h"
@@ -52,17 +58,23 @@
 #include "NIsoFormat.h"
 #include "NIsoWriter.h"
 #include "NLightwaveFormat.h"
+#include "NLossyFormat.h"
 #include "NLzhFormat.h"
 #include "NMachFormat.h"
 #include "NMd5Format.h"
+#include "NMediaDescriptorFormat.h"
 #include "NMikuFormat.h"
 #include "NMilkshapeFormat.h"
+#include "NMonkeyFormat.h"
+#include "NMp4Format.h"
 #include "NMpqFormat.h"
 #include "NNarcFormat.h"
+#include "NNeroFormat.h"
 #include "NNintendoDsFormat.h"
 #include "NNsisFormat.h"
 #include "NNtfsFormat.h"
 #include "NOffFormat.h"
+#include "NOggFormat.h"
 #include "NOgreFormat.h"
 #include "NOpenGexFormat.h"
 #include "NPartitionFormat.h"
@@ -77,6 +89,8 @@
 #include "NRpgMakerFormat.h"
 #include "NRpmFormat.h"
 #include "NRtfFormat.h"
+#include "NSacdFormat.h"
+#include "NShortenFormat.h"
 #include "NSourceFormat.h"
 #include "NSqliteFormat.h"
 #include "NSquashFormat.h"
@@ -87,6 +101,7 @@
 #include "NStreamWriter.h"
 #include "NTarFormat.h"
 #include "NTarWriter.h"
+#include "NTtaFormat.h"
 #include "NUnityFormat.h"
 #include "NUnrealFormat.h"
 #include "NUsdFormat.h"
@@ -94,6 +109,8 @@
 #include "NValveTextFormat.h"
 #include "NVirtualDiskFormat.h"
 #include "NVoxelFormat.h"
+#include "NWaveFormat.h"
+#include "NWavpackFormat.h"
 #include "NWimFormat.h"
 #include "NWimWriter.h"
 #include "NX3dFormat.h"
@@ -129,10 +146,15 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<N3dsFormat>());
     hub.AddFormat(std::make_unique<NGameCubeFormat>());
     hub.AddFormat(std::make_unique<NChdFormat>());
+    hub.AddFormat(std::make_unique<NDiscJugglerFormat>());
+    hub.AddFormat(std::make_unique<NNeroFormat>());
+    hub.AddFormat(std::make_unique<NCloneCdFormat>());
+    hub.AddFormat(std::make_unique<NMediaDescriptorFormat>());
     hub.AddFormat(std::make_unique<NCsoFormat>());
     hub.AddFormat(std::make_unique<NPbpFormat>());
     hub.AddFormat(std::make_unique<NXboxDiscFormat>());
     hub.AddFormat(std::make_unique<NCdFormat>());
+    hub.AddFormat(std::make_unique<NCdrdaoFormat>());
     hub.AddFormat(std::make_unique<NRtfFormat>());
     // 3D models
     hub.AddFormat(std::make_unique<NGltfFormat>());
@@ -166,6 +188,19 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NOgreFormat>());
     hub.AddFormat(std::make_unique<NIrrlichtFormat>());
     hub.AddFormat(std::make_unique<NOpenGexFormat>());
+    // Sound
+    hub.AddFormat(std::make_unique<NFlacFormat>());
+    hub.AddFormat(std::make_unique<NMp4Format>());
+    hub.AddFormat(std::make_unique<NTtaFormat>());
+    hub.AddFormat(std::make_unique<NSacdFormat>());
+    hub.AddFormat(std::make_unique<NDsdFormat>());
+    hub.AddFormat(std::make_unique<NShortenFormat>());
+    hub.AddFormat(std::make_unique<NOggFormat>());
+    hub.AddFormat(std::make_unique<NCafFormat>());
+    hub.AddFormat(std::make_unique<NMonkeyFormat>());
+    hub.AddFormat(std::make_unique<NWavpackFormat>());
+    hub.AddFormat(std::make_unique<NWaveFormat>());
+    hub.AddFormat(std::make_unique<NLossyFormat>());
     hub.AddFormat(std::make_unique<N7zFormat>());
     hub.AddFormat(std::make_unique<NCabFormat>());
     hub.AddFormat(std::make_unique<NLzhFormat>());

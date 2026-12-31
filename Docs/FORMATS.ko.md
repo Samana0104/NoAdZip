@@ -16,6 +16,9 @@
 | 데이터베이스 | SQLite(db, db3, sqlite, sqlite3) |
 | 문서 | hwp, hwpx, doc, xls, ppt(와 dot, xlt, pps, pot), docx, xlsx, pptx, rtf |
 | 3D 모델 | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, dae, zae, 3ds, prj, stl, ply, 3mf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl(Quake, Half-Life), md2, md3, abc, off, amf, x3d, x3dv, wrl(VRML 2), ac, ase, b3d, smd, iqm, dxf, mesh.xml(Ogre), irrmesh, ogex, max |
+| 음악 | flac, m4a, m4b, m4r(ALAC, FLAC), ape, wv, tta, shn, ogg, oga(FLAC), caf, wav, w64, aiff, au, dsf, dff |
+| 음반 이미지 | cue(bin, wav, flac, ape 등과 함께), nrg, ccd/img, mds/mdf, cdi, toc(cdrdao), SACD iso |
+| 음악의 표지와 정보만 | mp3, aac, mpc, wma, tak, ofr, opus, spx, ogg(Vorbis), m4a(AAC) |
 | 실행 파일 | Windows PE(exe, dll, sys, ocx, scr 등), 리눅스 ELF(so, ko, o, 확장자 없는 파일), 맥 Mach-O(dylib, bundle, 유니버설 포함) |
 | 파티션 | MBR, GPT, 위 파티션 표를 쓰는 WIC 이미지 |
 | 가상 디스크 | Android Sparse, VHD, VDI, QCOW2, VMDK |
@@ -60,12 +63,17 @@
   - dxf는 글로 된 파일의 면과 선만 꺼낸다. 이진 dxf와 곡면, VRML 1은 지원하지 않는다.
   - 3dm(Rhino)은 저장된 메시만 꺼내고 곡면은 바꾸지 않는다. max(3ds Max)는 안에 든 스트림을 그대로 꺼낸다.
   - c4d, skp, dwg와 Source 엔진의 mdl은 지원하지 않는다.
+- 무손실로 압축된 음악은 wav로 푼다. 원본에 체크섬이 있으면 푼 소리를 검사한다. DSD(dsf, dff, SACD)는 dsf가 된다.
+  - 파일 안에 cue가 있거나 같은 이름의 cue가 옆에 있으면 곡마다 나눈다. 곡 앞의 쉬는 시간은 앞 곡의 끝에 붙는다.
+  - 표지는 cover.jpg처럼 그림 파일로, 제목과 가수 등은 tags.txt로, 가사는 lyrics.txt나 lrc로 꺼낸다. 여러 파일로 된 앨범의 cue를 열면 모든 곡이 한 번에 나온다.
+  - mp3, aac, Vorbis, Opus처럼 소리의 일부를 버리는 방식과 TAK, OptimFROG는 소리로 풀지 않고 표지와 정보만 꺼낸다. MPEG-4 ALS와 MLP(TrueHD)는 지원하지 않는다.
+  - 손실 방식으로 만든 wv는 보정 파일(wvc) 없이 푼다. ape는 3.80 이후 버전을 지원한다. 암호가 걸린 tta는 암호를 넣으면 풀린다.
 - 게임 파일은 안에 든 파일을 그대로 꺼낸다. 코드는 기계어 그대로이고 소스로 되돌리지 않는다.
   - Unity: 이름이 있는 항목을 종류별 폴더에 넣는다. 텍스처는 저장된 압축 방식 그대로 png, dds, ktx, astc, crn이 되며, Unity가 위아래를 뒤집어 저장하므로 png가 아닌 텍스처는 뒤집혀 보일 수 있다. 소리는 fsb 등 원래 형식이고, 메시처럼 바꿀 형식이 없는 항목은 .dat이다. 원본 파일은 files 폴더에 있다.
   - Unreal Engine: 암호 칸에 AES 키(Base64 또는 16진수)를 넣는다. Oodle로 압축한 파일과 새 형식(utoc, ucas)은 풀지 못한다.
   - mpq: 파일 목록이 없으면 이름 대신 번호를 쓰고, 이름을 알아야 풀리는 일부 암호화된 파일은 풀지 못한다. 패치 파일은 지원하지 않는다.
   - 닌텐도 DS와 3DS: 안에 든 narc, LZ10, LZ11 파일까지 푼다. 암호화된 3DS와 Wii는 게임기의 키가 필요해서 풀지 않는다. 암호화된 Godot pck와 PSP의 암호화된 pbp도 마찬가지다.
-  - CD: cue나 gdi가 옆에 있으면 bin만 열어도 트랙을 나눈다. 음악 트랙은 wav가 된다. PlayStation의 XA 소리와 영상 파일은 2352바이트 섹터 그대로 꺼낸다.
+  - CD: 목록 파일(cue, gdi, ccd, mds)이 옆에 있으면 bin, img, mdf만 열어도 트랙을 나눈다. 음악 트랙은 wav가 되고, 이미지에 곡 제목(CD-TEXT)이 있으면 파일 이름에 넣는다. 곡 앞의 쉬는 시간은 넣지 않는다. 암호화된 mdx는 지원하지 않는다. PlayStation의 XA 소리와 영상 파일은 2352바이트 섹터 그대로 꺼낸다.
   - chd는 버전 5만 지원하고, 부모 파일이 따로 있는 chd는 지원하지 않는다.
 - EXT 볼륨에서 직접·간접 블록과 extent를 읽는다. 정상 종료되지 않은 볼륨은 저널의 변경 내용까지 반영해서 읽고, 원본 파일은 바꾸지 않는다. 암호화, 인라인 데이터, bigalloc, 빠른 커밋(fast commit) 저널은 지원하지 않는다. CramFS는 리틀 엔디언, 4 KiB 페이지, 표준 블록 포인터만 지원한다.
 - 파티션이 있는 이미지(512바이트 섹터의 MBR과 GPT, 논리 파티션 포함)는 partition-번호 폴더에 파티션별 파일을 보여준다. 모르는 파일 시스템은 partition-번호.img로 꺼낸다.

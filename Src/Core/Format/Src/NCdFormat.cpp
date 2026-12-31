@@ -1,14 +1,18 @@
 #include "NCdFormat.h"
 
 #include <QFileInfo>
-#include <QMap>
 #include <QRegularExpression>
 
+#include "NAlbumFiles.h"
 #include "NArchiveError.h"
 #include "NCdSector.h"
+#include "NCueSheet.h"
 #include "NDiscTracks.h"
 #include "NGamePack.h"
 #include "NNameDecoder.h"
+#include "NNestedReader.h"
+#include "NTrackFiles.h"
+#include "NWaveFormat.h"
 
 namespace NoAdZip
 {
@@ -44,48 +48,14 @@ constexpr quint64 SECTORS_IN_SECOND = 75;
     return !text.contains(QChar(u'\0')) && text.contains(START) && text.contains(GetGdiLine());
 }
 
-// Joins the files that a list of tracks names. Each file is added once.
-class NTrackFiles final
-{
-public:
-    explicit NTrackFiles(NFileReaderPtr file)
-        : file(std::move(file))
-    {
-    }
-
-    // The file itself, if the list came from a file next to it
-    void AddSelf()
-    {
-        this->parts.insert(QFileInfo(this->file->GetPath()).fileName().toLower(), 0);
-    }
-
-    // Returns the place in the joined file.
-    [[nodiscard]] NExtent Add(const QString& name)
-    {
-        const QString path = NGamePack::GetNeighbor(*this->file, name);
-        const QString key = QFileInfo(path).fileName().toLower();
-        if(!this->parts.contains(key))
-        {
-            this->parts.insert(key, this->file->GetPartCount());
-            this->file->AddPart(path);
-        }
-        const size_t part = this->parts.value(key);
-        const quint64 start = this->file->GetPartStart(part);
-        const quint64 end = part + 1 < this->file->GetPartCount() ? this->file->GetPartStart(part + 1) : this->file->GetSize();
-        return { start, end - start };
-    }
-
-private:
-    NFileReaderPtr file;
-    QMap<QString, size_t> parts;
-};
-
 class NCueParser final
 {
 public:
-    NCueParser(const NFileReaderPtr& file, NTrackFiles& files)
+    // skipped: the files with these numbers belong to somebody else
+    NCueParser(const NFileReaderPtr& file, NTrackFiles& files, std::vector<bool> skipped = {})
         : file(file)
         , files(&files)
+        , skipped(std::move(skipped))
     {
     }
 
@@ -93,6 +63,7 @@ public:
     {
         static const QRegularExpression FILE_LINE(QStringLiteral("^FILE\\s+(?:\"([^\"]+)\"|(.+?))\\s+(\\w+)$"), QRegularExpression::CaseInsensitiveOption);
         static const QRegularExpression TRACK_LINE(QStringLiteral("^TRACK\\s+(\\d+)\\s+([\\w/]+)$"), QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression TITLE_LINE(QStringLiteral("^TITLE\\s+\"?(.*?)\"?$"), QRegularExpression::CaseInsensitiveOption);
         static const QRegularExpression TIME_LINE(QStringLiteral("^(INDEX\\s+(\\d+)|PREGAP|POSTGAP)\\s+(\\d+):(\\d+):(\\d+)$"), QRegularExpression::CaseInsensitiveOption);
         for(const QString& untrimmed : text.split(QLatin1Char('\n')))
         {
@@ -100,6 +71,7 @@ public:
             const QRegularExpressionMatch fileMatch = FILE_LINE.match(line);
             const QRegularExpressionMatch trackMatch = TRACK_LINE.match(line);
             const QRegularExpressionMatch timeMatch = TIME_LINE.match(line);
+            const QRegularExpressionMatch titleMatch = TITLE_LINE.match(line);
             if(fileMatch.hasMatch())
             {
                 OpenFile(fileMatch.captured(1) + fileMatch.captured(2), fileMatch.captured(3).toUpper());
@@ -112,6 +84,10 @@ public:
             {
                 const quint64 seconds = timeMatch.captured(3).toULongLong() * 60 + timeMatch.captured(4).toULongLong();
                 AddTime(timeMatch.captured(1).at(0).toUpper(), timeMatch.captured(2), seconds * SECTORS_IN_SECOND + timeMatch.captured(5).toULongLong());
+            }
+            else if(titleMatch.hasMatch() && this->isInTrack)
+            {
+                (this->hasIndex ? this->current : this->next).title = titleMatch.captured(1);
             }
             else if(line.startsWith(QStringLiteral("REM HIGH-DENSITY AREA"), Qt::CaseInsensitive))
             {
@@ -129,6 +105,12 @@ private:
     void OpenFile(const QString& name, const QString& kind)
     {
         CloseTrack();
+        this->hasFile = this->fileIndex >= this->skipped.size() || !this->skipped[this->fileIndex];
+        this->fileIndex++;
+        if(!this->hasFile)
+        {
+            return;
+        }
         if(!this->isStartFixed)
         {
             this->fileStart = this->discEnd;
@@ -146,7 +128,6 @@ private:
         }
         this->position = this->fileData.offset;
         this->positionSector = 0;
-        this->hasFile = true;
     }
 
     void SkipWavHeader()
@@ -164,10 +145,11 @@ private:
 
     void AddTrack(int number, const QString& kind)
     {
-        if(!this->hasFile)
+        if(this->fileIndex == 0)
         {
             ThrowDamaged();
         }
+        this->isInTrack = this->hasFile;
         this->next = {};
         this->next.number = number;
         this->next.isAudio = kind == QLatin1StringView("AUDIO");
@@ -175,7 +157,6 @@ private:
         const quint32 size = kind.section(QLatin1Char('/'), 1, 1).toUInt();
         this->next.sectorSize = size == 0 ? static_cast<quint32>(NCdSector::SIZE) : size;
         this->next.step = this->next.sectorSize;
-        this->isInTrack = true;
         this->hasIndex = false;
         this->silence = 0;
     }
@@ -236,6 +217,8 @@ private:
 
     NFileReaderPtr file;
     NTrackFiles* files;
+    std::vector<bool> skipped;
+    size_t fileIndex = 0; // of the next one
     std::vector<NDiscTrack> tracks;
     NDiscTrack next;    // seen, but not started
     NDiscTrack current; // its end is not known yet
@@ -279,20 +262,67 @@ private:
 [[nodiscard]] QString FindCue(const NFileReader& file)
 {
     const QFileInfo image(file.GetPath());
-    QString text;
-    for(const QString& path : { image.path() + QLatin1Char('/') + image.completeBaseName() + QStringLiteral(".cue"), image.filePath() + QStringLiteral(".cue") })
+    const QString text = NCueSheet::FindNeighbor(file.GetPath());
+    const bool isRight = text.contains(QLatin1Char('"') + image.fileName() + QLatin1Char('"'), Qt::CaseInsensitive) && IsCue(text);
+    return isRight ? text : QString();
+}
+
+// Which files of the list are sound of its own kind, and not sectors of a CD
+[[nodiscard]] std::vector<bool> FindSounds(const NCueSheet& sheet, const NFileReader& file)
+{
+    constexpr quint32 CD_RATE = 44100;
+    const bool isAlbum = std::ranges::all_of(sheet.tracks, [](const NCueSheet::NTrack& track)
+                                             {
+                                                 return track.kind == QLatin1StringView("AUDIO");
+                                             });
+    std::vector<bool> isSound;
+    for(const NCueSheet::NFile& item : sheet.files)
     {
-        if(text.isEmpty() && QFileInfo::exists(path))
+        const bool isImage = item.kind == QLatin1StringView("BINARY") || item.kind == QLatin1StringView("MOTOROLA");
+        bool isPlain = false;
+        const QString path = NGamePack::GetNeighbor(file, item.name);
+        if(!isImage && !isAlbum && QFileInfo::exists(path))
         {
-            const NFileReader list(path);
-            text = ReadText(list);
-            if(!IsCue(text) || !text.contains(QLatin1Char('"') + image.fileName() + QLatin1Char('"'), Qt::CaseInsensitive))
+            const NFileReader wave(path);
+            if(NWaveFormat().IsMatch(wave))
             {
-                text.clear();
+                const NWaveFormat::NHead head = NWaveFormat::ReadHead(wave);
+                isPlain = head.isWav && head.layout.IsUsual() && head.format.rate == CD_RATE && head.format.GetFrameSize() == NSoundFormat{}.GetFrameSize() && head.format.channels == NSoundFormat{}.channels;
             }
         }
+        isSound.push_back(!isImage && !isPlain);
     }
-    return text;
+    return isSound;
+}
+
+[[nodiscard]] NArchiveReaderPtr OpenCue(const NFileReaderPtr& file, const QString& text, NTrackFiles& files)
+{
+    const NCueSheet sheet = NCueSheet::Parse(text);
+    const std::vector<bool> isSound = FindSounds(sheet, *file);
+    const bool hasSound = std::ranges::find(isSound, true) != isSound.end();
+    const bool hasSectors = std::ranges::find(isSound, false) != isSound.end();
+    NArchiveReaderPtr sectors;
+    if(hasSectors)
+    {
+        sectors = NDiscTracks::Open(file, NCueParser(file, files, isSound).Parse(text));
+    }
+    if(!hasSound)
+    {
+        return sectors;
+    }
+    NArchiveReaderPtr sound = NAlbumFiles::Open(file, sheet, isSound, files);
+    if(!hasSectors)
+    {
+        return sound;
+    }
+    const auto keep = [](const QString& path)
+    {
+        return path;
+    };
+    auto joined = std::make_unique<NNestedReader>();
+    joined->Add(std::move(sectors), keep);
+    joined->Add(std::move(sound), keep);
+    return joined;
 }
 
 }
@@ -311,32 +341,31 @@ bool NCdFormat::IsMatch(const NFileReader& file) const
 
 NArchiveReaderPtr NCdFormat::Open(const NFileReaderPtr& file) const
 {
-    const QString text = ReadText(*file);
     NTrackFiles files(file);
-    std::vector<NDiscTrack> tracks;
-    if(!NDiscTracks::IsRaw(*file))
+    NArchiveReaderPtr reader;
+    const bool isImage = NDiscTracks::IsRaw(*file);
+    const QString text = isImage ? FindCue(*file) : ReadText(*file);
+    if(isImage && !text.isEmpty())
     {
-        tracks = IsCue(text) ? NCueParser(file, files).Parse(text) : ParseGdi(text, files);
+        files.AddSelf();
+    }
+    if(!isImage && !IsCue(text))
+    {
+        reader = NDiscTracks::Open(file, ParseGdi(text, files));
+    }
+    else if(!text.isEmpty())
+    {
+        reader = OpenCue(file, text, files);
     }
     else
     {
-        const QString cue = FindCue(*file);
-        if(!cue.isEmpty())
-        {
-            files.AddSelf();
-            tracks = NCueParser(file, files).Parse(cue);
-        }
-        else
-        {
-            NDiscTrack track;
-            track.number = 1;
-            track.sectorSize = static_cast<quint32>(NCdSector::SIZE);
-            track.step = track.sectorSize;
-            NDiscTracks::SetEnd(track, file->GetSize());
-            tracks.push_back(track);
-        }
+        NDiscTrack track;
+        track.number = 1;
+        track.sectorSize = static_cast<quint32>(NCdSector::SIZE);
+        track.step = track.sectorSize;
+        NDiscTracks::SetEnd(track, file->GetSize());
+        reader = NDiscTracks::Open(file, { track });
     }
-    NArchiveReaderPtr reader = NDiscTracks::Open(file, std::move(tracks));
     return reader;
 }
 

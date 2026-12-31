@@ -16,6 +16,9 @@
 | Databases | SQLite (db, db3, sqlite, sqlite3) |
 | Documents | hwp, hwpx, doc, xls, ppt (also dot, xlt, pps, pot), docx, xlsx, pptx, rtf |
 | 3D models | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, dae, zae, 3ds, prj, stl, ply, 3mf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl (Quake, Half-Life), md2, md3, abc, off, amf, x3d, x3dv, wrl (VRML 2), ac, ase, b3d, smd, iqm, dxf, mesh.xml (Ogre), irrmesh, ogex, max |
+| Music | flac, m4a, m4b, m4r (ALAC, FLAC), ape, wv, tta, shn, ogg, oga (FLAC), caf, wav, w64, aiff, au, dsf, dff |
+| Images of albums | cue (with bin, wav, flac, ape and others), nrg, ccd/img, mds/mdf, cdi, toc (cdrdao), iso of SACDs |
+| Music, only covers and tags | mp3, aac, mpc, wma, tak, ofr, opus, spx, ogg (Vorbis), m4a (AAC) |
 | Programs | Windows PE (exe, dll, sys, ocx, scr and others), Linux ELF (so, ko, o, files without an extension), macOS Mach-O (dylib, bundle, universal files) |
 | Partitions | MBR, GPT, WIC images using these partition tables |
 | Virtual disks | Android Sparse, VHD, VDI, QCOW2, VMDK |
@@ -60,12 +63,17 @@ Limits when creating: iso and wim have no password, because the formats do not k
   - dxf gives the faces and lines of text files only. Binary dxf, curved surfaces and VRML 1 are not supported.
   - 3dm (Rhino) gives the stored meshes only. Curved surfaces are not converted. max (3ds Max) gives the streams inside as they are.
   - c4d, skp, dwg and mdl of the Source engine are not supported.
+- Music that was packed without loss becomes wav files. If the file has a checksum, the sound is checked with it. DSD (dsf, dff, SACD) becomes dsf files.
+  - If there is a cue inside the file, or one with the same name next to it, each track is a file. The pause before a track is at the end of the track before it.
+  - Covers are picture files such as cover.jpg, titles and artists are in tags.txt, and the words of a song are in lyrics.txt or an lrc file. The cue of an album with several files gives all tracks at once.
+  - Methods that drop a part of the sound, such as mp3, aac, Vorbis and Opus, are not decoded, and neither are TAK and OptimFROG. These files give their covers and tags only. MPEG-4 ALS and MLP (TrueHD) are not supported.
+  - Lossy wv files are unpacked without their correction file (wvc). ape works from version 3.80. A tta with a password needs that password.
 - Game files give the files inside as they are. Code stays machine code and is not turned back into source.
   - Unity: items with a name are in a folder for each kind. Textures become png, dds, ktx, astc or crn, in the compression they are stored in. Unity stores them upside down, so textures other than png may look flipped. Sounds keep their format, such as fsb, and items without a common format, such as meshes, are .dat files. The original files are in the files folder.
   - Unreal Engine: enter the AES key (Base64 or hexadecimal) as the password. Files compressed with Oodle and the newer containers (utoc, ucas) cannot be extracted.
   - mpq: without a file list, numbers are used as names, and some encrypted files that need their name cannot be extracted. Patch files are unsupported.
   - Nintendo DS and 3DS: narc, LZ10 and LZ11 files inside are unpacked too. Encrypted 3DS files and Wii discs are not extracted, because they need the keys of the console. The same goes for encrypted Godot pck and PSP pbp files.
-  - CDs: if a cue or gdi is next to a bin, opening the bin also gives the separate tracks. Music tracks become wav files. XA sound and video files of the PlayStation come out as whole sectors of 2352 bytes.
+  - CDs: if the list of the tracks (cue, gdi, ccd, mds) is next to a bin, img or mdf, opening that file also gives the separate tracks. Music tracks become wav files, with their titles as names if the image has them (CD-TEXT). The pause before a track is left out. Encrypted mdx files are not supported. XA sound and video files of the PlayStation come out as whole sectors of 2352 bytes.
   - Only version 5 of chd is supported, without parent files.
 - EXT supports volumes with direct and indirect blocks or extents. If a volume was not shut down cleanly, the changes in its journal are included, and the file itself stays as it is. Encryption, inline data, bigalloc and fast commit journals are unsupported. CramFS supports little-endian images with 4 KiB pages and standard block pointers.
 - Images with partitions (MBR with logical partitions, GPT, 512-byte sectors) show the files of each partition in partition-N. A partition with an unknown file system comes out as partition-N.img.

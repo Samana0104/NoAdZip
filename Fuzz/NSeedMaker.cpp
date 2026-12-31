@@ -454,6 +454,210 @@ void MakeModels(const QString& root)
     write("NAlembicFormatFuzz", QByteArray::fromHex("4f67617761 ff 0001") + toChild(16, false) + toChild(6, false) + toChild(0, true) + toChild(0, true) + toChild(0, false) + toChild(0, true) + toChild(0, true) + toChild(0, true));
 }
 
+// The parts of sound files that count from the highest byte
+QByteArray ToBigBytes(quint64 number, qsizetype size)
+{
+    QByteArray bytes(size, '\0');
+    for(qsizetype index = size - 1; index >= 0; index--)
+    {
+        bytes[index] = static_cast<char>(number);
+        number >>= 8;
+    }
+    return bytes;
+}
+
+void MakeSounds(const QString& root, const std::vector<quint8>& noise)
+{
+    const auto write = [&root](const char* format, const char* name, const QByteArray& data)
+    {
+        WriteBytes(root + QLatin1Char('/') + QLatin1StringView(format), QLatin1StringView(name), data);
+    };
+    const QByteArray random(reinterpret_cast<const char*>(noise.data()), static_cast<qsizetype>(noise.size()));
+    const QByteArray id3 = QByteArrayLiteral("ID3\3") + QByteArray(5, '\0') + '\x30' + QByteArrayLiteral("TIT2") + ToBigBytes(4, 4) + QByteArray("\0\0\0abc", 6) + QByteArrayLiteral("APIC") + ToBigBytes(16, 4) + QByteArray("\0\0\0image/png\0\3\0ab", 18) + QByteArray(8, '\0');
+
+    // 88 samples of two waves, packed by other programs
+    const QByteArray flac = QByteArray::fromBase64("ZkxhQ4AAACIAIAAgAABlAAByCsRC8AAAAFj1IFYFGlXj/anGmJLTEvaW//hpiAAfS0YAAAosE/Ac6eYtx5woYUPb6A4ihFCCOAun0xPKmo/ddv8szjPsRIhz3NMo3apduNvkk0E4AAH/Kv81/3Z/sJ/XP+1n+JuYtS44CvOrc8bkdsAJ4foSAjyRxQ15aE+sskWXe5kgo8SIOFYh//hpiAEfXkYF+A/zGUwho+YtsZyOYKfcMA4kBEHkZxPNpNZULpp9vlKZ55iHEeIE5TBIVk/dnPdyyfyMAm0BR4CagEA8xZrTkQyy+tQBK/VZZVXrWiCzTRBRK0qqourro9sAoBf/+GmYAhf7Sv83/8vAAKANwAzQCKuYq/qDaa4+t6EovyAAhZhSWV2TJMq6ne3iTwgnBrWLKg8lkoYVMZcTmB0YR3MVOU/BR+GZ+I7PSpDBP5PAhlkUw0V16iuqU025/RLxMxGzvl/ISH73");
+    write("NFlacFormatFuzz", "flac", id3 + flac);
+    write("NCafFormatFuzz", "alac", QByteArray::fromBase64("Y2FmZgABAABkZXNjAAAAAAAAACBA5YiAAAAAAGFsYWMAAAAAAAAAAAAAEAAAAAACAAAAAGt1a2kAAAAAAAAAMAAAAAxmcm1hYWxhYwAAACRhbGFjAAAAAAAAEAAAECgKDgIAAAAAQAQAFYiAAACsRGRhdGEAAAAAAAAA0wAAAAAgABAAAACwPgINDAGL/hQBcf8UAH3/4AsMAMn+9ADd/2gAV//oD/hYB/4VBv+Exbwp8bWNcF4dAahmBAHIvlSOAHg3FgiwuCsABUHFEUEERlNXkcCjZNdEUMNRopJCscIQY0aWLri8aLn8nOyUKTHHCAtSMlOSnRX64i8dCu1npThNPzuR5nEB/wDVf8Avv/AJHrEVoIWkWY020XcLECHMAcygyQE0R5wRVfU552HRJkijWBxyzXxUgd2kyzUZKI4twyLaaJlElCqo5JxijLxwYWt0AAAAAAAAABoAAAAAAAAAAQAAAAAAAABYAAAAAAAAD6iBTw=="));
+    write("NMp4FormatFuzz", "alac", QByteArray::fromBase64("AAAAHGZ0eXBNNEEgAAACAE00QSBpc29taXNvMgAAAAhmcmVlAAAA121kYXQgABAAAACwPgINDAGL/hQBcf8UAH3/4AsMAMn+9ADd/2gAV//oD/hYB/4VBv+Exbwp8bWNcF4dAahmBAHIvlSOAHg3FgiwuCsABUHFEUEERlNXkcCjZNdEUMNRopJCscIQY0aWLri8aLn8nOyUKTHHCAtSMlOSnRX64i8dCu1npThNPzuR5nEB/wDVf8Avv/AJHrEVoIWkWY020XcLECHMAcygyQE0R5wRVfU552HRJkijWBxyzXxUgd2kyzUZKI4twyLaaJlElCqo5JxijLwAAAKGbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAAIAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAdV0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAAIAAAAAAAAAAAAAAAEBAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAACAAAAAAABAAAAAAFNbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAACsRAAAAFhVxAAAAAAALWhkbHIAAAAAAAAAAHNvdW4AAAAAAAAAAAAAAABTb3VuZEhhbmRsZXIAAAAA+G1pbmYAAAAQc21oZAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAAvHN0YmwAAABYc3RzZAAAAAAAAAABAAAASGFsYWMAAAAAAAAAAQAAAAAAAAAAAAIAEAAAAACsRAAAAAAAJGFsYWMAAAAAAAAQAAAQKAoOAgAAAABABAAViIAAAKxEAAAAGHN0dHMAAAAAAAAAAQAAAAEAAABYAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAABAAAAAQAAABRzdHN6AAAAAAAAAM8AAAABAAAAFHN0Y28AAAAAAAAAAQAAACwAAAA9dWR0YQAAADVtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAAhpbHN0"));
+    write("NTtaFormatFuzz", "tta", QByteArray::fromBase64("VFRBMQEAAgAQAESsAABYAAAAZl43QfcAAAAC8fU6AACA1V/LBn+R6Pl2l+wNpsi1Ssma5szo6bQ2eBkCc2IAnP6MTmXkjjlsjnkXziOXjrcCONKKcuKUZ4KXZ5SVJJbtZ4ZHXnWBRbwkhLMRRsLFs9JwidkAGVl0GdjCWPc6nd2uZh3rXHnqF0Ixyq4lVl6PGtbgIn5ByBeHYoB9chmZ0mTIcZAlOyWTnZsxzDzQU4Y+lWHCyBKsK8HAynClSVOp0/NKlOKqaqGEkjNrXqQ65+/5iCo8e81O0WsT9ENYgw6jkqAKZSENskwrxPKy2e0+i9UPTdkDW+ns+w5Ek4mHN50SzIZ0aRs2mRLjOiayIskERnX3rA=="));
+    write("NWavpackFormatFuzz", "whole", QByteArray::fromBase64("d3Zwa1wBAAAQBAAAWAAAAAAAAABYAAAAMRi8BKU1gSICAVdWAwITFRYWBAS+B1IImPQC9AUGngsUDdQLBAyiD3ARio8AAC0zQWiPbJT7Rs9NX053o98LOO7vGYTuUT/R/o5DNIfrqD4xp+yL6jJzmUvKDtSkT/DvHFW02OtCpKo3bYfhru11xtQPtIbwZnE777Mm/gRtdo/XJ/eUfNnPpddyEqp9Wq7jDnloh6V2UZsNSn+wdOmH2qR76tIj14eeD9crGCDvkD4+adr+QU+bVxdNF+40NvEm5rqYGKEp184DY7s7oUCVfkYwx50XzqP/tZ2w/GqOjSNYO2b3hEhpJb+JkftKt+HTXjb77sGsMXd6iy5TEo6at2+qthrhdIxmw66Uodm16+bx5PPxIIlsvwyUn3VG9iy34EZnu8rBYpfVMYfYCo3d0MPxV1eE+uKXJ7HfG308CV9zUrfFE+KhBV9qA70="));
+    write("NWavpackFormatFuzz", "float", QByteArray::fromBase64("d3Zwa6ICAAAQBAAAWAAAAAAAAABYAAAAsxjgBI6NeLUCAVdWAwITFRYWBAS/EVUSmOoC6gUGBAzKD8sWBAzKD2cXCAIEAH1/iiIBAF8nitd0qQOE//+/fbXAt9by/383tVm+ZLz+/3ur0Jjv19X//16riu37nPD/v1dh5PooPfn/7+3O69w4zP7/eyGXLJcQp///7hEBOENN/v/bzCVxS4P5/3tcUedsdf8nGvR9uZj4L4ou+8rP8SfhSn2ZZ/jgzonLL7zL2V+ufmaOlq4950v7JArKMxTLt9FqX6MhP6sa7gFG+lsY7R4u8H5n/fvvx6Af35v8Y0Ln99+2PhX//WANvNeVvJ/ygvJqjf5Kbm/P08CXikif3v/uw96vTDIHu4l6Wlq7yf/vB0yKc/pDfhnPOOtVx4ehg6tWL53S251HSt4tUNxXCKK4bTz5eNse55mJ7wvmcT+C/JxFEYfY5LOI7Llv3//2DwKfFS9v/K/tA+/jkYrLHXLwXlTPy3n6/eWipp03qU/dUeSm03lFH5XIQ+5vDXhvJTmkuevNleUEhNpfVQlHVbP7QZrgax5dnsPufG2mzZuEnO/4OXlphLpd5N97csfXrGHslbE7vMZPxdtD4sA/0GmfiVP9uSf+cHdhv90BTxtY/R6nfw0o3AvV/YW0Ho8v67cEajiGT4+wQZMMzkcBv2pzjaOI+WXPnq+EXHURLfn+QiAn1bov1YNxqer5JJcFx+q9C1nPubiujrpX7xIpOGnOnOBvcjizNrnGcBg6Mj1f/KKdRtFn/+JaIhdMblgI5xxxPxDa4Mnrfrb7yoO983ICqsHq/sLhu+W99Bu6V0st9Ad8ioxmEN8b7bFcpJ3J0H9y7Xuw5kCMCwAA7XVXlraxxIrZIdD8IV5aiw49HbvQAA=="));
+
+    // The same FLAC frames in the pages of an Ogg file: one packet for the start, one for texts, and the sound
+    constexpr qsizetype FLAC_HEAD_SIZE = 42;
+    const auto makePage = [](quint8 flags, quint32 end, const QByteArray& data)
+    {
+        const qsizetype whole = data.size() / 255;
+        return QByteArray("OggS\0", 5) + static_cast<char>(flags) + ToBytes(end, 4) + QByteArray(4, '\0') + ToBytes(1, 4) + QByteArray(8, '\0') + static_cast<char>(whole + 1) + QByteArray(whole, '\xFF') + static_cast<char>(data.size() % 255) + data;
+    };
+    QByteArray start = QByteArray("\x7F"
+                                  "FLAC\1\0\0\1",
+                                  9) +
+                       flac.first(FLAC_HEAD_SIZE);
+    start[13] = '\0';
+    const QByteArray texts = ToBytes(0, 4) + ToBytes(1, 4) + ToBytes(7, 4) + QByteArrayLiteral("TITLE=a");
+    const QByteArray oggFlac = makePage(2, 0, start) + makePage(0, 0, QByteArrayLiteral("\x84") + ToBigBytes(static_cast<quint64>(texts.size()), 3) + texts) + makePage(4, 88, flac.sliced(FLAC_HEAD_SIZE));
+    write("NOggFormatFuzz", "flac", oggFlac + oggFlac);
+    write("NOggFormatFuzz", "vorbis", makePage(2, 0, QByteArrayLiteral("\1vorbis") + QByteArray(23, '\1')) + makePage(0, 0, QByteArrayLiteral("\3vorbis") + texts + '\1'));
+
+    // Monkey's Audio, new and old. Any bytes are sound to it.
+    const QByteArray frame = random.repeated(8);
+    write("NMonkeyFormatFuzz", "new", QByteArrayLiteral("MAC ") + ToBytes(3990, 2) + ToBytes(0, 2) + ToBytes(52, 4) + ToBytes(24, 4) + ToBytes(4, 4) + ToBytes(0, 4) + ToBytes(static_cast<quint32>(frame.size()), 4) + QByteArray(24, '\0') + ToBytes(2000, 2) + ToBytes(0, 2) + ToBytes(73728, 4) + ToBytes(100, 4) + ToBytes(1, 4) + ToBytes(16, 2) + ToBytes(2, 2) + ToBytes(44100, 4) + ToBytes(80, 4) + frame);
+    write("NMonkeyFormatFuzz", "old", QByteArrayLiteral("MAC ") + ToBytes(3900, 2) + ToBytes(2000, 2) + ToBytes(0x20, 2) + ToBytes(2, 2) + ToBytes(44100, 4) + ToBytes(0, 4) + ToBytes(0, 4) + ToBytes(1, 4) + ToBytes(100, 4) + ToBytes(36, 4) + frame);
+
+    const QByteArray wavFormat = QByteArrayLiteral("fmt ") + ToBytes(16, 4) + ToBytes(1, 2) + ToBytes(2, 2) + ToBytes(44100, 4) + ToBytes(176400, 4) + ToBytes(4, 2) + ToBytes(16, 2);
+    const QByteArray wav = QByteArrayLiteral("RIFF") + ToBytes(136, 4) + QByteArrayLiteral("WAVE") + wavFormat + QByteArrayLiteral("data") + ToBytes(100, 4) + random.first(100);
+    write("NWaveFormatFuzz", "wav", wav + QByteArrayLiteral("LIST") + ToBytes(16, 4) + QByteArrayLiteral("INFOINAM") + ToBytes(4, 4) + QByteArray("abc", 4));
+    write("NWaveFormatFuzz", "aiff", QByteArrayLiteral("FORM") + ToBigBytes(200, 4) + QByteArrayLiteral("AIFCCOMM") + ToBigBytes(22, 4) + ToBigBytes(2, 2) + ToBigBytes(25, 4) + ToBigBytes(16, 2) + QByteArray::fromHex("400eac44000000000000") + QByteArrayLiteral("NONESSND") + ToBigBytes(108, 4) + QByteArray(8, '\0') + random.first(100));
+    write("NWaveFormatFuzz", "au", QByteArrayLiteral(".snd") + ToBigBytes(28, 4) + ToBigBytes(100, 4) + ToBigBytes(1, 4) + ToBigBytes(8000, 4) + ToBigBytes(1, 4) + QByteArray("abc", 4) + random.first(100));
+    const QByteArray longEnd = QByteArray::fromHex("f3acd3118cd100c04f8edb8a");
+    write("NWaveFormatFuzz", "w64", QByteArray::fromHex("726966662e91cf11a5d628db04c10000") + ToBytes(204, 4) + ToBytes(0, 4) + QByteArrayLiteral("wavefmt ").first(4) + longEnd + QByteArrayLiteral("fmt ") + longEnd + ToBytes(40, 4) + ToBytes(0, 4) + wavFormat.sliced(8) + QByteArrayLiteral("data") + longEnd + ToBytes(124, 4) + ToBytes(0, 4) + random.first(100));
+
+    // Shorten: the head of a WAV file and a block of each kind, as bits
+    QString bits;
+    const auto addNumber = [&bits](quint32 number, unsigned size)
+    {
+        bits += QString(static_cast<qsizetype>(number >> size), QLatin1Char('0')) + QLatin1Char('1');
+        for(unsigned bit = size; bit > 0; bit--)
+        {
+            bits += QLatin1Char((number >> (bit - 1) & 1) != 0 ? '1' : '0');
+        }
+    };
+    const auto addLong = [&addNumber](quint32 number)
+    {
+        const unsigned size = static_cast<unsigned>(std::bit_width(number));
+        addNumber(size, 2);
+        addNumber(number, size);
+    };
+    for(const quint32 number : { 5U, 2U, 8U, 2U, 4U, 0U }) // 16 bits, two channels, 8 samples, two factors, four means
+    {
+        addLong(number);
+    }
+    constexpr qsizetype WAV_HEAD_SIZE = 44;
+    constexpr quint32 VERBATIM = 9;
+    addNumber(VERBATIM, 2);
+    addNumber(static_cast<quint32>(WAV_HEAD_SIZE), 5);
+    for(const char byte : wav.first(WAV_HEAD_SIZE))
+    {
+        addNumber(static_cast<quint8>(byte), 8);
+    }
+    constexpr quint32 PREDICTED = 7;
+    for(const quint32 kind : { 0U, 1U, 2U, 3U, PREDICTED, PREDICTED, 0U, 0U })
+    {
+        addNumber(kind, 2);
+        addNumber(4, 3);
+        if(kind == PREDICTED)
+        {
+            addNumber(2, 2); // factors
+            addNumber(12, 6);
+            addNumber(5, 6);
+        }
+        for(quint32 index = 0; index < 8; index++)
+        {
+            addNumber(index * 5, 5);
+        }
+    }
+    addNumber(4, 2); // the end
+    QByteArray shorten = QByteArrayLiteral("ajkg\2");
+    for(qsizetype pos = 0; pos < bits.size(); pos += 8)
+    {
+        shorten += static_cast<char>(bits.mid(pos, 8).leftJustified(8, QLatin1Char('0')).toUInt(nullptr, 2));
+    }
+    write("NShortenFormatFuzz", "wav", shorten + QByteArray(8, '\0'));
+
+    // The sound of an SACD, packed and not
+    const auto wrap = [](const char* name, const QByteArray& data)
+    {
+        return QByteArray(name) + ToBigBytes(static_cast<quint64>(data.size()), 8) + data + QByteArray(data.size() % 2, '\0');
+    };
+    // A low rate makes the frames short.
+    const QByteArray settings = wrap("PROP", QByteArrayLiteral("SND ") + wrap("FS  ", ToBigBytes(60000, 4)) + wrap("CHNL", ToBigBytes(2, 2) + QByteArrayLiteral("SLFTSRGT")));
+    // One filter and one table for both channels, each with two numbers
+    const QByteArray dst = QByteArray::fromHex("fc020800414040") + random;
+    const QByteArray mark = wrap("MARK", QByteArray(18, '\0') + ToBigBytes(1, 4) + 'a');
+    write("NDsdFormatFuzz", "dst", QByteArrayLiteral("FRM8") + ToBigBytes(1000, 8) + QByteArrayLiteral("DSD ") + settings + wrap("DST ", wrap("FRTE", ToBigBytes(1, 4) + ToBigBytes(75, 2)) + wrap("DSTF", dst)));
+    write("NDsdFormatFuzz", "dff", QByteArrayLiteral("FRM8") + ToBigBytes(1000, 8) + QByteArrayLiteral("DSD ") + settings + wrap("DSD ", random.first(100)) + wrap("DIIN", mark + mark) + wrap("ID3 ", id3));
+    write("NDsdFormatFuzz", "dsf", QByteArrayLiteral("DSD ") + ToBytes(28, 4) + ToBytes(0, 4) + ToBytes(156, 4) + ToBytes(0, 4) + ToBytes(156, 4) + ToBytes(0, 4) + QByteArrayLiteral("fmt ") + ToBytes(52, 4) + ToBytes(0, 4) + ToBytes(1, 4) + ToBytes(0, 4) + ToBytes(2, 4) + ToBytes(2, 4) + ToBytes(2822400, 4) + ToBytes(1, 4) + ToBytes(256, 4) + ToBytes(0, 4) + ToBytes(32, 4) + ToBytes(0, 4) + QByteArrayLiteral("data") + ToBytes(76, 4) + ToBytes(0, 4) + random.first(64) + id3);
+
+    write("NLossyFormatFuzz", "mp3", id3 + QByteArrayLiteral("\xFF\xFB") + QByteArrayLiteral("TAG") + QByteArray(125, 'a'));
+    write("NLossyFormatFuzz", "ape-tag", QByteArrayLiteral("MPCK") + ToBytes(1, 4) + ToBytes(0, 4) + QByteArray("TITLE\0a", 7) + QByteArrayLiteral("APETAGEX") + ToBytes(2000, 4) + ToBytes(47, 4) + ToBytes(1, 4) + QByteArray(12, '\0'));
+    const auto wrapAsf = [](const char* name, const QByteArray& data)
+    {
+        return QByteArray::fromHex(name) + ToBytes(static_cast<quint32>(data.size()) + 24, 4) + ToBytes(0, 4) + data;
+    };
+    const QByteArray picture = QByteArray("\3\2\0\0\0\0\0\0\0ab", 11);
+    const QByteArray asfTexts = wrapAsf("3326b2758e66cf11a6d900aa0062ce6c", ToBytes(4, 2) + QByteArray(8, '\0') + QByteArray("a\0\0\0", 4)) + wrapAsf("40a4d0d207e3d21197f000a0c95ea850", ToBytes(1, 2) + ToBytes(20, 2) + QByteArray("W\0M\0/\0P\0i\0c\0t\0u\0r\0e\0", 20) + ToBytes(1, 2) + ToBytes(11, 2) + picture);
+    write("NLossyFormatFuzz", "wma", wrapAsf("3026b2758e66cf11a6d900aa0062ce6c", ToBytes(2, 4) + QByteArray("\1\2", 2) + asfTexts));
+}
+
+// Images of CDs. The fuzzers have only one file, so a list is its own image too.
+void MakeDiscs(const QString& root, const std::vector<quint8>& noise)
+{
+    constexpr qsizetype SOUND_SECTOR_SIZE = 2352;
+    const auto write = [&root](const char* format, const char* name, const QByteArray& data)
+    {
+        WriteBytes(root + QLatin1Char('/') + QLatin1StringView(format), QLatin1StringView(name), data);
+    };
+    const QByteArray sectors(2 * SOUND_SECTOR_SIZE, 'a');
+    write("NCdFormatFuzz", "cue", QByteArrayLiteral("TITLE \"a\"\nFILE \"a.bin\" BINARY\n  TRACK 01 AUDIO\n    TITLE \"b\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    PREGAP 00:02:00\n    INDEX 00 00:00:01\n    INDEX 01 00:00:01\n") + QByteArray(2 * SOUND_SECTOR_SIZE, ' '));
+    write("NCdFormatFuzz", "gdi", QByteArrayLiteral("2\n1 0 4 2352 a.bin 0\n2 600 0 2352 \"b.raw\" 0\n") + QByteArray(2 * SOUND_SECTOR_SIZE, ' '));
+    write("NCdrdaoFormatFuzz", "toc", QByteArrayLiteral("CD_DA\nCD_TEXT { LANGUAGE_MAP { 0 : EN } LANGUAGE 0 { TITLE \"a\" } }\nTRACK AUDIO\nCD_TEXT { LANGUAGE 0 { TITLE \"b\" } }\nSILENCE 00:00:01\nFILE \"a.bin\" 0 00:00:01\nSTART 00:00:01\nTRACK MODE1_RAW RW_RAW\nDATAFILE \"a.bin\" #2352\n") + QByteArray(2 * SOUND_SECTOR_SIZE, ' '));
+    write("NCloneCdFormatFuzz", "ccd", QByteArrayLiteral("[CloneCD]\nVersion=3\n[Entry 0]\nSession=1\nPoint=0xa2\nControl=0x00\nPLBA=2\n[Entry 1]\nSession=1\nPoint=0x01\nControl=0x00\nPLBA=0\n[Entry 2]\nSession=1\nPoint=0x02\nControl=0x04\nPLBA=1\n[CDText]\nEntry 0=80 00 00 00 61 00 62 00 63 00 00 00 00 00 00 00\n") + QByteArray(2 * SOUND_SECTOR_SIZE, ' '));
+
+    // One session with one track, which starts at the start of the file
+    QByteArray media = (QByteArray("MEDIA DESCRIPTOR\1\5\0\0\1\0", 22).leftJustified(80, '\0') + ToBytes(88, 4)).leftJustified(98, '\0') + QByteArray("\1\0", 2) + ToBytes(1, 4) + ToBytes(0, 4) + ToBytes(112, 4);
+    media += (QByteArray("\xA9\0\x10\0\1", 5).leftJustified(12, '\0') + ToBytes(192, 4) + ToBytes(2352, 2)).leftJustified(80, '\0') + ToBytes(0, 4) + ToBytes(2, 4);
+    write("NMediaDescriptorFormatFuzz", "mds", media + sectors);
+
+    const auto wrap = [](const char* name, const QByteArray& data)
+    {
+        return QByteArray(name) + ToBigBytes(static_cast<quint64>(data.size()), 4) + data;
+    };
+    const QByteArray titles = QByteArray::fromHex("80000000") + QByteArray("a\0b\0\t\0\0\0\0\0\0\0\0\0", 14);
+    const QByteArray starts = QByteArray::fromHex("01010100 00000000 01020100 00000001 01aa0100 00000002");
+    const auto makeTrack = [](quint64 track, qsizetype size)
+    {
+        return QByteArray(12, '\0') + ToBigBytes(SOUND_SECTOR_SIZE, 2) + QByteArray::fromHex("07000000") + ToBigBytes(track * SOUND_SECTOR_SIZE, size) + ToBigBytes(track * SOUND_SECTOR_SIZE, size) + ToBigBytes((track + 1) * SOUND_SECTOR_SIZE, size);
+    };
+    const QByteArray discHead = QByteArray(20, '\0') + QByteArray("\1\2", 2);
+    write("NNeroFormatFuzz", "new", sectors + wrap("CUEX", starts) + wrap("DAOX", discHead + makeTrack(0, 8) + makeTrack(1, 8)) + wrap("CDTX", titles) + wrap("END!", {}) + QByteArrayLiteral("NER5") + ToBigBytes(static_cast<quint64>(sectors.size()), 8));
+    write("NNeroFormatFuzz", "old", sectors + wrap("ETNF", ToBigBytes(0, 4) + ToBigBytes(SOUND_SECTOR_SIZE, 4) + ToBigBytes(7, 4) + ToBigBytes(0, 8)) + wrap("DAOI", discHead + makeTrack(0, 4) + makeTrack(1, 4)) + wrap("END!", {}) + QByteArrayLiteral("NERO") + ToBigBytes(static_cast<quint64>(sectors.size()), 4));
+
+    const QByteArray trackMark = QByteArray::fromHex("000001000000ffffffff");
+    const QByteArray track = ToBytes(0, 4) + trackMark + trackMark + ToBytes(0, 4) + QByteArrayLiteral("\1a") + QByteArray(19 + 4 + 2, '\0') + ToBytes(0, 4) + ToBytes(2, 4) + QByteArray(6, '\0') + ToBytes(0, 4) + QByteArray(12, '\0') + ToBytes(0, 4) + ToBytes(2, 4) + QByteArray(16, '\0') + ToBytes(2, 4) + QByteArray(29 + 5 + 4, '\0');
+    const QByteArray list = ToBytes(1, 2) + ToBytes(1, 2) + track + QByteArray(13, '\0');
+    write("NDiscJugglerFormatFuzz", "cdi", sectors + list + ToBytes(0x80000006, 4) + ToBytes(static_cast<quint32>(list.size()) + 8, 4));
+
+    // An SACD with one track of one frame that is not packed
+    constexpr qsizetype DATA_SIZE = 2048;
+    constexpr qsizetype MASTER = 510;
+    constexpr qsizetype AREA = 512;
+    constexpr qsizetype SOUND = AREA + 4;
+    QByteArray image(static_cast<qsizetype>(NFuzzArchive::IMAGE_SIZE), '\0');
+    const auto put = [&image](qsizetype sector, const QByteArray& data)
+    {
+        image.replace(sector * DATA_SIZE, data.size(), data);
+    };
+    put(MASTER, QByteArrayLiteral("SACDMTOC").leftJustified(64, '\0') + ToBigBytes(AREA, 4));
+    put(MASTER + 1, QByteArrayLiteral("SACDText").leftJustified(16, '\0') + ToBigBytes(18, 2) + QByteArray("a\0", 2));
+    QByteArray area = QByteArrayLiteral("TWOCHTOC").leftJustified(10, '\0') + ToBigBytes(4, 2);
+    area = (area.leftJustified(20, '\0') + QByteArray("\4\2", 2)).leftJustified(32, '\0') + '\2';
+    put(AREA, area.leftJustified(69, '\0') + QByteArray("\1\0\0", 3) + ToBigBytes(SOUND, 4) + ToBigBytes(SOUND + 5, 4));
+    put(AREA + 1, QByteArrayLiteral("SACDTRL1") + ToBigBytes(SOUND, 4));
+    put(AREA + 2, QByteArrayLiteral("SACDTRL2").leftJustified(8 + 1020, '\0') + QByteArray("\0\0\1", 3));
+    put(AREA + 3, QByteArrayLiteral("SACDTTxt") + ToBigBytes(12, 2) + QByteArray("\0\0\1\0\0\0\1 a\0", 10));
+    constexpr qsizetype FRAME_SIZE = 9408;
+    constexpr qsizetype PACKET_SIZE = 1900;
+    for(qsizetype pos = 0; pos < FRAME_SIZE; pos += PACKET_SIZE)
+    {
+        const qsizetype size = std::min(PACKET_SIZE, FRAME_SIZE - pos);
+        const quint64 packet = (pos == 0 ? 0x8000U : 0U) | 2U << 11 | static_cast<quint64>(size);
+        put(SOUND + pos / PACKET_SIZE, static_cast<char>(1 << 5 | (pos == 0 ? 1 << 2 : 0)) + ToBigBytes(packet, 2) + QByteArray(pos == 0 ? 3 : 0, '\0') + QByteArray(size, static_cast<char>(noise.front())));
+    }
+    write("NSacdFormatFuzz", "plain", NFuzzArchive::PackImage(image));
+}
+
 }
 
 // Usage: NSeedMaker <folder>. Makes a folder with inputs for each fuzzer.
@@ -518,5 +722,7 @@ int main(int argc, char* argv[])
     MakeNtfsImage(root, samples[2]);
     MakeDocuments(root);
     MakeModels(root);
+    MakeSounds(root, samples[3]);
+    MakeDiscs(root, samples[3]);
     return 0;
 }

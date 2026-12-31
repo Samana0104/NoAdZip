@@ -18,6 +18,7 @@ struct NDiscTrack
     quint32 sectorSize = 0;   // 2352 for whole sectors, 2336 without the header, or 2048 for only the data
     quint32 step = 0;         // from one sector to the next
     bool isBigEndian = false; // the sound
+    QString title;            // empty if it is not known
 };
 
 // Shows the files on a CD, and its sound as WAV files. Discs of the PlayStation, Saturn, and Dreamcast are CDs like others.

@@ -1,0 +1,40 @@
+# Formats
+
+**English** | [한국어](FORMATS.ko.md) | [Back to README](../README.md)
+
+| | Open and extract |
+|---|---|
+| Common | zip (also zipx, jar, apk, docx and so on), 7z, rar (RAR 2 to 7), tar, iso |
+| Korean | alz, egg |
+| Single stream, or with tar | gz, bz2, xz, lzma, lz, zst, lz4, lzo, br, Z |
+| Windows | cab, msu, msi, msp, wim, esd, swm, chm, setup programs made with NSIS (exe) |
+| Linux and macOS | deb, rpm, cpio, ar, squashfs, snap, AppImage, xar, pkg, xip, dmg |
+| Disk images | iso, udf, FAT images (img, ima, vfd, st) |
+| Apps and firmware | Electron ASAR, Intel HEX (hex, ihex, ihx) |
+| File systems | ext2, ext3, ext4, CramFS, NTFS, HFS+, APFS |
+| Backup | zpaq |
+| Partitions | MBR, GPT, WIC images using these partition tables |
+| Virtual disks | Android Sparse, VHD, VDI, QCOW2, VMDK |
+| Older | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx (Amiga), uue |
+
+Also supported: self-extracting archives (zip, 7z, rar and others), split archives, and passwords (AES and ZipCrypto in zip, 7z, rar, alz, egg, ace, arj, arc, dmg, APFS, zpaq).
+
+| | Create (code only for now) |
+|---|---|
+| With folders | zip, zipx, 7z, egg (all with AES-256), alz (with ZipCrypto), iso, wim, tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lz4, tar.lz |
+| Single file | gz, bz2, xz, zst, lz4, lz |
+
+Not supported: compression from RAR 1.5 and encryption from RAR 2, strong encryption of PKZIP, and encrypted dmg files from before macOS 10.5. RAR archives cannot be created, because the license of RAR does not allow it.
+
+Limits when creating: iso and wim have no password, because the formats do not know any. The password of alz is weak, because the format has only ZipCrypto. iso images keep full names, but programs that only read the Joliet names, such as Windows Explorer and 7-Zip, show the first 103 characters. Names in alz files must exist in the Korean code page (CP949).
+
+## Image and package reader limits
+
+- NTFS reads compressed, sparse and CompactOS files, but not encrypted ones (EFS). APFS reads encrypted volumes with the password of the volume or of a user, and sealed system volumes, but not Fusion drives, whose data is on two disks. A volume can also be inside a dmg.
+- Setup programs made with NSIS show the files they install. The uninstaller is put together in the same way as the setup program does it. Names that depend on a variable keep it, such as `$TEMP`.
+- zpaq shows the newest version of each file. Drive letters and leading slashes are removed from the paths.
+- ASAR extracts embedded files and checks SHA-256 when present. Links and external .unpacked files are skipped and reported.
+- Intel HEX produces one .bin per contiguous range, named by its starting address. Overlapping records are rejected. Decoded data is limited to 64 MiB.
+- EXT supports clean volumes with direct and indirect blocks or extents. Journal replay, encryption, inline data and bigalloc are unsupported. CramFS supports little-endian images with 4 KiB pages and standard block pointers.
+- Images with partitions (MBR with logical partitions, GPT, 512-byte sectors) show the files of each partition in partition-N. A partition with an unknown file system comes out as partition-N.img.
+- Virtual disks and Android Sparse v1 show the files inside. If the file system is unknown, they produce one .raw file, which needs free space for the full virtual disk. Supported layouts include fixed and dynamic VHD, VDI 1.1, QCOW2 v2/v3 and monolithicSparse VMDK. No backing files, encryption, compressed clusters or VHDX. The size limit is 2 TiB with additional block and fragmentation limits.

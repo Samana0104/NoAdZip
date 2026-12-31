@@ -13,7 +13,7 @@ Design/                Qt Designer 화면(*.ui)
 CMake/                 Qt와 컴파일러를 찾는 툴체인 파일
 Res/                   Data, Icons, Locale, Style (실행 파일에 포함)
 Licenses/              외부 코드의 라이선스 (배포 폴더에 복사)
-Docs/                  README 번역본
+Docs/                  README 번역본, 지원 형식과 빌드 설명, README 그림(Images)
 ```
 
 - 새 파일은 `Src/<주체>/`, `Res/`에 두기만 하면 빌드에 포함된다. `Design/*.ui`는 `#include "ui_<이름>.h"`를 쓰는 소스가 있으면 포함된다.

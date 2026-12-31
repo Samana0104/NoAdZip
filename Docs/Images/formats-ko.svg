@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="438" viewBox="0 0 880 438" role="img" aria-label="NoAdZip이 여는 형식">
+<title>NoAdZip이 여는 형식</title>
+<style>
+text { font-family: "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif; fill: #1D2129; }
+.k { font-size: 14px; font-weight: 600; fill: #5F6875; }
+.c { font-size: 14px; font-weight: 600; text-anchor: middle; }
+.a { fill: #C9E9FC; stroke: #9AD3F7; }
+.b { fill: #FFFFFF; stroke: #C9CFD8; }
+</style>
+<rect x="0.5" y="0.5" width="879" height="437" rx="16" fill="#F3F4F6" stroke="#DFE3E8"/>
+<text x="28" y="48" class="k">많이 쓰는 형식</text>
+<rect x="145" y="28" width="43" height="30" rx="8" class="a"/><text x="166.5" y="48" class="c">zip</text>
+<rect x="195" y="28" width="38" height="30" rx="8" class="a"/><text x="214" y="48" class="c">7z</text>
+<rect x="240" y="28" width="40" height="30" rx="8" class="a"/><text x="260" y="48" class="c">rar</text>
+<rect x="287" y="28" width="40" height="30" rx="8" class="a"/><text x="307" y="48" class="c">tar</text>
+<rect x="334" y="28" width="43" height="30" rx="8" class="a"/><text x="355.5" y="48" class="c">iso</text>
+<text x="28" y="92" class="k">국산</text>
+<rect x="145" y="72" width="43" height="30" rx="8" class="a"/><text x="166.5" y="92" class="c">alz</text>
+<rect x="195" y="72" width="47" height="30" rx="8" class="a"/><text x="218.5" y="92" class="c">egg</text>
+<text x="28" y="136" class="k">파일 하나</text>
+<rect x="145" y="116" width="38" height="30" rx="8" class="b"/><text x="164" y="136" class="c">gz</text>
+<rect x="190" y="116" width="47" height="30" rx="8" class="b"/><text x="213.5" y="136" class="c">bz2</text>
+<rect x="244" y="116" width="38" height="30" rx="8" class="b"/><text x="263" y="136" class="c">xz</text>
+<rect x="289" y="116" width="53" height="30" rx="8" class="b"/><text x="315.5" y="136" class="c">lzma</text>
+<rect x="349" y="116" width="35" height="30" rx="8" class="b"/><text x="366.5" y="136" class="c">lz</text>
+<rect x="391" y="116" width="43" height="30" rx="8" class="b"/><text x="412.5" y="136" class="c">zst</text>
+<rect x="441" y="116" width="43" height="30" rx="8" class="b"/><text x="462.5" y="136" class="c">lz4</text>
+<rect x="491" y="116" width="43" height="30" rx="8" class="b"/><text x="512.5" y="136" class="c">lzo</text>
+<rect x="541" y="116" width="35" height="30" rx="8" class="b"/><text x="558.5" y="136" class="c">br</text>
+<rect x="583" y="116" width="30" height="30" rx="8" class="b"/><text x="598" y="136" class="c">Z</text>
+<text x="28" y="180" class="k">Windows</text>
+<rect x="145" y="160" width="47" height="30" rx="8" class="b"/><text x="168.5" y="180" class="c">cab</text>
+<rect x="199" y="160" width="45" height="30" rx="8" class="b"/><text x="221.5" y="180" class="c">msi</text>
+<rect x="251" y="160" width="48" height="30" rx="8" class="b"/><text x="275" y="180" class="c">msp</text>
+<rect x="306" y="160" width="48" height="30" rx="8" class="b"/><text x="330" y="180" class="c">msu</text>
+<rect x="361" y="160" width="46" height="30" rx="8" class="b"/><text x="384" y="180" class="c">wim</text>
+<rect x="414" y="160" width="47" height="30" rx="8" class="b"/><text x="437.5" y="180" class="c">esd</text>
+<rect x="468" y="160" width="49" height="30" rx="8" class="b"/><text x="492.5" y="180" class="c">swm</text>
+<rect x="524" y="160" width="48" height="30" rx="8" class="b"/><text x="548" y="180" class="c">chm</text>
+<rect x="579" y="160" width="53" height="30" rx="8" class="b"/><text x="605.5" y="180" class="c">NSIS</text>
+<text x="28" y="224" class="k">리눅스, 맥</text>
+<rect x="145" y="204" width="47" height="30" rx="8" class="b"/><text x="168.5" y="224" class="c">deb</text>
+<rect x="199" y="204" width="45" height="30" rx="8" class="b"/><text x="221.5" y="224" class="c">rpm</text>
+<rect x="251" y="204" width="51" height="30" rx="8" class="b"/><text x="276.5" y="224" class="c">cpio</text>
+<rect x="309" y="204" width="35" height="30" rx="8" class="b"/><text x="326.5" y="224" class="c">ar</text>
+<rect x="351" y="204" width="84" height="30" rx="8" class="b"/><text x="393" y="224" class="c">squashfs</text>
+<rect x="442" y="204" width="55" height="30" rx="8" class="b"/><text x="469.5" y="224" class="c">snap</text>
+<rect x="504" y="204" width="87" height="30" rx="8" class="b"/><text x="547.5" y="224" class="c">AppImage</text>
+<rect x="598" y="204" width="48" height="30" rx="8" class="b"/><text x="622" y="224" class="c">dmg</text>
+<rect x="653" y="204" width="47" height="30" rx="8" class="b"/><text x="676.5" y="224" class="c">pkg</text>
+<rect x="707" y="204" width="43" height="30" rx="8" class="b"/><text x="728.5" y="224" class="c">xar</text>
+<rect x="757" y="204" width="43" height="30" rx="8" class="b"/><text x="778.5" y="224" class="c">xip</text>
+<text x="28" y="268" class="k">디스크 이미지</text>
+<rect x="145" y="248" width="43" height="30" rx="8" class="b"/><text x="166.5" y="268" class="c">udf</text>
+<rect x="195" y="248" width="45" height="30" rx="8" class="b"/><text x="217.5" y="268" class="c">img</text>
+<rect x="247" y="248" width="49" height="30" rx="8" class="b"/><text x="271.5" y="268" class="c">VHD</text>
+<rect x="303" y="248" width="45" height="30" rx="8" class="b"/><text x="325.5" y="268" class="c">VDI</text>
+<rect x="355" y="248" width="69" height="30" rx="8" class="b"/><text x="389.5" y="268" class="c">QCOW2</text>
+<rect x="431" y="248" width="58" height="30" rx="8" class="b"/><text x="460" y="268" class="c">VMDK</text>
+<rect x="496" y="248" width="48" height="30" rx="8" class="b"/><text x="520" y="268" class="c">GPT</text>
+<rect x="551" y="248" width="48" height="30" rx="8" class="b"/><text x="575" y="268" class="c">MBR</text>
+<text x="28" y="312" class="k">파일 시스템</text>
+<rect x="145" y="292" width="56" height="30" rx="8" class="b"/><text x="173" y="312" class="c">NTFS</text>
+<rect x="208" y="292" width="56" height="30" rx="8" class="b"/><text x="236" y="312" class="c">APFS</text>
+<rect x="271" y="292" width="56" height="30" rx="8" class="b"/><text x="299" y="312" class="c">HFS+</text>
+<rect x="334" y="292" width="51" height="30" rx="8" class="b"/><text x="359.5" y="312" class="c">ext2</text>
+<rect x="392" y="292" width="51" height="30" rx="8" class="b"/><text x="417.5" y="312" class="c">ext3</text>
+<rect x="450" y="292" width="51" height="30" rx="8" class="b"/><text x="475.5" y="312" class="c">ext4</text>
+<rect x="508" y="292" width="48" height="30" rx="8" class="b"/><text x="532" y="312" class="c">FAT</text>
+<rect x="563" y="292" width="71" height="30" rx="8" class="b"/><text x="598.5" y="312" class="c">CramFS</text>
+<text x="28" y="356" class="k">그 밖에</text>
+<rect x="145" y="336" width="55" height="30" rx="8" class="b"/><text x="172.5" y="356" class="c">zpaq</text>
+<rect x="207" y="336" width="51" height="30" rx="8" class="b"/><text x="232.5" y="356" class="c">asar</text>
+<rect x="265" y="336" width="47" height="30" rx="8" class="b"/><text x="288.5" y="356" class="c">hex</text>
+<rect x="319" y="336" width="45" height="30" rx="8" class="b"/><text x="341.5" y="356" class="c">wic</text>
+<rect x="371" y="336" width="125" height="30" rx="8" class="b"/><text x="433.5" y="356" class="c">Android Sparse</text>
+<text x="28" y="400" class="k">옛 형식</text>
+<rect x="145" y="380" width="47" height="30" rx="8" class="b"/><text x="168.5" y="400" class="c">ace</text>
+<rect x="199" y="380" width="40" height="30" rx="8" class="b"/><text x="219" y="400" class="c">arj</text>
+<rect x="246" y="380" width="43" height="30" rx="8" class="b"/><text x="267.5" y="400" class="c">lzh</text>
+<rect x="296" y="380" width="43" height="30" rx="8" class="b"/><text x="317.5" y="400" class="c">arc</text>
+<rect x="346" y="380" width="47" height="30" rx="8" class="b"/><text x="369.5" y="400" class="c">pak</text>
+<rect x="400" y="380" width="47" height="30" rx="8" class="b"/><text x="423.5" y="400" class="c">zoo</text>
+<rect x="454" y="380" width="47" height="30" rx="8" class="b"/><text x="477.5" y="400" class="c">sqz</text>
+<rect x="508" y="380" width="38" height="30" rx="8" class="b"/><text x="527" y="400" class="c">sq</text>
+<rect x="553" y="380" width="43" height="30" rx="8" class="b"/><text x="574.5" y="400" class="c">lzx</text>
+<rect x="603" y="380" width="47" height="30" rx="8" class="b"/><text x="626.5" y="400" class="c">uue</text>
+</svg>

@@ -5,6 +5,7 @@
 #include "NArchiveError.h"
 #include "NFileSource.h"
 #include "NMemorySource.h"
+#include "NSystemMemory.h"
 
 namespace NoAdZip
 {
@@ -16,10 +17,6 @@ constexpr quint64 BLOCK_MAGIC = 0x314159265359;
 constexpr quint64 END_MAGIC = 0x177245385090;
 constexpr unsigned MAGIC_BITS = 48;
 constexpr quint64 STREAM_HEADER_SIZE = 4; // "BZh" and the level
-// Each thread reads a table of 3.6 MB in random order. When the tables do not fit in the cache together, more threads only wait
-// for the memory: with 30 MB of cache, 8 threads are faster than 24 and use less than half of the processor time.
-// shortcut: a constant for usual processors, use the size of the cache if larger ones matter
-constexpr size_t MAX_AHEAD = 8;
 constexpr quint64 TYPICAL_BLOCK_SIZE = NBzip2Block::MAX_LEVEL * NBzip2Block::SIZE_PER_LEVEL;
 
 // For each value of one byte: a bit for each shift with which one of the magic numbers has that byte.
@@ -45,6 +42,17 @@ bool IsStreamHeader(const QByteArray& data, qsizetype offset)
     return hasBytes && data.sliced(offset).startsWith("BZh") && data.at(offset + 3) >= '1' && data.at(offset + 3) <= '9';
 }
 
+// Every thread reads a table with a link for each byte of its block, in random order. When the tables do not fit in the cache
+// together, more threads only wait for the memory. They would be slower and use much more of the processor.
+size_t GetMaxAhead(const QByteArray& header)
+{
+    constexpr quint64 MIN_AHEAD = 4; // The memory alone is fast enough for these.
+    const quint64 level = IsStreamHeader(header, 0) ? static_cast<quint64>(header.at(3) - '0') : NBzip2Block::MAX_LEVEL;
+    const quint64 tableSize = level * NBzip2Block::SIZE_PER_LEVEL * sizeof(quint32);
+    const quint64 count = std::max(MIN_AHEAD, NSystemMemory::GetCacheSize() / tableSize);
+    return static_cast<size_t>(count);
+}
+
 }
 
 NBzip2Splitter::NBzip2Splitter(NFileReaderPtr file, const NPackedRange& range)
@@ -64,7 +72,7 @@ NSourcePtr NBzip2Splitter::Open(const NFileReaderPtr& file, const NPackedRange& 
         NBlockSource::NWork work = splitter->MakeNext();
         return work;
     };
-    NSourcePtr source = std::make_unique<NBlockSource>(2 * TYPICAL_BLOCK_SIZE, next, MAX_AHEAD);
+    NSourcePtr source = std::make_unique<NBlockSource>(2 * TYPICAL_BLOCK_SIZE, next, GetMaxAhead(file->Peek(range.offset, STREAM_HEADER_SIZE)));
     return source;
 }
 

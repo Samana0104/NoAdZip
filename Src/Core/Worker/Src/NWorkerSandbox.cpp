@@ -108,7 +108,7 @@ bool ForbidWriting([[maybe_unused]] const QString& targetDir)
     return isDone;
 }
 
-// Seccomp makes system calls fail: those that start programs, open sockets, or send signals to other processes with kill.
+// Seccomp makes system calls fail: those that start programs, open sockets, or disturb other processes.
 bool ForbidSystemCalls()
 {
 #if defined(__x86_64__)
@@ -123,7 +123,7 @@ bool ForbidSystemCalls()
         return false;
     }
     constexpr quint32 X32_START = 0x40000000; // the same calls again under other numbers
-    constexpr std::array FORBIDDEN{ SYS_execve, SYS_execveat, SYS_socket, SYS_socketpair, SYS_io_uring_setup, SYS_kill, SYS_pidfd_send_signal };
+    constexpr std::array FORBIDDEN{ SYS_execve, SYS_execveat, SYS_socket, SYS_socketpair, SYS_io_uring_setup, SYS_kill, SYS_tkill, SYS_pidfd_send_signal, SYS_rt_sigqueueinfo, SYS_rt_tgsigqueueinfo };
     const auto load = [](size_t offset)
     {
         const sock_filter step = BPF_STMT(BPF_LD | BPF_W | BPF_ABS, static_cast<quint32>(offset));
@@ -142,7 +142,19 @@ bool ForbidSystemCalls()
         steps.push_back(skipUnless(BPF_JEQ, static_cast<quint32>(call)));
         steps.push_back(deny);
     }
-    steps.push_back(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW));
+    // Allowed only with this first argument: a signal to a thread of this process (std::abort needs it), and the limits of this process.
+    const std::array<std::pair<long, quint32>, 2> ownOnly{ { { SYS_tgkill, static_cast<quint32>(getpid()) }, { SYS_prlimit64, 0 } } };
+    const sock_filter allow = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+    for(const auto& [call, argument] : ownOnly)
+    {
+        constexpr quint8 CHECK_SIZE = 4; // the steps after the first one
+        steps.push_back(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, static_cast<quint32>(call), 0, CHECK_SIZE));
+        steps.push_back(load(offsetof(seccomp_data, args))); // the low half. Both arguments are 32-bit numbers.
+        steps.push_back(skipUnless(BPF_JEQ, argument));
+        steps.push_back(allow);
+        steps.push_back(deny);
+    }
+    steps.push_back(allow);
     const sock_fprog program{ static_cast<unsigned short>(steps.size()), steps.data() };
     const bool isDone = prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) == 0;
     return isDone;

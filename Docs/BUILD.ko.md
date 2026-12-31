@@ -27,6 +27,8 @@ Qt 6.12 (Widgets), CMake 3.25 이상, Ninja가 필요하다. Windows에서는 Qt
 
 ARM64에서도 같은 프리셋을 쓴다. 리눅스는 Qt의 ARM64 키트가, Windows는 Qt의 MSVC ARM64 키트와 LLVM(PATH에 `clang++`), Visual Studio의 C++ 도구가 필요하다.
 
+PR은 모두 Windows에서, 그리고 리눅스에서 `linux-asan`으로 빌드해 본다(`.github/workflows/check.yml`). 테스트가 저장소에 없으므로 빌드하고 앱을 시작해 보는 데까지만 한다.
+
 `main`에 푸시하면 모든 시스템용으로 빌드한다(`.github/workflows/build.yml`). `v0.1.0-alpha` 같은 태그를 푸시하면 결과 파일을 `.github/RELEASE_NOTES.md`의 글과 함께 Releases에 올린다.
 
 화면은 Qt Designer(Qt 폴더의 `6.12.1/mingw_64/bin/designer.exe`)에서 `Design/*.ui`를 열어 고친다.

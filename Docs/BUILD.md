@@ -27,6 +27,8 @@ The presets find the newest installed Qt and its matching compiler automatically
 
 On ARM64, use the same presets. Linux needs the Qt ARM64 kit. Windows needs the MSVC ARM64 kit of Qt, LLVM (`clang++` on PATH) and the C++ tools of Visual Studio.
 
+Every pull request is built on Windows and, with `linux-asan`, on Linux (`.github/workflows/check.yml`). The tests are not in the repository, so this only builds and starts the app.
+
 A push to `main` builds the app for every system (`.github/workflows/build.yml`). A tag such as `v0.1.0-alpha` also publishes the files in Releases with the text of `.github/RELEASE_NOTES.md`.
 
 To edit the UI, open `Design/*.ui` in Qt Designer (`6.12.1/mingw_64/bin/designer.exe` in the Qt folder).

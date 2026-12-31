@@ -29,4 +29,9 @@ foreach(target IN LISTS targets)
     # A short run that finds obvious mistakes. Use Fuzz/Run.sh to search for longer.
     add_test(NAME ${name} COMMAND ${name} -max_total_time=20 -timeout=10 -rss_limit_mb=2048 ${seed_dir}/${name})
     set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED Seeds)
+    # Inputs that crashed once. Fuzz/Keep.sh adds them.
+    file(GLOB regressions CONFIGURE_DEPENDS Regressions/${name}/*)
+    if(regressions)
+        add_test(NAME ${name}Regressions COMMAND ${name} -timeout=10 -rss_limit_mb=2048 ${regressions})
+    endif()
 endforeach()

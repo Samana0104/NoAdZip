@@ -41,6 +41,9 @@ PR은 모두 Windows에서, 그리고 리눅스에서 `linux-asan`으로 빌드�
 | `ctest --preset linux-fuzz` | 하나에 20초씩 실행한다 |
 | `Fuzz/Run.sh NInflateFuzz 3600` | 하나를 한 시간 실행한다. 지난번에 멈춘 곳에서 이어 간다 |
 | `Fuzz/Run.sh NInflateFuzz build/crashes/<파일>` | 크래시를 다시 실행한다 |
+| `Fuzz/Keep.sh NInflateFuzz build/crashes/<파일> <이름>` | 크래시 입력을 가장 작게 줄여 `Fuzz/Regressions`에 넣는다 |
+
+`ctest --preset linux-fuzz`는 `Fuzz/Regressions`의 입력도 모두 실행한다. 고친 오류가 다시 생기면 여기서 드러난다.
 
 `main`에 푸시하면 모든 시스템용으로 빌드한다(`.github/workflows/build.yml`). `v0.1.0-alpha` 같은 태그를 푸시하면 결과 파일을 `.github/RELEASE_NOTES.md`의 글과 함께 Releases에 올린다.
 

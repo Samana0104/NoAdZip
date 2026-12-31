@@ -51,6 +51,10 @@ public:
         {
             this->buffer = this->file.Peek(this->range.offset + offset, static_cast<size_t>(std::max(size, BUFFER_SIZE)));
             this->bufferOffset = offset;
+            if(static_cast<quint64>(this->buffer.size()) < size)
+            {
+                ThrowDamaged(); // the range goes past the end of the file
+            }
         }
         return NByteParser(this->buffer.sliced(static_cast<qsizetype>(offset - this->bufferOffset), static_cast<qsizetype>(size)));
     }

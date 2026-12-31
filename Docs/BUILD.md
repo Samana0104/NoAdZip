@@ -31,7 +31,9 @@ Every pull request is built on Windows and, with `linux-asan`, on Linux (`.githu
 
 ### Fuzzing
 
-The programs in `Fuzz/Targets` give made-up data to the decoders, many thousands of times, and stop at the first crash, wrong memory access or endless loop. They need Clang and Linux.
+The programs in `Fuzz/Targets` give made-up data to the decoders and to the formats zip, 7z, rar, alz, egg and NTFS, many thousands of times, and stop at the first crash, wrong memory access or endless loop. They need Clang and Linux. The package `ntfs-3g` is only for the first input of the NTFS fuzzer.
+
+`fuzz.yml` runs each one for 20 minutes every night, and keeps the crashes as an artifact.
 
 | Command | Result |
 |---|---|

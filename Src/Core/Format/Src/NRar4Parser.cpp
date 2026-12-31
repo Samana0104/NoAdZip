@@ -4,6 +4,7 @@
 
 #include "NChainSource.h"
 #include "NCrc32.h"
+#include "NFuzzMode.h"
 #include "NMemorySource.h"
 #include "NNameDecoder.h"
 #include "NTimeDecoder.h"
@@ -162,7 +163,7 @@ bool NRar4Parser::ReadHeader()
     {
         const quint32 crc = NCrc32::Update(0, reinterpret_cast<const quint8*>(data.constData()) + sizeof(quint16), size - sizeof(quint16));
         constexpr quint16 FILE_COMMENT = 0x0008; // the checksum does not cover an old comment
-        if((crc & 0xFFFF) != check && (flags & FILE_COMMENT) == 0)
+        if((crc & 0xFFFF) != check && (flags & FILE_COMMENT) == 0 && !IS_FUZZING)
         {
             ThrowDamaged();
         }

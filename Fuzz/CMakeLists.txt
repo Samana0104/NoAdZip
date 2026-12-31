@@ -1,7 +1,7 @@
-# Every file in Targets is one fuzzer. They find inputs that crash a decoder, use memory in a wrong way, or never end.
+# Every file in Targets is one fuzzer. They find inputs that crash a decoder or a format, use memory in a wrong way, or never end.
 # NSeedMaker makes the inputs to start with, so that there are no archives in the repository.
 
-qt_add_library(NoAdZipFuzzTools STATIC Common/Inc/NFuzzInput.h Common/Src/NFuzzInput.cpp)
+qt_add_library(NoAdZipFuzzTools STATIC Common/Inc/NFuzzInput.h Common/Src/NFuzzInput.cpp Common/Inc/NFuzzArchive.h Common/Src/NFuzzArchive.cpp)
 target_include_directories(NoAdZipFuzzTools PUBLIC Common/Inc)
 target_compile_options(NoAdZipFuzzTools PRIVATE -Wall -Wextra)
 target_link_libraries(NoAdZipFuzzTools PUBLIC NoAdZipEngine)

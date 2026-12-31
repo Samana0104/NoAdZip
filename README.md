@@ -15,7 +15,9 @@ Get the alpha from [Releases](https://github.com/Samana0104/NoAdZip/releases): W
 
 ## Formats
 
-<p align="center"><img src="Docs/Images/formats-en.svg" width="880" alt="Formats that NoAdZip can open, such as zip, 7z, rar, tar, iso, alz and egg. The full list is in Docs/FORMATS.md."></p>
+<p align="center"><img src="Docs/Images/formats-en.svg" width="880" alt="Formats that NoAdZip can open, such as zip, 7z, rar, tar, iso, alz, egg, exe and SQLite. The full list is in Docs/FORMATS.md."></p>
+
+It also takes apart programs (exe, dll, ELF, Mach-O) into icons, texts and sections, and turns SQLite databases into CSV files.
 
 All compression methods are implemented in this repository, without external libraries. See [FORMATS.md](Docs/FORMATS.md) for details and limits.
 

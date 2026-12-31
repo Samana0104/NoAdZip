@@ -63,8 +63,6 @@ Qt 6.12 (Widgets), CMake 3.25 이상, Ninja가 필요하다. Windows에서는 Qt
 
 `build/debug`와 `build/release`에는 Qt DLL이 없으므로 VSCode에서 실행한다. 더블클릭으로 실행하려면 `build/dist`를 쓴다.
 
-디버그 프리셋은 테스트도 빌드한다. `ctest --preset debug`로 실행한다.
-
 화면은 Qt Designer(Qt 폴더의 `6.12.1/mingw_64/bin/designer.exe`)에서 `Design/*.ui`를 열어 고친다.
 
 ## 폴더
@@ -87,7 +85,6 @@ Src/
   Manager/         앱 전체가 함께 쓰는 서비스 (문자열 표)
   Util/            데이터 경로, 공용 도구
   System/          앱 전체 상수 (이름, 버전)와 설정
-Tests/             테스트와 시험용 압축 파일
 ```
 
 각 폴더와 `Core/` 안의 세 폴더는 `Inc`(헤더)와 `Src`(소스)로 나뉜다. 자세한 작업 규칙은 [AGENTS.md](../AGENTS.md)에 있다.

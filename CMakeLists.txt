@@ -13,6 +13,9 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Svg)
 qt_standard_project_setup(REQUIRES 6.8)
 
 option(NOADZIP_TESTS "Build the tests" OFF)
+if(NOT EXISTS ${PROJECT_SOURCE_DIR}/Tests/CMakeLists.txt)
+    set(NOADZIP_TESTS OFF) # the repository does not contain the tests
+endif()
 if(NOADZIP_TESTS)
     enable_testing()
 endif()

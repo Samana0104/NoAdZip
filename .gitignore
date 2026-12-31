@@ -8,6 +8,9 @@ CMakeUserPresets.json
 .claude/
 .vscode/
 
+# Tests stay on the computer of the developer
+/Tests/
+
 # Temporary files
 .cache/
 *.log

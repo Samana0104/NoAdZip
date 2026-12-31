@@ -63,8 +63,6 @@ The presets find the newest installed Qt and its matching compiler automatically
 
 `build/debug` and `build/release` do not include the Qt DLLs, so start them from VSCode. To run the app by double-clicking, use `build/dist`.
 
-The debug presets also build the tests. Run them with `ctest --preset debug`.
-
 To edit the UI, open `Design/*.ui` in Qt Designer (`6.12.1/mingw_64/bin/designer.exe` in the Qt folder).
 
 ## Folders
@@ -87,7 +85,6 @@ Src/
   Manager/         App-wide shared services (string table)
   Util/            Data paths, common helpers
   System/          App-wide constants (name, version) and settings
-Tests/             Tests and sample archives
 ```
 
 Each folder under `Src/`, and each of the three inside `Core/`, is split into `Inc` (headers) and `Src` (sources). See [AGENTS.md](AGENTS.md) (in Korean) for the detailed working rules.

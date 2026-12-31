@@ -8,7 +8,7 @@ Qt Widgets 화면 + C++20 로직으로 만드는 압축 프로그램. 압축 방
 Src/main.cpp           시작점
 Src/<주체>/Inc, Src    C++ 헤더와 소스. 주체는 아래 의존 방향 참고
 Src/Core/<주체>/       압축 관련 주체(Format, Compress, Decompress). 역시 Inc, Src로 나뉜다
-Tests/                 테스트(Suites), 도구(Common), 시험용 압축 파일(Data)
+Tests/                 테스트(Suites), 도구(Common), 시험용 압축 파일(Data). 저장소에는 올리지 않는다
 Design/                Qt Designer 화면(*.ui)
 CMake/                 Qt와 컴파일러를 찾는 툴체인 파일
 Res/                   Data, Icons, Locale, Style (실행 파일에 포함)

@@ -9,6 +9,7 @@
 
 #include "N7zWriter.h"
 #include "NAlzWriter.h"
+#include "NBzip2Encoder.h"
 #include "NDeflateEncoder.h"
 #include "NEggWriter.h"
 #include "NFuzzArchive.h"
@@ -379,6 +380,14 @@ int main(int argc, char* argv[])
             const NOrderedPool::NStep write = NZstdEncoder(level).Encode(sample, 0, true, sink);
             write();
             Write(root + QStringLiteral("/NZstdFuzz"), name, sink.GetBytes());
+
+            NVectorSink bzip2Sink;
+            NBzip2Encoder bzip2(level);
+            bzip2.Begin(bzip2Sink);
+            const NOrderedPool::NStep writeBlocks = bzip2.Encode(sample, 0, true, bzip2Sink);
+            writeBlocks();
+            bzip2.Finish(bzip2Sink);
+            Write(root + QStringLiteral("/NBzip2Fuzz"), name, Join(0, bzip2Sink.GetBytes()));
         }
     }
 

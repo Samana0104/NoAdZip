@@ -32,6 +32,9 @@ QString NArchiveError::GetMessageText() const
     case NArchiveErrorKind::CHECKSUM:
         message = Text("error.checksum");
         break;
+    case NArchiveErrorKind::UNKNOWN_FORMAT:
+        message = Text("error.unsupported", this->detail);
+        break;
     case NArchiveErrorKind::UNSUPPORTED:
         message = Text("error.unsupportedMethod", this->detail);
         break;

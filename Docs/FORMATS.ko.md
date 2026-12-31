@@ -13,6 +13,8 @@
 | 앱과 펌웨어 | Electron ASAR, Intel HEX (hex, ihex, ihx) |
 | 파일 시스템 | ext2, ext3, ext4, CramFS, NTFS, HFS+, APFS |
 | 백업 | zpaq |
+| 데이터베이스 | SQLite(db, db3, sqlite, sqlite3) |
+| 실행 파일 | Windows PE(exe, dll, sys, ocx, scr 등), 리눅스 ELF(so, ko, o, 확장자 없는 파일), 맥 Mach-O(dylib, bundle, 유니버설 포함) |
 | 파티션 | MBR, GPT, 위 파티션 표를 쓰는 WIC 이미지 |
 | 가상 디스크 | Android Sparse, VHD, VDI, QCOW2, VMDK |
 | 옛 형식 | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx(아미가), uue |
@@ -35,6 +37,11 @@
 - zpaq는 파일마다 가장 새로운 버전을 보여준다. 경로 앞의 드라이브 문자와 슬래시는 뺀다.
 - ASAR 내부에 저장된 파일을 풀며 SHA-256 값이 있으면 검사한다. 링크와 외부 .unpacked 파일은 건너뛰고 오류를 알린다.
 - Intel HEX는 연속된 주소 구간마다 시작 주소를 이름으로 한 .bin 파일을 만든다. 겹치는 레코드는 거부한다. 데이터 합계는 최대 64 MiB다.
-- 저널 복구가 필요 없는 일반 EXT 볼륨에서 직접·간접 블록과 extent를 읽는다. 암호화, 인라인 데이터, bigalloc은 지원하지 않는다. CramFS는 리틀 엔디언, 4 KiB 페이지, 표준 블록 포인터만 지원한다.
+- SQLite는 표마다 CSV 파일을 만들고, 표의 구조와 관계(외래 키), 인덱스, 뷰, 트리거는 schema.sql에 담는다. CSV는 Excel에서 바로 열리도록 BOM이 있는 UTF-8이다. NULL은 빈칸, 빈 글자는 `""`, BLOB은 `X'16진수'`로 적는다. 옆에 `-wal` 파일이 있으면 거기 남은 변경도 반영한다. 계산으로만 있는 열(VIRTUAL)과 가상 테이블은 CSV에 넣지 않고, 쓰다가 만 `-journal` 파일은 되돌리지 않는다. 암호화된 DB(SQLCipher)는 열 수 없다.
+- 실행 파일 안에 압축 파일이 들어 있으면(자동 풀림 파일, NSIS, AppImage) 그 내용을 보여주고, 아니면 실행 파일 자체를 뜯는다.
+  - Windows: resources 폴더에 아이콘과 커서(ico, cur), 비트맵(bmp), 문자열과 버전 정보(txt), 매니페스트(xml)를 넣고, 대화 상자와 메뉴 같은 나머지 리소스는 원본 그대로 꺼낸다. sections 폴더에는 섹션을, 그 밖에 서명과 파일 끝에 붙은 데이터를 꺼낸다.
+  - 리눅스와 맥: 섹션마다 파일을 만든다. 압축된 디버그 섹션은 풀어 준다. 유니버설 파일은 프로세서마다 폴더를 나눈다.
+  - 코드는 기계어 그대로이며 소스로 되돌리지 않는다. UPX로 압축된 프로그램의 원래 내용, .NET의 관리 리소스, Inno Setup 설치 파일의 내용은 풀지 않는다.
+- EXT 볼륨에서 직접·간접 블록과 extent를 읽는다. 정상 종료되지 않은 볼륨은 저널의 변경 내용까지 반영해서 읽고, 원본 파일은 바꾸지 않는다. 암호화, 인라인 데이터, bigalloc, 빠른 커밋(fast commit) 저널은 지원하지 않는다. CramFS는 리틀 엔디언, 4 KiB 페이지, 표준 블록 포인터만 지원한다.
 - 파티션이 있는 이미지(512바이트 섹터의 MBR과 GPT, 논리 파티션 포함)는 partition-번호 폴더에 파티션별 파일을 보여준다. 모르는 파일 시스템은 partition-번호.img로 꺼낸다.
 - 가상 디스크와 Android Sparse v1은 안의 파일을 보여준다. 모르는 파일 시스템이면 .raw 한 개로 풀며, 이때 출력 폴더에 가상 용량만큼 여유 공간이 필요하다. VHD 고정·동적, VDI 1.1, QCOW2 v2·v3, VMDK monolithicSparse의 독립형 기본 이미지를 지원한다. 부모 이미지, 암호화, 압축 클러스터, VHDX는 지원하지 않는다. 최대 2 TiB이며 블록 수와 조각 수도 제한한다.

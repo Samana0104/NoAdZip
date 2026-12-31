@@ -33,6 +33,8 @@ public:
     NArchiveReader& operator=(const NArchiveReader&) = delete;
 
     [[nodiscard]] const QList<NArchiveEntry>& GetEntries() const;
+    // Changes the paths of all entries, such as to put them into a folder.
+    void RenameEntries(const std::function<QString(const QString& path)>& rename);
 
     [[nodiscard]] virtual size_t GetGroupCount() const = 0;
     // Memory needed to decode one group, for groups that need a lot. This limits the number of threads.

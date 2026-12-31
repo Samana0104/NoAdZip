@@ -13,6 +13,8 @@
 | Apps and firmware | Electron ASAR, Intel HEX (hex, ihex, ihx) |
 | File systems | ext2, ext3, ext4, CramFS, NTFS, HFS+, APFS |
 | Backup | zpaq |
+| Databases | SQLite (db, db3, sqlite, sqlite3) |
+| Programs | Windows PE (exe, dll, sys, ocx, scr and others), Linux ELF (so, ko, o, files without an extension), macOS Mach-O (dylib, bundle, universal files) |
 | Partitions | MBR, GPT, WIC images using these partition tables |
 | Virtual disks | Android Sparse, VHD, VDI, QCOW2, VMDK |
 | Older | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx (Amiga), uue |
@@ -35,6 +37,11 @@ Limits when creating: iso and wim have no password, because the formats do not k
 - zpaq shows the newest version of each file. Drive letters and leading slashes are removed from the paths.
 - ASAR extracts embedded files and checks SHA-256 when present. Links and external .unpacked files are skipped and reported.
 - Intel HEX produces one .bin per contiguous range, named by its starting address. Overlapping records are rejected. Decoded data is limited to 64 MiB.
-- EXT supports clean volumes with direct and indirect blocks or extents. Journal replay, encryption, inline data and bigalloc are unsupported. CramFS supports little-endian images with 4 KiB pages and standard block pointers.
+- SQLite databases give one CSV file for each table, and schema.sql with the structure: tables, relations (foreign keys), indexes, views and triggers. The CSV files are UTF-8 with a BOM, so that Excel opens them correctly. NULL is an empty cell, an empty text is `""`, and a BLOB is `X'hexadecimal'`. Changes in a `-wal` file next to the database are included. VIRTUAL generated columns and virtual tables are left out of the CSV files, and an unfinished `-journal` file is not rolled back. Encrypted databases (SQLCipher) cannot be opened.
+- A program that holds an archive (self-extracting files, NSIS, AppImage) shows the files of that archive. Any other program is taken apart itself.
+  - Windows: the resources folder has icons and cursors (ico, cur), bitmaps (bmp), strings and version information (txt) and the manifest (xml). Other resources, such as dialogs and menus, are written as they are stored. The sections folder has the sections. The signature and data appended to the file are separate files.
+  - Linux and macOS: each section becomes a file. Compressed debug sections are decompressed. A universal file has one folder for each processor.
+  - Code stays machine code and is not turned back into source. The original contents of programs packed with UPX, .NET managed resources and the contents of Inno Setup installers are not extracted.
+- EXT supports volumes with direct and indirect blocks or extents. If a volume was not shut down cleanly, the changes in its journal are included, and the file itself stays as it is. Encryption, inline data, bigalloc and fast commit journals are unsupported. CramFS supports little-endian images with 4 KiB pages and standard block pointers.
 - Images with partitions (MBR with logical partitions, GPT, 512-byte sectors) show the files of each partition in partition-N. A partition with an unknown file system comes out as partition-N.img.
 - Virtual disks and Android Sparse v1 show the files inside. If the file system is unknown, they produce one .raw file, which needs free space for the full virtual disk. Supported layouts include fixed and dynamic VHD, VDI 1.1, QCOW2 v2/v3 and monolithicSparse VMDK. No backing files, encryption, compressed clusters or VHDX. The size limit is 2 TiB with additional block and fragmentation limits.

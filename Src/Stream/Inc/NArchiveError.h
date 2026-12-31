@@ -9,6 +9,7 @@ enum class NArchiveErrorKind
 {
     DAMAGED,         // the data breaks the rules of the format
     CHECKSUM,        // the data was decoded, but its checksum is wrong
+    UNKNOWN_FORMAT,  // not an archive that this app knows
     UNSUPPORTED,     // valid, but uses something this app cannot read
     ENCRYPTED,       // needs a password
     WRONG_PASSWORD,  // or damaged. Some formats cannot tell the difference.

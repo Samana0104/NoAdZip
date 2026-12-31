@@ -194,7 +194,7 @@ NArchiveHub::NOpenArchivePtr NArchiveHub::Open(const QString& archivePath, const
     const NArchiveFormat* format = FindFormat(*archive->file);
     if(!format)
     {
-        throw NArchiveError(NArchiveErrorKind::UNSUPPORTED, QFileInfo(archivePath).fileName());
+        throw NArchiveError(NArchiveErrorKind::UNKNOWN_FORMAT, QFileInfo(archivePath).fileName());
     }
     archive->reader = format->Open(archive->file);
     archive->file->Release();

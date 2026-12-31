@@ -1,6 +1,7 @@
 #include "NDiskVolumes.h"
 
 #include <QFileInfo>
+#include <QStringBuilder>
 
 #include "NApfsFormat.h"
 #include "NExtFormat.h"
@@ -52,7 +53,7 @@ namespace
     }
     catch(const NArchiveError& error)
     {
-        if(error.GetKind() != NArchiveErrorKind::DAMAGED && error.GetKind() != NArchiveErrorKind::UNSUPPORTED && error.GetKind() != NArchiveErrorKind::CHECKSUM)
+        if(error.GetKind() != NArchiveErrorKind::DAMAGED && error.GetKind() != NArchiveErrorKind::UNSUPPORTED && error.GetKind() != NArchiveErrorKind::CHECKSUM && error.GetKind() != NArchiveErrorKind::TOO_LARGE)
         {
             throw;
         }
@@ -95,7 +96,7 @@ NArchiveReaderPtr NDiskVolumes::OpenPartitions(const NFileReaderPtr& disk, const
         const QString prefix = partitions.size() > 1 ? name + QLatin1Char('/') : QString();
         result->Add(std::move(volume), [prefix](const QString& path)
                     {
-                        const QString newPath = prefix + path;
+                        const QString newPath = prefix % path;
                         return newPath;
                     });
     }

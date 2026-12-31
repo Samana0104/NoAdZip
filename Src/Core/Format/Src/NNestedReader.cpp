@@ -33,15 +33,9 @@ void NNestedReader::Add(NArchiveReaderPtr reader, const std::function<QString(co
     NPart part;
     part.firstEntry = this->entries.size();
     part.firstGroup = this->groupCount;
-    for(NArchiveEntry entry : reader->GetEntries())
-    {
-        entry.path = rename(entry.path);
-        if(entry.isHardLink)
-        {
-            entry.linkTarget = rename(entry.linkTarget);
-        }
-        this->entries.push_back(std::move(entry));
-    }
+    // Renaming first lets both lists share the texts, which are large for a whole disk.
+    reader->RenameEntries(rename);
+    this->entries.append(reader->GetEntries());
     this->groupCount += reader->GetGroupCount();
     part.reader = std::move(reader);
     this->parts.push_back(std::move(part));

@@ -21,6 +21,7 @@
 #include "NDmgFormat.h"
 #include "NEggFormat.h"
 #include "NEggWriter.h"
+#include "NElfFormat.h"
 #include "NExtFormat.h"
 #include "NFatFormat.h"
 #include "NHfsFormat.h"
@@ -28,12 +29,15 @@
 #include "NIsoFormat.h"
 #include "NIsoWriter.h"
 #include "NLzhFormat.h"
+#include "NMachFormat.h"
 #include "NNsisFormat.h"
 #include "NNtfsFormat.h"
 #include "NPartitionFormat.h"
+#include "NPeFormat.h"
 #include "NRarFormat.h"
 #include "NRpmFormat.h"
 #include "NSquashFormat.h"
+#include "NSqliteFormat.h"
 #include "NSqueezeFormat.h"
 #include "NSqzFormat.h"
 #include "NStreamFormat.h"
@@ -55,7 +59,7 @@ namespace NoAdZip
 
 void NFormatRegistry::Register(NArchiveHub& hub)
 {
-    // The first match wins. Zip comes last, because it also finds archives that start in the middle of a file.
+    // The first match wins. Zip comes after the others, because it also finds archives that start in the middle of a file.
     // Setup programs come first, because they can contain other archives.
     hub.AddFormat(std::make_unique<NNsisFormat>());
     hub.AddFormat(std::make_unique<N7zFormat>());
@@ -74,6 +78,7 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NIsoFormat>());
     hub.AddFormat(std::make_unique<NDmgFormat>());
     hub.AddFormat(std::make_unique<NAsarFormat>());
+    hub.AddFormat(std::make_unique<NSqliteFormat>());
     hub.AddFormat(std::make_unique<NAlzFormat>());
     hub.AddFormat(std::make_unique<NEggFormat>());
     hub.AddFormat(std::make_unique<NRpmFormat>());
@@ -97,6 +102,10 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NPartitionFormat>());
     hub.AddFormat(std::make_unique<NFatFormat>());
     hub.AddFormat(std::make_unique<NZipFormat>());
+    // Only for programs without an archive inside
+    hub.AddFormat(std::make_unique<NPeFormat>());
+    hub.AddFormat(std::make_unique<NElfFormat>());
+    hub.AddFormat(std::make_unique<NMachFormat>());
 
     hub.AddWriter(std::make_unique<NZipWriter>());
     hub.AddWriter(std::make_unique<N7zWriter>());

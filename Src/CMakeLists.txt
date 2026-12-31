@@ -1,19 +1,17 @@
-# Collects everything in Src/<layer>/Inc and Src/<layer>/Src. Core has layers of its own inside.
+# Collects everything in the Inc and Src folders of each layer. Core has layers of its own inside, up to two folders deep.
 # New files are picked up automatically by the next build.
 # Layers without a UI go into a static library, so that the tests can use them without the app.
 set(app_layers App Ui)
-file(GLOB layer_dirs CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} * Core/*)
-list(FILTER layer_dirs EXCLUDE REGEX "/(Inc|Src)$")
-foreach(layer IN LISTS layer_dirs)
-    if(IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${layer})
-        file(GLOB layer_sources CONFIGURE_DEPENDS ${layer}/Inc/*.h ${layer}/Src/*.cpp)
-        if(layer IN_LIST app_layers)
-            list(APPEND app_sources ${layer_sources})
-            list(APPEND app_include_dirs ${layer}/Inc)
-        else()
-            list(APPEND engine_sources ${layer_sources})
-            list(APPEND engine_include_dirs ${layer}/Inc)
-        endif()
+file(GLOB include_dirs CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} */Inc Core/*/Inc Core/*/*/Inc)
+foreach(include_dir IN LISTS include_dirs)
+    cmake_path(GET include_dir PARENT_PATH layer)
+    file(GLOB layer_sources CONFIGURE_DEPENDS ${layer}/Inc/*.h ${layer}/Src/*.cpp)
+    if(layer IN_LIST app_layers)
+        list(APPEND app_sources ${layer_sources})
+        list(APPEND app_include_dirs ${include_dir})
+    else()
+        list(APPEND engine_sources ${layer_sources})
+        list(APPEND engine_include_dirs ${include_dir})
     endif()
 endforeach()
 

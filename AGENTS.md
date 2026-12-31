@@ -7,7 +7,8 @@ Qt Widgets 화면 + C++20 로직으로 만드는 압축 프로그램. 압축 방
 ```
 Src/main.cpp           시작점
 Src/<주체>/Inc, Src    C++ 헤더와 소스. 주체는 아래 의존 방향 참고
-Src/Core/<주체>/       압축 관련 주체(Format, Compress, Decompress, Worker). 역시 Inc, Src로 나뉜다
+Src/Core/Archive/      작업 실행과 형식 목록. 역시 Inc, Src로 나뉜다
+Src/Core/<주체>/<분류>/ Format, Compress, Decompress는 특성별 폴더로 한 번 더 나뉘고, 그 안에 Inc, Src가 있다
 Fuzz/                  퍼저(Targets)와 시작 입력을 만드는 도구(NSeedMaker)
 Tests/                 테스트(Suites), 도구(Common), 시험용 압축 파일(Data). 저장소에는 올리지 않는다
 Design/                Qt Designer 화면(*.ui)
@@ -18,14 +19,41 @@ Licenses/              외부 코드의 라이선스 (배포 폴더에 복사)
 Docs/                  README 번역본, 지원 형식과 빌드 설명, README 그림(Images)
 ```
 
-- 새 파일은 `Src/<주체>/`, `Res/`에 두기만 하면 빌드에 포함된다. `Design/*.ui`는 `#include "ui_<이름>.h"`를 쓰는 소스가 있으면 포함된다.
-- 새 주체가 필요하면 `Src/<주체>/Inc`, `Src/<주체>/Src`를 만든다. include는 폴더 없이 `#include "NArchiveHub.h"`로 쓴다.
-- 의존 방향은 `System` ← `Util` ← `Manager` ← `Stream` ← `Crypto` ← `Core/Decompress` ← `Core/Compress` ← `Core/Format` ← `Core` ← `Core/Worker` ← `Ui` ← `App`이다. `Ui` 아래 계층은 화면을 모르고, 정적 라이브러리 `NoAdZipEngine`으로 묶여 앱과 테스트가 함께 쓴다.
+- 새 파일은 `Src/<주체>/`, `Src/Core/<주체>/<분류>/`, `Res/`에 두기만 하면 빌드에 포함된다. `Design/*.ui`는 `#include "ui_<이름>.h"`를 쓰는 소스가 있으면 포함된다.
+- 새 주체나 분류가 필요하면 그 폴더에 `Inc`와 `Src`를 만든다. 헤더 이름은 폴더가 달라도 겹치면 안 된다. include는 폴더 없이 `#include "NArchiveHub.h"`로 쓴다.
+- 의존 방향은 `System` ← `Util` ← `Manager` ← `Stream` ← `Crypto` ← `Core/Decompress` ← `Core/Compress` ← `Core/Format` ← `Core/Archive` ← `Worker` ← `Ui` ← `App`이다. `Ui` 아래 계층은 화면을 모르고, 정적 라이브러리 `NoAdZipEngine`으로 묶여 앱과 테스트가 함께 쓴다.
 - `Manager`에는 앱 전체가 함께 쓰는 싱글턴(`NSingleton` 상속)과 그 짝이 되는 클래스를 둔다. `NSingleton` 자체는 `Util`에 있다.
 - `System`에는 앱 이름, 버전, 환경 변수 이름처럼 앱 전체가 쓰는 상수(`NDefine.h`)와 설정(`NAppConfig`)을 둔다. 다른 주체를 include하지 않는다.
 - `Stream`에는 바이트 입출력(`NByteSource`, `NByteSink`), 파일 읽기(`NFileReader`), 체크섬, 오류(`NArchiveError`)를 둔다.
 - `Core/Decompress`, `Core/Compress`, `Crypto`에는 형식과 관계없는 알고리즘을 둔다. `Core/Format`에는 압축 파일의 구조를 읽고 쓰는 코드를 둔다.
-- `Core`에는 작업 실행(`NArchiveHub`), 디스크에 쓰기(`NExtractor`), 압축할 파일 모으기(`NPackCollector`), 형식 목록(`NFormatRegistry`)을 둔다.
+- `Compress`와 `Decompress`의 분류는 압축 방식의 계열이고, 짝이 되는 방식은 양쪽에서 같은 이름의 폴더에 둔다. 여러 분류가 함께 쓰는 것은 `Base`에 둔다.
+
+| 분류 | `Decompress`, `Compress`에 두는 것 |
+|---|---|
+| Base | 창(`NWindowDecoder`), 허프만 표, 비트 쓰기, 블록 나누기 |
+| Filter | 압축 전에 데이터를 바꾸는 것(BCJ, Delta) |
+| Lz | Deflate, LZ4, LZO, LZFSE, Brotli, AZO, ADC |
+| Lzma, Zstd, Bzip2, Ppmd, Zpaq, Rar, Ace | 이름 그대로 |
+| Windows | LZX, LZMS, LZNT1, XPRESS, Quantum, MSZIP |
+| Old | zip, arj, arc, lzh 등의 옛 방식 |
+| Sound, Model, Cd, Game | 소리, 3D 모델, CD 이미지, 게임에서만 쓰는 방식 |
+| Single | gz, xz처럼 파일 하나를 압축하는 형식을 골라 주는 것 |
+
+- `Format`의 분류는 파일의 종류다. 여러 분류가 함께 쓰는 것은 `Base`에 둔다. 분류끼리는 한쪽으로만 의존한다. `General`의 zip만 예외로, 안에 문서나 3D 모델이 들어 있어서 `Document`, `Model`과 서로 쓴다.
+
+| 분류 | `Format`에 두는 것 |
+|---|---|
+| Base | 형식의 인터페이스(`NArchiveFormat`, `NArchiveReader`, `NArchiveWriter`)와 공용 도구 |
+| General | zip, 7z, rar, tar, alz, egg, zpaq, 파일 하나짜리(gz 등) |
+| Old | ace, arj, lzh, arc, zoo 등 옛 형식 |
+| Windows, Unix | cab, msi, nsis, wim, chm / ar, cpio, rpm, squashfs, xar |
+| Disk, FileSystem | iso, dmg, 가상 디스크, 파티션 / NTFS, APFS, ext 등 |
+| Program, Database, Document | 실행 파일과 asar, hex / SQLite / 오피스 문서와 hwp |
+| Model, Sound, Cd | 3D 모델 / 음악 파일 / CD와 음반 이미지 |
+| Game, Console | PC 게임 / 게임기 |
+
+- `Core/Archive`에는 작업 실행(`NArchiveHub`), 디스크에 쓰기(`NExtractor`), 압축할 파일 모으기(`NPackCollector`), 형식 목록(`NFormatRegistry`)을 둔다.
+- `Worker`에는 압축 파일을 읽는 작업 프로세스와, 앱에서 그 프로세스를 부르는 `NArchiveClient`를 둔다. 스레드가 아니라 따로 띄우는 프로세스다.
 
 ### 화면
 

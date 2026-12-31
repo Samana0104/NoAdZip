@@ -60,10 +60,12 @@ Src/
   main.cpp         Entry point
   App/             Service wiring (NApplication)
   Ui/              Windows and models
-  Core/            Job runner, extraction to disk, list of formats
-    Format/        One reader for each archive format, and the writers
-    Compress/      Compression methods
-    Decompress/    Decompression methods
+  Worker/          The separate process that reads archives
+  Core/
+    Archive/       Job runner, extraction to disk, list of formats
+    Format/        One reader for each archive format, and the writers (a folder for each kind of file)
+    Compress/      Compression methods (a folder for each family)
+    Decompress/    Decompression methods (a folder for each family)
   Crypto/          Encryption and passwords
   Stream/          Byte sources and sinks, file access, checksums
   Manager/         App-wide shared services (string table)
@@ -71,7 +73,7 @@ Src/
   System/          App-wide constants (name, version) and settings
 ```
 
-Each folder under `Src/`, and each of the three inside `Core/`, is split into `Inc` (headers) and `Src` (sources). See [AGENTS.md](../AGENTS.md) (in Korean) for the detailed working rules.
+The innermost folders under `Src/` are split into `Inc` (headers) and `Src` (sources). See [AGENTS.md](../AGENTS.md) (in Korean) for the detailed working rules.
 
 ## Data
 

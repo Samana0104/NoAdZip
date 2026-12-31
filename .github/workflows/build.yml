@@ -45,7 +45,8 @@ jobs:
 
       - name: Install Qt
         run: |
-          python -m pip install aqtinstall==3.3.0
+          # The release 3.3.0 cannot find Qt 6.11 and later for MinGW.
+          python -m pip install "git+https://github.com/miurahr/aqtinstall@4c759852b1108cc801d8e24979136b895b5155d4"
           python -m aqt install-qt ${{ matrix.qt }} $QT_VERSION ${{ matrix.kit }} -O "$HOME/Qt"
 
       - name: Install MinGW
@@ -53,7 +54,14 @@ jobs:
         run: python -m aqt install-tool windows desktop tools_mingw1510 -O "$HOME/Qt"
 
       - name: Build
-        run: cmake --workflow --preset ${{ matrix.preset }}
+        run: |
+          if ! cmake --workflow --preset ${{ matrix.preset }} 2>&1 | tee build.txt; then
+            errors=$(grep -iE -A4 "error|undefined" build.txt | head -c 3000)
+            errors=${errors//%/%25}
+            errors=${errors//$'\r'/}
+            echo "::error::${errors//$'\n'/%0A}"
+            exit 1
+          fi
 
       # The Qt DLLs for ARM were built with MSVC and need its runtime.
       - name: Add the MSVC runtime

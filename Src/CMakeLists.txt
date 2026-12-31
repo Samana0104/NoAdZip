@@ -22,7 +22,9 @@ target_include_directories(NoAdZipEngine PUBLIC ${engine_include_dirs})
 target_compile_definitions(NoAdZipEngine PUBLIC NOADZIP_VERSION="${PROJECT_VERSION}")
 target_compile_options(NoAdZipEngine PRIVATE -Wall -Wextra)
 target_link_libraries(NoAdZipEngine PUBLIC Qt6::Core)
-if(APPLE)
+if(WIN32)
+    target_compile_definitions(NoAdZipEngine PUBLIC NOMINMAX)   # windows.h must not replace std::min and std::max
+elseif(APPLE)
     target_link_libraries(NoAdZipEngine PRIVATE iconv)   # CP949 names; part of libc on Linux
 endif()
 # Standard headers are included only here. Add newly used ones to this list.

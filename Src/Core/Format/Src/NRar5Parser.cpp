@@ -2,6 +2,7 @@
 
 #include "NChainSource.h"
 #include "NCrc32.h"
+#include "NFuzzMode.h"
 #include "NMemorySource.h"
 #include "NTimeDecoder.h"
 #include "NUnixMode.h"
@@ -128,7 +129,7 @@ bool NRar5Parser::ReadHeader()
     const QByteArray data = ReadHeaderData(dataOffset);
     NByteParser parser(data);
     const quint32 check = parser.ReadLe32();
-    if(NCrc32::Update(0, reinterpret_cast<const quint8*>(data.constData()) + sizeof(quint32), static_cast<size_t>(data.size()) - sizeof(quint32)) != check)
+    if(NCrc32::Update(0, reinterpret_cast<const quint8*>(data.constData()) + sizeof(quint32), static_cast<size_t>(data.size()) - sizeof(quint32)) != check && !IS_FUZZING)
     {
         ThrowDamaged();
     }

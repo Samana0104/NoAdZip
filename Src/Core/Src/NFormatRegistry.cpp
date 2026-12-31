@@ -1,5 +1,6 @@
 #include "NFormatRegistry.h"
 
+#include "N3dsFormat.h"
 #include "N7zFormat.h"
 #include "N7zWriter.h"
 #include "NAceFormat.h"
@@ -13,42 +14,61 @@
 #include "NArchiveHub.h"
 #include "NArjFormat.h"
 #include "NAsarFormat.h"
+#include "NBethesdaFormat.h"
 #include "NCabFormat.h"
+#include "NCdFormat.h"
+#include "NChdFormat.h"
 #include "NChmFormat.h"
 #include "NCompoundFormat.h"
 #include "NCpioFormat.h"
 #include "NCramfsFormat.h"
+#include "NCsoFormat.h"
 #include "NDmgFormat.h"
 #include "NEggFormat.h"
 #include "NEggWriter.h"
 #include "NElfFormat.h"
 #include "NExtFormat.h"
 #include "NFatFormat.h"
+#include "NGameCubeFormat.h"
+#include "NGodotFormat.h"
 #include "NHfsFormat.h"
 #include "NIntelHexFormat.h"
 #include "NIsoFormat.h"
 #include "NIsoWriter.h"
 #include "NLzhFormat.h"
 #include "NMachFormat.h"
+#include "NMpqFormat.h"
+#include "NNarcFormat.h"
+#include "NNintendoDsFormat.h"
 #include "NNsisFormat.h"
 #include "NNtfsFormat.h"
 #include "NPartitionFormat.h"
+#include "NPbpFormat.h"
 #include "NPeFormat.h"
+#include "NQuakeFormat.h"
 #include "NRarFormat.h"
+#include "NRenpyFormat.h"
+#include "NRpgMakerFormat.h"
 #include "NRpmFormat.h"
-#include "NSquashFormat.h"
+#include "NRtfFormat.h"
+#include "NSourceFormat.h"
 #include "NSqliteFormat.h"
+#include "NSquashFormat.h"
 #include "NSqueezeFormat.h"
 #include "NSqzFormat.h"
 #include "NStreamFormat.h"
 #include "NStreamWriter.h"
 #include "NTarFormat.h"
 #include "NTarWriter.h"
+#include "NUnityFormat.h"
+#include "NUnrealFormat.h"
 #include "NUueFormat.h"
 #include "NVirtualDiskFormat.h"
 #include "NWimFormat.h"
 #include "NWimWriter.h"
 #include "NXarFormat.h"
+#include "NXboxDiscFormat.h"
+#include "NXp3Format.h"
 #include "NZipFormat.h"
 #include "NZipWriter.h"
 #include "NZooFormat.h"
@@ -62,6 +82,27 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     // The first match wins. Zip comes after the others, because it also finds archives that start in the middle of a file.
     // Setup programs come first, because they can contain other archives.
     hub.AddFormat(std::make_unique<NNsisFormat>());
+    // Packs of games, which programs can contain too
+    hub.AddFormat(std::make_unique<NMpqFormat>());
+    hub.AddFormat(std::make_unique<NGodotFormat>());
+    hub.AddFormat(std::make_unique<NXp3Format>());
+    hub.AddFormat(std::make_unique<NQuakeFormat>());
+    hub.AddFormat(std::make_unique<NSourceFormat>());
+    hub.AddFormat(std::make_unique<NRenpyFormat>());
+    hub.AddFormat(std::make_unique<NRpgMakerFormat>());
+    hub.AddFormat(std::make_unique<NBethesdaFormat>());
+    hub.AddFormat(std::make_unique<NUnrealFormat>());
+    hub.AddFormat(std::make_unique<NUnityFormat>());
+    hub.AddFormat(std::make_unique<NNintendoDsFormat>());
+    hub.AddFormat(std::make_unique<NNarcFormat>());
+    hub.AddFormat(std::make_unique<N3dsFormat>());
+    hub.AddFormat(std::make_unique<NGameCubeFormat>());
+    hub.AddFormat(std::make_unique<NChdFormat>());
+    hub.AddFormat(std::make_unique<NCsoFormat>());
+    hub.AddFormat(std::make_unique<NPbpFormat>());
+    hub.AddFormat(std::make_unique<NXboxDiscFormat>());
+    hub.AddFormat(std::make_unique<NCdFormat>());
+    hub.AddFormat(std::make_unique<NRtfFormat>());
     hub.AddFormat(std::make_unique<N7zFormat>());
     hub.AddFormat(std::make_unique<NCabFormat>());
     hub.AddFormat(std::make_unique<NLzhFormat>());

@@ -24,12 +24,10 @@ public:
     [[nodiscard]] static QString Decode(const QByteArray& name, unsigned preferred = 0, unsigned singleByte = WESTERN);
     // UTF-16 with the lowest byte first
     [[nodiscard]] static QString DecodeUtf16(const QByteArray& name);
+    // Uses only this code page. Returns nullopt if the bytes are not valid in it.
+    [[nodiscard]] static std::optional<QString> Convert(const QByteArray& name, unsigned codePage);
     // The other direction. Returns nullopt if a letter does not exist in the code page.
     [[nodiscard]] static std::optional<QByteArray> Encode(const QString& text, unsigned codePage);
-
-private:
-    // Returns nullopt if the bytes are not valid in the code page.
-    [[nodiscard]] static std::optional<QString> Convert(const QByteArray& name, unsigned codePage);
 };
 
 }

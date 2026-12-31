@@ -79,10 +79,10 @@ void FadeIn(QWidget* widget)
 
 }
 
-NMainWindow::NMainWindow(NArchiveHub* hub, const NAppConfig* config, QWidget* parent)
+NMainWindow::NMainWindow(NArchiveClient* client, const NAppConfig* config, QWidget* parent)
     : QMainWindow(parent)
     , ui(std::make_unique<Ui::NMainWindow>())
-    , hub(hub)
+    , client(client)
     , config(config)
     , entryModel(new NEntryModel(this))
 {
@@ -93,24 +93,24 @@ NMainWindow::NMainWindow(NArchiveHub* hub, const NAppConfig* config, QWidget* pa
     connect(this->ui->openAction, &QAction::triggered, this, &NMainWindow::OnOpenClicked);
     connect(this->ui->chooseButton, &QPushButton::clicked, this, &NMainWindow::OnOpenClicked);
     connect(this->ui->extractAction, &QAction::triggered, this, &NMainWindow::OnExtractClicked);
-    connect(this->ui->cancelAction, &QAction::triggered, hub, &NArchiveHub::Cancel);
+    connect(this->ui->cancelAction, &QAction::triggered, client, &NArchiveClient::Cancel);
 
     connect(&this->dropIconAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& size)
             {
                 DrawDropIcon(size.toInt());
             });
 
-    connect(hub, &NArchiveHub::stateChanged, this, &NMainWindow::OnStateChanged);
-    connect(hub, &NArchiveHub::archiveOpened, this, &NMainWindow::OnArchiveOpened);
-    connect(hub, &NArchiveHub::progressed, this, &NMainWindow::OnProgressed);
-    connect(hub, &NArchiveHub::extractFinished, this, &NMainWindow::OnExtractFinished);
-    connect(hub, &NArchiveHub::jobCanceled, this, &NMainWindow::OnJobCanceled);
-    connect(hub, &NArchiveHub::passwordNeeded, this, &NMainWindow::OnPasswordNeeded);
-    connect(hub, &NArchiveHub::failed, this, &NMainWindow::OnFailed);
+    connect(client, &NArchiveClient::stateChanged, this, &NMainWindow::OnStateChanged);
+    connect(client, &NArchiveClient::archiveOpened, this, &NMainWindow::OnArchiveOpened);
+    connect(client, &NArchiveClient::progressed, this, &NMainWindow::OnProgressed);
+    connect(client, &NArchiveClient::extractFinished, this, &NMainWindow::OnExtractFinished);
+    connect(client, &NArchiveClient::jobCanceled, this, &NMainWindow::OnJobCanceled);
+    connect(client, &NArchiveClient::passwordNeeded, this, &NMainWindow::OnPasswordNeeded);
+    connect(client, &NArchiveClient::failed, this, &NMainWindow::OnFailed);
 
     const QSettings settings(NAppPaths::GetUiSettingsFile(), QSettings::IniFormat);
     restoreGeometry(settings.value(KEY_GEOMETRY).toByteArray());
-    OnStateChanged(hub->GetState());
+    OnStateChanged(client->GetState());
 }
 
 NMainWindow::~NMainWindow() = default;
@@ -171,7 +171,7 @@ void NMainWindow::DrawDropIcon(int size)
 
 void NMainWindow::dragEnterEvent(QDragEnterEvent* event)
 {
-    if(this->hub->GetState() == NJobState::IDLE && !GetDroppedFile(event->mimeData()).isEmpty())
+    if(this->client->GetState() == NJobState::IDLE && !GetDroppedFile(event->mimeData()).isEmpty())
     {
         event->acceptProposedAction();
         SetDragging(true);
@@ -192,7 +192,7 @@ void NMainWindow::dropEvent(QDropEvent* event)
     QMetaObject::invokeMethod(
         this, [this, path]
         {
-            this->hub->OpenArchive(path);
+            this->client->OpenArchive(path);
         },
         Qt::QueuedConnection);
 }
@@ -216,7 +216,7 @@ void NMainWindow::closeEvent(QCloseEvent* event)
 
 void NMainWindow::OnOpenClicked()
 {
-    const QStringList suffixes = this->hub->GetSuffixes();
+    const QStringList suffixes = this->client->GetSuffixes();
     QStringList filters;
     if(!suffixes.isEmpty())
     {
@@ -227,7 +227,7 @@ void NMainWindow::OnOpenClicked()
     const QString path = QFileDialog::getOpenFileName(this, Text("open.title"), {}, filters.join(QStringLiteral(";;")));
     if(!path.isEmpty())
     {
-        this->hub->OpenArchive(path);
+        this->client->OpenArchive(path);
     }
 }
 
@@ -237,7 +237,7 @@ void NMainWindow::OnExtractClicked()
     const QString targetDir = QFileDialog::getExistingDirectory(this, Text("extract.title"), archiveDir);
     if(!targetDir.isEmpty())
     {
-        this->hub->Extract(this->currentArchive, targetDir);
+        this->client->Extract(this->currentArchive, targetDir);
     }
 }
 
@@ -318,7 +318,7 @@ void NMainWindow::OnPasswordNeeded(const QString& archivePath, bool isWrong)
     dialog.setCancelButtonText(Text("dialog.cancel"));
     if(dialog.exec() == QDialog::Accepted && !dialog.textValue().isEmpty())
     {
-        this->hub->EnterPassword(dialog.textValue());
+        this->client->EnterPassword(dialog.textValue());
     }
 }
 

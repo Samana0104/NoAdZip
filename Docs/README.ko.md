@@ -15,9 +15,9 @@ NoAdZip은 상업용이 아니다. 개인이 쓰든 회사에서 쓰든 완전�
 
 ## 지원 형식
 
-<p align="center"><img src="Images/formats-ko.svg" width="880" alt="NoAdZip이 여는 형식. zip, 7z, rar, tar, iso, alz, egg, exe, SQLite 등. 전체 목록은 FORMATS.ko.md에 있다."></p>
+<p align="center"><img src="Images/formats-ko.svg" width="880" alt="NoAdZip이 여는 형식. zip, 7z, rar, tar, iso, alz, egg, exe, SQLite, 게임 파일 등. 전체 목록은 FORMATS.ko.md에 있다."></p>
 
-실행 파일(exe, dll, ELF, Mach-O)에서 아이콘, 문자열, 섹션을 꺼내고, SQLite 데이터베이스를 CSV로 풀 수도 있다.
+실행 파일(exe, dll, ELF, Mach-O)에서 아이콘, 문자열, 섹션을 꺼내고, SQLite 데이터베이스를 CSV로 풀 수도 있다. Unity, Unreal Engine, Godot, 닌텐도 DS, GameCube 같은 게임과 엔진의 파일도 연다. 문서(hwp, doc, xls, ppt, rtf)에서는 글, 그림, 시트, 매크로를 꺼낸다.
 
 모든 압축 방식을 외부 라이브러리 없이 이 저장소에서 직접 구현했다. 자세한 목록과 제한은 [FORMATS.ko.md](FORMATS.ko.md)에 있다.
 

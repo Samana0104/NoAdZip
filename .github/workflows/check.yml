@@ -47,6 +47,13 @@ jobs:
       - name: Test
         run: ctest --preset debug --no-tests=ignore
 
+      # Reads an archive in a worker process and checks which rights that process has.
+      - name: Check the worker process
+        run: |
+          kit=$(cygpath -u "$HOME/Qt")
+          export PATH="$(ls -d "$kit"/6.*/mingw_64/bin):$(ls -d "$kit"/Tools/mingw*_64/bin):$PATH"
+          python .github/worker_check.py build/debug/NoAdZip.exe
+
   linux-asan:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -70,6 +77,10 @@ jobs:
       - name: Test
         run: ctest --preset linux-asan --no-tests=ignore
 
+      # Reads an archive in a worker process and checks which rights that process has.
+      - name: Check the worker process
+        run: python .github/worker_check.py build/linux-asan/NoAdZip
+
       # Exit code 124: the app was still running when the time was up, as it should be.
       - name: Start the app
         env:
@@ -80,3 +91,27 @@ jobs:
           code=0
           timeout 20 build/linux-asan/NoAdZip || code=$?
           test $code -eq 124
+
+  linux-fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install Qt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang ntfs-3g libgl1-mesa-dev
+          python -m pip install "$AQT"
+          python -m aqt install-qt linux desktop $QT_VERSION linux_gcc_64 -O "$HOME/Qt"
+
+      - name: Build
+        run: cmake --workflow --preset linux-fuzz
+
+      # 20 seconds for each fuzzer
+      - name: Fuzz
+        run: ctest --preset linux-fuzz

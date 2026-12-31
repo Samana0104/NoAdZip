@@ -2,12 +2,16 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QMap>
 
 #include "NFileSource.h"
 #include "NPackedReader.h"
 
 namespace NoAdZip
 {
+
+// The streams of a compound file by their path, such as "ObjectPool/_12/CONTENTS"
+using NCompoundStreams = QMap<QString, NFileReaderPtr>;
 
 // Reads compound files. They are built like a small disk: data is in chains of sectors, and a table tells for each
 // sector which one comes next.
@@ -19,6 +23,9 @@ public:
     [[nodiscard]] static bool IsMatch(const NFileReader& file);
 
     [[nodiscard]] NArchiveReaderPtr Parse();
+
+    // What Parse has found, without the empty streams
+    [[nodiscard]] const NCompoundStreams& GetStreams() const;
 
     // All streams by name, instead of a list of entries
     [[nodiscard]] QHash<QString, std::vector<NExtent>> FindStreams();
@@ -56,6 +63,7 @@ private:
 
     NFileReaderPtr file;
     std::unique_ptr<NPackedReader> reader;
+    NCompoundStreams streams;
     quint64 sectorSize = 0;
     quint64 smallSectorSize = 0;
     quint32 maxSmallSize = 0; // smaller streams are in small sectors

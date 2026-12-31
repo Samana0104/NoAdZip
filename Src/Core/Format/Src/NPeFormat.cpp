@@ -5,6 +5,7 @@
 
 #include "NByteParser.h"
 #include "NMemorySource.h"
+#include "NOfficeArt.h"
 #include "NPackedReader.h"
 #include "NPeParser.h"
 #include "NProgramFile.h"
@@ -90,46 +91,6 @@ QByteArray MakeIcon(const NFileReader& file, const NImages& allImages, const NPe
         }
     }
     return header + images;
-}
-
-// Bitmaps are stored without the header of the file, which tells where the pixels are.
-QByteArray MakeBitmap(const QByteArray& data)
-{
-    constexpr quint32 FILE_HEADER_SIZE = 14;
-    constexpr quint32 OLD_HEADER_SIZE = 12;
-    constexpr quint32 INFO_HEADER_SIZE = 40;
-    constexpr quint32 MASKS = 3;
-    constexpr quint32 MASKS_WITH_ALPHA = 6;
-    constexpr quint32 MAX_PALETTE_BITS = 8;
-    NByteParser info(data);
-    const quint32 infoSize = info.ReadLe32();
-    quint64 pixels = quint64{ FILE_HEADER_SIZE } + infoSize;
-    if(infoSize == OLD_HEADER_SIZE)
-    {
-        info.Seek(10);
-        const quint16 bits = info.ReadLe16();
-        pixels += bits <= MAX_PALETTE_BITS ? (3U << bits) : 0;
-    }
-    else
-    {
-        info.Seek(14);
-        const quint16 bits = info.ReadLe16();
-        const quint32 compression = info.ReadLe32();
-        info.Seek(32);
-        const quint32 usedColors = info.ReadLe32();
-        const quint64 colors = usedColors == 0 && bits <= MAX_PALETTE_BITS ? 1U << bits : usedColors;
-        pixels += colors * sizeof(quint32);
-        if(infoSize == INFO_HEADER_SIZE)
-        {
-            pixels += compression == MASKS ? 12 : compression == MASKS_WITH_ALPHA ? 16
-                                                                                  : 0;
-        }
-    }
-    QByteArray bitmap("BM");
-    AddLe(bitmap, static_cast<quint32>(FILE_HEADER_SIZE + data.size()));
-    AddLe<quint32>(bitmap, 0);
-    AddLe(bitmap, static_cast<quint32>(pixels));
-    return bitmap + data;
 }
 
 QString ReadUtf16(NByteParser& bytes, quint64 length)
@@ -413,7 +374,7 @@ private:
         {
             AddMade(resource, QStringLiteral("bmp"), [file = this->file, resource]
                     {
-                        const QByteArray bitmap = MakeBitmap(Read(*file, resource));
+                        const QByteArray bitmap = NOfficeArt::MakeBitmap(Read(*file, resource));
                         return bitmap;
                     });
         }

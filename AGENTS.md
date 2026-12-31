@@ -7,7 +7,8 @@ Qt Widgets 화면 + C++20 로직으로 만드는 압축 프로그램. 압축 방
 ```
 Src/main.cpp           시작점
 Src/<주체>/Inc, Src    C++ 헤더와 소스. 주체는 아래 의존 방향 참고
-Src/Core/<주체>/       압축 관련 주체(Format, Compress, Decompress). 역시 Inc, Src로 나뉜다
+Src/Core/<주체>/       압축 관련 주체(Format, Compress, Decompress, Worker). 역시 Inc, Src로 나뉜다
+Fuzz/                  퍼저(Targets)와 시작 입력을 만드는 도구(NSeedMaker)
 Tests/                 테스트(Suites), 도구(Common), 시험용 압축 파일(Data). 저장소에는 올리지 않는다
 Design/                Qt Designer 화면(*.ui)
 CMake/                 Qt와 컴파일러를 찾는 툴체인 파일
@@ -19,7 +20,7 @@ Docs/                  README 번역본, 지원 형식과 빌드 설명, README 
 
 - 새 파일은 `Src/<주체>/`, `Res/`에 두기만 하면 빌드에 포함된다. `Design/*.ui`는 `#include "ui_<이름>.h"`를 쓰는 소스가 있으면 포함된다.
 - 새 주체가 필요하면 `Src/<주체>/Inc`, `Src/<주체>/Src`를 만든다. include는 폴더 없이 `#include "NArchiveHub.h"`로 쓴다.
-- 의존 방향은 `System` ← `Util` ← `Manager` ← `Stream` ← `Crypto` ← `Core/Decompress` ← `Core/Compress` ← `Core/Format` ← `Core` ← `Ui` ← `App`이다. `Ui` 아래 계층은 화면을 모르고, 정적 라이브러리 `NoAdZipEngine`으로 묶여 앱과 테스트가 함께 쓴다.
+- 의존 방향은 `System` ← `Util` ← `Manager` ← `Stream` ← `Crypto` ← `Core/Decompress` ← `Core/Compress` ← `Core/Format` ← `Core` ← `Core/Worker` ← `Ui` ← `App`이다. `Ui` 아래 계층은 화면을 모르고, 정적 라이브러리 `NoAdZipEngine`으로 묶여 앱과 테스트가 함께 쓴다.
 - `Manager`에는 앱 전체가 함께 쓰는 싱글턴(`NSingleton` 상속)과 그 짝이 되는 클래스를 둔다. `NSingleton` 자체는 `Util`에 있다.
 - `System`에는 앱 이름, 버전, 환경 변수 이름처럼 앱 전체가 쓰는 상수(`NDefine.h`)와 설정(`NAppConfig`)을 둔다. 다른 주체를 include하지 않는다.
 - `Stream`에는 바이트 입출력(`NByteSource`, `NByteSink`), 파일 읽기(`NFileReader`), 체크섬, 오류(`NArchiveError`)를 둔다.
@@ -37,8 +38,14 @@ Docs/                  README 번역본, 지원 형식과 빌드 설명, README 
 
 ### 압축
 
-- 새 형식은 `NArchiveFormat`과 `NArchiveReader`를, 압축 만들기는 `NArchiveWriter`를 구현해 `NFormatRegistry::Register`에 넣는다. 파일 내용으로 형식을 고르며 먼저 맞는 것이 이긴다. 화면은 `NArchiveHub`만 쓴다.
+- 새 형식은 `NArchiveFormat`과 `NArchiveReader`를, 압축 만들기는 `NArchiveWriter`를 구현해 `NFormatRegistry::Register`에 넣는다. 파일 내용으로 형식을 고르며 먼저 맞는 것이 이긴다. 화면은 `NArchiveClient`만 쓴다.
+- 압축 파일은 앱이 직접 읽지 않는다. `NArchiveClient`가 같은 실행 파일을 `--archive-worker`로 다시 띄우고, 그 프로세스(`NArchiveWorker`)가 `NArchiveHub`로 작업 하나를 하고 끝난다. 작업 프로세스가 죽으면 앱은 오류만 보여 준다.
+- 작업 프로세스는 압축 파일을 읽기 전에 `NWorkerSandbox`로 자기 권한을 줄인다. 읽기 쪽 코드에서 다른 프로그램을 실행하거나 네트워크를 쓰거나 대상 폴더 밖에 쓰면 실패한다. OS마다 막는 범위는 그 헤더에 적혀 있다.
+- 작업 프로세스가 보낸 메시지(`NWorkerMessage`)도 믿지 않는다. `NArchiveEntry`에 필드를 넣으면 거기에도 넣는다. 작업 프로세스의 표준 출력에는 메시지만 쓴다.
 - 읽기 쪽(`Format` 이하)은 작업 스레드에서 실행된다. 실패는 `NArchiveError`를 던져 알리고, `NArchiveHub`가 잡아서 문구로 바꾼다. 허브 밖으로 예외를 내보내지 않는다.
+- 새 압축 해제 방식이나 형식을 넣으면 `Fuzz/Targets`에 퍼저도 만든다. 파일 하나가 퍼저 하나다.
+- 퍼저가 찾은 오류는 고치기 전에 `Fuzz/Keep.sh`로 입력을 `Fuzz/Regressions/<퍼저>/`에 남긴다. 이름에는 무엇이 잘못됐는지 적는다.
+- 헤더의 체크섬 검사는 `IS_FUZZING`일 때 건너뛴다. 그러지 않으면 퍼저가 헤더를 지나가지 못한다.
 - 새 압축 해제 방식은 `NByteSource`로 만든다. 앞의 결과를 참조하는 방식은 `NWindowDecoder`를 상속한다. 새 압축 방식은 `NBlockEncoder`를 구현하고 `Encode`에서 처리한 크기를 `Advance`로 알린다. 진행률과 취소가 여기에 달려 있다.
 - 병렬 처리: `NExtractor`는 서로 독립된 묶음(`ReadGroup`)을 여러 스레드에서 푼다. 한 묶음 안에서 나눌 수 있으면 `NBlockSource`를 쓴다. 압축은 `NOrderedPool`이 블록을 나눠 처리하고 순서대로 쓴다.
 - 압축 파일의 내용은 믿지 않는다. 크기와 위치는 쓰기 전에 검사하고, 헤더에 적힌 크기만 보고 큰 메모리를 잡지 않는다.

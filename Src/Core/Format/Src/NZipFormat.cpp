@@ -10,6 +10,7 @@
 #include "NInflateDecoder.h"
 #include "NLzmaDecoder.h"
 #include "NNameDecoder.h"
+#include "NOfficeFiles.h"
 #include "NPackedReader.h"
 #include "NPasswordBytes.h"
 #include "NPpmd8Decoder.h"
@@ -540,7 +541,7 @@ void ScanLocalHeaders(NPackedReader& reader, const NFileReaderPtr& file)
 
 QStringList NZipFormat::GetSuffixes() const
 {
-    const QString names = QStringLiteral("zip zipx jar war ear apk aar ipa xpi crx nupkg whl vsix appx msix docx docm xlsx xlsm pptx pptm odt ods odp epub cbz kmz 3mf");
+    const QString names = QStringLiteral("zip zipx jar war ear apk aar ipa xpi crx nupkg whl vsix appx msix docx docm xlsx xlsm pptx pptm odt ods odp epub cbz kmz 3mf pk3 pk4 dotx dotm xlsb xltx xltm xlam potx potm ppsx ppsm hwpx odg xps");
     const QStringList suffixes = names.split(QLatin1Char(' '));
     return suffixes;
 }
@@ -566,6 +567,7 @@ NArchiveReaderPtr NZipFormat::Open(const NFileReaderPtr& file) const
     {
         ScanLocalHeaders(*reader, file);
     }
+    NOfficeFiles::AddPackageMacros(*reader, file);
     return reader;
 }
 

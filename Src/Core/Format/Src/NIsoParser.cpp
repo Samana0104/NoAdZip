@@ -61,6 +61,18 @@ QString DecodeUtf16Be(const QByteArray& name)
     return text;
 }
 
+// True for files whose sectors have more than the usual data. Discs with the XA extension mark them.
+bool IsWholeFile(const QByteArray& systemUse)
+{
+    constexpr qsizetype MARK_START = 6;
+    constexpr qsizetype FLAGS_START = 4;
+    constexpr quint8 HAS_LONG_SECTORS = 0x10;
+    constexpr quint8 IS_INTERLEAVED = 0x20;
+    constexpr quint8 IS_SOUND_TRACK = 0x40;
+    const bool isMarked = systemUse.size() >= MARK_START + 2 && systemUse.sliced(MARK_START, 2) == "XA";
+    return isMarked && (static_cast<quint8>(systemUse.at(FLAGS_START)) & (HAS_LONG_SECTORS | IS_INTERLEAVED | IS_SOUND_TRACK)) != 0;
+}
+
 // A file that mkzftree packed: a header, a table with the place of each block, and the blocks
 NSourcePtr OpenZisofs(const NFileReaderPtr& file, quint64 size)
 {
@@ -106,8 +118,9 @@ NSourcePtr OpenZisofs(const NFileReaderPtr& file, quint64 size)
 
 }
 
-NIsoParser::NIsoParser(NFileReaderPtr file)
+NIsoParser::NIsoParser(NFileReaderPtr file, NFileReaderPtr wholeSectors)
     : file(std::move(file))
+    , wholeSectors(std::move(wholeSectors))
 {
 }
 
@@ -316,6 +329,19 @@ void NIsoParser::AddRecord(const NRecord& record, std::vector<NExtent>& extents,
     if(!mode.IsFile())
     {
         return; // devices and pipes
+    }
+    if(this->wholeSectors && IsWholeFile(record.systemUse))
+    {
+        constexpr quint64 WHOLE_SIZE = 2352;
+        const quint64 wholeSize = (totalSize + SECTOR_SIZE - 1) / SECTOR_SIZE * WHOLE_SIZE;
+        const quint64 start = extents.front().offset / SECTOR_SIZE * WHOLE_SIZE;
+        entry.size = static_cast<qint64>(wholeSize);
+        this->reader->AddFile(std::move(entry), wholeSize, std::nullopt, [file = this->wholeSectors, start, wholeSize]
+                              {
+                                  NSourcePtr source = std::make_unique<NFileSource>(file, start, wholeSize);
+                                  return source;
+                              });
+        return;
     }
     const quint64 size = rock.realSize.value_or(totalSize);
     entry.size = static_cast<qint64>(size);

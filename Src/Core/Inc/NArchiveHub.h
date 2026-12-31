@@ -40,6 +40,8 @@ public:
     // An empty password means no encryption.
     void Pack(const QStringList& paths, const QString& archivePath, NoAdZip::NPackLevel level, const QString& newPassword);
     void Cancel();
+    // The password for the next job, if that is about this archive
+    void SetPassword(const QString& archivePath, const QString& newPassword);
     // Answers passwordNeeded: does the last job again with this password.
     void EnterPassword(const QString& newPassword);
 

@@ -17,7 +17,8 @@ public:
     explicit NLz4Decoder(NInputPtr input);
 
     // Unpacks a single block without a frame. Throws DAMAGED if there are more than maxSize bytes.
-    [[nodiscard]] static std::vector<quint8> UnpackBlock(std::span<const quint8> packed, size_t maxSize);
+    // hasPadding: packed has other bytes at its end, which start when maxSize bytes are unpacked
+    [[nodiscard]] static std::vector<quint8> UnpackBlock(std::span<const quint8> packed, size_t maxSize, bool hasPadding = false);
 
 protected:
     void Decode() override;
@@ -34,7 +35,7 @@ private:
     void ReadStandardHeader();
     void ReadBlock(size_t packedSize, bool isPacked);
     // Matches can reach back to start. The buffers need some room behind their ends. Returns the end of the output.
-    [[nodiscard]] static quint8* DecodeBlock(const quint8* start, quint8* out, const quint8* outEnd, std::span<const quint8> packed);
+    [[nodiscard]] static quint8* DecodeBlock(const quint8* start, quint8* out, const quint8* outEnd, std::span<const quint8> packed, bool hasPadding = false);
 
     NInputPtr input;
     NFrameKind frame = NFrameKind::NONE;

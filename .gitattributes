@@ -1,2 +1,4 @@
 # Never change line endings in archives and tables.
 Res/Data/**       -text
+Fuzz/*.sh text eol=lf
+Fuzz/Regressions/** binary

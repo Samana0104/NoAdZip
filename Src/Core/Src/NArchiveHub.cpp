@@ -160,6 +160,12 @@ void NArchiveHub::Pack(const QStringList& paths, const QString& archivePath, NPa
                            });
 }
 
+void NArchiveHub::SetPassword(const QString& archivePath, const QString& newPassword)
+{
+    this->lastArchive = archivePath;
+    this->password = newPassword;
+}
+
 void NArchiveHub::EnterPassword(const QString& newPassword)
 {
     if(this->state != NJobState::IDLE || this->lastArchive.isEmpty())

@@ -40,6 +40,9 @@ public:
     using NOpenPart = std::function<NSourcePtr(quint64 offset, quint64 size)>;
     void SplitStreams(const NOpenPart& openPart);
 
+    // Unpacks one file into memory. Throws TOO_LARGE above maxSize.
+    [[nodiscard]] QByteArray ReadFile(qsizetype entry, quint64 maxSize) const;
+
     // Drops entries that come again later with the same path. In tar and cpio archives the last one is the newest.
     void RemoveReplaced();
     // The list of entries stops here because of an error. The entries before it can still be extracted.

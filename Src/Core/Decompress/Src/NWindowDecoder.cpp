@@ -1,5 +1,7 @@
 #include "NWindowDecoder.h"
 
+#include "NMemoryGuard.h"
+
 namespace NoAdZip
 {
 
@@ -50,6 +52,7 @@ size_t NWindowDecoder::Read(quint8* out, size_t size)
             MakeRoom();
         }
         Decode();
+        NMemoryGuard::Require(this->writePos <= this->writeLimit + this->maxStep);
     }
     const size_t count = std::min(size, this->writePos - this->readPos);
     std::memcpy(out, this->window + this->readPos, count);

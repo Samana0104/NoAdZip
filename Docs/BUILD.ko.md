@@ -27,7 +27,23 @@ Qt 6.12 (Widgets), CMake 3.25 이상, Ninja가 필요하다. Windows에서는 Qt
 
 ARM64에서도 같은 프리셋을 쓴다. 리눅스는 Qt의 ARM64 키트가, Windows는 Qt의 MSVC ARM64 키트와 LLVM(PATH에 `clang++`), Visual Studio의 C++ 도구가 필요하다.
 
-PR은 모두 Windows에서, 그리고 리눅스에서 `linux-asan`으로 빌드해 본다(`.github/workflows/check.yml`). 테스트가 저장소에 없으므로 빌드하고 앱을 시작해 보는 데까지만 한다.
+PR은 모두 Windows에서, 그리고 리눅스에서 `linux-asan`으로 빌드해 본다(`.github/workflows/check.yml`). 테스트가 저장소에 없으므로 빌드하고 앱을 시작해 보는 데까지만 한다. 퍼저도 잠깐씩 실행한다.
+
+### 퍼징
+
+`Fuzz/Targets`의 프로그램은 지어낸 데이터를 디코더와 형식(zip, 7z, rar, alz, egg, NTFS)에 수만 번 넣어 보고, 크래시나 잘못된 메모리 접근, 끝나지 않는 반복이 나오면 멈춘다. 리눅스와 Clang이 필요하다. `ntfs-3g` 패키지는 NTFS 퍼저의 시작 입력을 만들 때만 쓴다.
+
+`fuzz.yml`이 매일 밤 하나에 20분씩 실행하고, 크래시를 아티팩트로 남긴다.
+
+| 명령 | 결과 |
+|---|---|
+| `cmake --workflow --preset linux-fuzz` | 퍼저를 빌드한다 |
+| `ctest --preset linux-fuzz` | 하나에 20초씩 실행한다 |
+| `Fuzz/Run.sh NInflateFuzz 3600` | 하나를 한 시간 실행한다. 지난번에 멈춘 곳에서 이어 간다 |
+| `Fuzz/Run.sh NInflateFuzz build/crashes/<파일>` | 크래시를 다시 실행한다 |
+| `Fuzz/Keep.sh NInflateFuzz build/crashes/<파일> <이름>` | 크래시 입력을 가장 작게 줄여 `Fuzz/Regressions`에 넣는다 |
+
+`ctest --preset linux-fuzz`는 `Fuzz/Regressions`의 입력도 모두 실행한다. 고친 오류가 다시 생기면 여기서 드러난다.
 
 `main`에 푸시하면 모든 시스템용으로 빌드한다(`.github/workflows/build.yml`). `v0.1.0-alpha` 같은 태그를 푸시하면 결과 파일을 `.github/RELEASE_NOTES.md`의 글과 함께 Releases에 올린다.
 

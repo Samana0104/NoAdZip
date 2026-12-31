@@ -4,6 +4,7 @@
 
 #include "NArchiveError.h"
 #include "NCrc32.h"
+#include "NFuzzMode.h"
 #include "NMemorySource.h"
 #include "NRarTables.h"
 
@@ -119,7 +120,11 @@ void NRar3Decoder::StartPpmd()
     constexpr quint32 MAX_PLAIN_ORDER = 16;
     const quint8 flags = this->input->ReadU8();
     const bool isReset = (flags & FLAG_RESET) != 0;
-    const quint32 memorySize = isReset ? (quint32{ this->input->ReadU8() } + 1) << 20 : 0;
+    quint32 memorySize = isReset ? (quint32{ this->input->ReadU8() } + 1) << 20 : 0;
+    if(IS_FUZZING && isReset)
+    {
+        memorySize = 1U << 20; // up to 256 MiB would make the fuzzer very slow
+    }
     if((flags & FLAG_ESCAPE) != 0)
     {
         this->escape = this->input->ReadU8();

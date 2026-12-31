@@ -3,7 +3,7 @@
 #include <QMainWindow>
 #include <QVariantAnimation>
 
-#include "NArchiveHub.h"
+#include "NArchiveClient.h"
 
 namespace Ui
 {
@@ -21,7 +21,7 @@ class NMainWindow final : public QMainWindow
 {
     Q_OBJECT
 public:
-    NMainWindow(NArchiveHub* hub, const NAppConfig* config, QWidget* parent = nullptr);
+    NMainWindow(NArchiveClient* client, const NAppConfig* config, QWidget* parent = nullptr);
     ~NMainWindow() override;
 
 protected:
@@ -48,7 +48,7 @@ private:
     void OnFailed(const QString& error);
 
     std::unique_ptr<Ui::NMainWindow> ui;
-    NArchiveHub* hub;
+    NArchiveClient* client;
     const NAppConfig* config;
     NEntryModel* entryModel;
     QVariantAnimation dropIconAnimation; // the icon grows while a file is dragged over the window

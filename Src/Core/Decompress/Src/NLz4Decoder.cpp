@@ -199,17 +199,17 @@ void NLz4Decoder::ReadBlock(size_t packedSize, bool isPacked)
     }
 }
 
-std::vector<quint8> NLz4Decoder::UnpackBlock(std::span<const quint8> packed, size_t maxSize)
+std::vector<quint8> NLz4Decoder::UnpackBlock(std::span<const quint8> packed, size_t maxSize, bool hasPadding)
 {
     std::vector<quint8> data(packed.size() + PADDING);
     std::ranges::copy(packed, data.begin());
     std::vector<quint8> out(maxSize + 2 * PADDING);
-    const quint8* const outEnd = DecodeBlock(out.data(), out.data(), out.data() + maxSize, std::span(data.data(), packed.size()));
+    const quint8* const outEnd = DecodeBlock(out.data(), out.data(), out.data() + maxSize, std::span(data.data(), packed.size()), hasPadding);
     out.resize(static_cast<size_t>(outEnd - out.data()));
     return out;
 }
 
-quint8* NLz4Decoder::DecodeBlock(const quint8* start, quint8* out, const quint8* outEnd, std::span<const quint8> packed)
+quint8* NLz4Decoder::DecodeBlock(const quint8* start, quint8* out, const quint8* outEnd, std::span<const quint8> packed, bool hasPadding)
 {
     const quint8* data = packed.data();
     const quint8* const dataEnd = data + packed.size();
@@ -228,7 +228,7 @@ quint8* NLz4Decoder::DecodeBlock(const quint8* start, quint8* out, const quint8*
         return length;
     };
 
-    while(data < dataEnd)
+    while(data < dataEnd && !(hasPadding && out == outEnd))
     {
         const quint32 token = *data++;
         size_t literalCount = token >> 4;
@@ -250,7 +250,7 @@ quint8* NLz4Decoder::DecodeBlock(const quint8* start, quint8* out, const quint8*
         }
         out += literalCount;
         data += literalCount;
-        if(data == dataEnd)
+        if(data == dataEnd || (hasPadding && out == outEnd))
         {
             break; // the last sequence has only literals
         }

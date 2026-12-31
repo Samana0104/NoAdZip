@@ -2,6 +2,7 @@
 
 #include <QLocale>
 
+#include "NDocumentFiles.h"
 #include "NMemorySource.h"
 #include "NPackedReader.h"
 #include "NSqliteTable.h"
@@ -139,15 +140,7 @@ private:
 
     void AddText(const QByteArray& text)
     {
-        const bool isPlain = !text.isEmpty() && !text.contains('"') && !text.contains(',') && !text.contains('\n') && !text.contains('\r');
-        if(isPlain)
-        {
-            this->buffer += text;
-            return;
-        }
-        this->buffer += '"';
-        this->buffer += QByteArray(text).replace("\"", "\"\"");
-        this->buffer += '"';
+        this->buffer += NDocumentFiles::QuoteCell(text);
     }
 
     void AddSeparator(bool& isFirst)

@@ -50,6 +50,7 @@
 #include "NRenpyFormat.h"
 #include "NRpgMakerFormat.h"
 #include "NRpmFormat.h"
+#include "NRtfFormat.h"
 #include "NSourceFormat.h"
 #include "NSqliteFormat.h"
 #include "NSquashFormat.h"
@@ -101,6 +102,7 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NPbpFormat>());
     hub.AddFormat(std::make_unique<NXboxDiscFormat>());
     hub.AddFormat(std::make_unique<NCdFormat>());
+    hub.AddFormat(std::make_unique<NRtfFormat>());
     hub.AddFormat(std::make_unique<N7zFormat>());
     hub.AddFormat(std::make_unique<NCabFormat>());
     hub.AddFormat(std::make_unique<NLzhFormat>());

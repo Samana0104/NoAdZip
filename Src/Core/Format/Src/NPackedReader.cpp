@@ -4,6 +4,7 @@
 
 #include "NAheadSource.h"
 #include "NEntrySource.h"
+#include "NGamePack.h"
 #include "NMemorySource.h"
 #include "NSparseSource.h"
 
@@ -74,6 +75,24 @@ void NPackedReader::SplitStreams(const NOpenPart& openPart)
     }
     this->streams = std::move(parts);
     this->maxMemory = 0;
+}
+
+QByteArray NPackedReader::ReadFile(qsizetype entry, quint64 maxSize) const
+{
+    QByteArray data;
+    for(const NStream& stream : this->streams)
+    {
+        const auto item = std::ranges::find(stream.files, entry, &NFileItem::entry);
+        if(item != stream.files.end())
+        {
+            const NSourcePtr source = stream.open();
+            source->Skip(item->file.offset);
+            NEntrySource file(*source, item->file.size, item->file.crc);
+            data = NGamePack::ReadAll(file, maxSize);
+            break;
+        }
+    }
+    return data;
 }
 
 void NPackedReader::RemoveReplaced()

@@ -301,7 +301,18 @@ void NCompoundParser::AddNode(const NNode& node, const QString& prefix, int dept
             this->reader->AddEntry(std::move(entry));
             return;
         }
-        this->reader->AddFile(std::move(entry), node.size, std::nullopt, [file = this->file, extents = GetExtents(node)]
+        NExtents extents;
+        try
+        {
+            extents = GetExtents(node);
+        }
+        catch(const NArchiveError& error)
+        {
+            this->reader->SetListError(error); // The other streams can still be good.
+            return;
+        }
+        this->streams.insert(entry.path, std::make_shared<NFileReader>(this->file, extents));
+        this->reader->AddFile(std::move(entry), node.size, std::nullopt, [file = this->file, extents]
                               {
                                   NSourcePtr source = std::make_unique<NFileSource>(file, extents);
                                   return source;
@@ -316,12 +327,25 @@ QHash<QString, std::vector<NExtent>> NCompoundParser::FindStreams()
     QHash<QString, std::vector<NExtent>> streams;
     for(const NNode& node : this->nodes)
     {
-        if(node.kind == NNodeKind::STREAM)
+        if(node.kind != NNodeKind::STREAM)
+        {
+            continue;
+        }
+        try
         {
             streams.insert(node.name, GetExtents(node));
         }
+        catch(const NArchiveError&)
+        {
+            continue; // Only the reader of the tables knows whether this stream matters.
+        }
     }
     return streams;
+}
+
+const NCompoundStreams& NCompoundParser::GetStreams() const
+{
+    return this->streams;
 }
 
 NArchiveReaderPtr NCompoundParser::Parse()

@@ -5,6 +5,7 @@
 #include <QRandomGenerator>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QtEndian>
 
 #include "N7zWriter.h"
 #include "NAlzWriter.h"
@@ -192,14 +193,154 @@ void MakeNtfsImage(const QString& root, const std::vector<quint8>& text)
     WriteBytes(temp.path(), QStringLiteral("image"), QByteArray(NFuzzArchive::IMAGE_SIZE, '\0'));
     const QStringList options{ QStringLiteral("-F"), QStringLiteral("-q"), QStringLiteral("-Q"), QStringLiteral("-s"), QStringLiteral("512"), QStringLiteral("-c"), QStringLiteral("512"),
                                QStringLiteral("-p"), QStringLiteral("0"), QStringLiteral("-H"), QStringLiteral("0"), QStringLiteral("-S"), QStringLiteral("0"), image };
-    const bool isMade = QProcess::execute(mkntfs, options) == 0
-                        && QProcess::execute(ntfscp, { QStringLiteral("-f"), image, temp.filePath(QStringLiteral("text")), QStringLiteral("text.txt") }) == 0
-                        && QProcess::execute(ntfscp, { QStringLiteral("-f"), image, temp.filePath(QStringLiteral("small")), QStringLiteral("small.txt") }) == 0;
+    const bool isMade = QProcess::execute(mkntfs, options) == 0 && QProcess::execute(ntfscp, { QStringLiteral("-f"), image, temp.filePath(QStringLiteral("text")), QStringLiteral("text.txt") }) == 0 && QProcess::execute(ntfscp, { QStringLiteral("-f"), image, temp.filePath(QStringLiteral("small")), QStringLiteral("small.txt") }) == 0;
     if(!isMade)
     {
         qFatal("cannot make the NTFS image");
     }
     WriteBytes(dir, QStringLiteral("made"), NFuzzArchive::PackImage(ReadBytes(image)));
+}
+
+QByteArray ToBytes(quint32 number, qsizetype size)
+{
+    std::array<char, sizeof(quint32)> bytes;
+    qToLittleEndian(number, bytes.data());
+    return { bytes.data(), size };
+}
+
+// A compound file with these streams. All of them are in the sector table, none in the table for small streams.
+QByteArray MakeCompound(const QMap<QString, QByteArray>& streams)
+{
+    constexpr qsizetype SECTOR_SIZE = 512;
+    constexpr qsizetype NAME_SIZE = 64;
+    constexpr qsizetype HEADER_NUMBERS = 109; // places for the sectors of the table
+    constexpr quint32 NONE = 0xFFFFFFFF;
+    constexpr quint32 CHAIN_END = 0xFFFFFFFE;
+    struct NNode
+    {
+        QString path;
+        QByteArray data;
+        bool isFolder = true;
+        quint32 child = NONE;
+        quint32 next = NONE;
+    };
+    std::vector<NNode> nodes{ {} };
+    const auto addNode = [&nodes](size_t parent, NNode node)
+    {
+        node.next = std::exchange(nodes[parent].child, static_cast<quint32>(nodes.size()));
+        nodes.push_back(std::move(node));
+    };
+    for(const auto& [path, data] : streams.asKeyValueRange())
+    {
+        size_t parent = 0;
+        const QString folder = path.section(QLatin1Char('/'), 0, -2);
+        if(!folder.isEmpty())
+        {
+            auto found = std::ranges::find(nodes, folder, &NNode::path);
+            if(found == nodes.end())
+            {
+                addNode(0, { folder, {} });
+                found = std::prev(nodes.end());
+            }
+            parent = static_cast<size_t>(found - nodes.begin());
+        }
+        addNode(parent, { path, data, false });
+    }
+
+    std::vector<quint32> table;
+    QByteArray sectors;
+    const auto addSectors = [&](QByteArray data)
+    {
+        data.append((SECTOR_SIZE - data.size() % SECTOR_SIZE) % SECTOR_SIZE, '\0');
+        const quint32 first = static_cast<quint32>(table.size());
+        for(qsizetype offset = SECTOR_SIZE; offset <= data.size(); offset += SECTOR_SIZE)
+        {
+            table.push_back(offset == data.size() ? CHAIN_END : static_cast<quint32>(table.size()) + 1);
+        }
+        sectors += data;
+        return first;
+    };
+    QByteArray directory;
+    for(const NNode& node : nodes)
+    {
+        const QString name = node.path.section(QLatin1Char('/'), -1);
+        const QByteArray letters(reinterpret_cast<const char*>(name.utf16()), (name.size() + 1) * 2);
+        const quint32 start = node.data.isEmpty() ? CHAIN_END : addSectors(node.data);
+        const char kind = directory.isEmpty() ? 5 : node.isFolder ? 1
+                                                                  : 2;
+        directory += letters + QByteArray(NAME_SIZE - letters.size(), '\0') + ToBytes(static_cast<quint32>(letters.size()), 2) + kind + '\1';
+        directory += ToBytes(NONE, 4) + ToBytes(node.next, 4) + ToBytes(node.child, 4) + QByteArray(36, '\0');
+        directory += ToBytes(start, 4) + ToBytes(static_cast<quint32>(node.data.size()), 4) + QByteArray(4, '\0');
+    }
+    const quint32 directoryStart = addSectors(directory);
+    const quint32 tableStart = static_cast<quint32>(table.size());
+    QByteArray numbers;
+    for(const quint32 number : table)
+    {
+        numbers += ToBytes(number, 4);
+    }
+    const quint32 tableCount = static_cast<quint32>(numbers.size() / SECTOR_SIZE + 1);
+    numbers.append(tableCount * SECTOR_SIZE - numbers.size(), '\xFF');
+
+    // Magic, versions, sizes of the sectors (512 and 64), number of table sectors, start of the directory, largest small stream
+    QByteArray file = QByteArray::fromHex("d0cf11e0a1b11ae1") + QByteArray(16, '\0') + QByteArray::fromHex("3e000300feff 0900 0600") + QByteArray(10, '\0');
+    file += ToBytes(tableCount, 4) + ToBytes(directoryStart, 4) + QByteArray(8, '\0') + ToBytes(CHAIN_END, 4) + ToBytes(0, 4) + ToBytes(CHAIN_END, 4) + ToBytes(0, 4);
+    for(quint32 index = 0; index < HEADER_NUMBERS; index++)
+    {
+        file += ToBytes(index < tableCount ? tableStart + index : NONE, 4);
+    }
+    return file + sectors + numbers;
+}
+
+QByteArray Deflate(const QByteArray& data)
+{
+    const std::vector<quint8> packed = NDeflateEncoder::Pack({ reinterpret_cast<const quint8*>(data.constData()), static_cast<size_t>(data.size()) }, 0, true, NPackLevel::BEST);
+    return { reinterpret_cast<const char*>(packed.data()), static_cast<qsizetype>(packed.size()) };
+}
+
+// Small documents written by hand, with little more than what the readers look for
+void MakeDocuments(const QString& root)
+{
+    const QString dir = root + QStringLiteral("/NCompoundFormatFuzz");
+    const QByteArray text = QByteArray::fromHex("48006900 0d00"); // "Hi" and the end of the line
+
+    // The first bytes of a Word document, its sizes and places, the text, and the table with one piece of text
+    QByteArray word(0x600, '\0');
+    word.replace(0, 4, QByteArray::fromHex("eca5c100"));
+    word.replace(0x0A, 2, QByteArray::fromHex("0002"));
+    word.replace(0x4C, 4, ToBytes(3, 4));
+    word.replace(0x1A6, 4, ToBytes(21, 4));
+    const QByteArray pieces = QByteArray::fromHex("02 10000000 00000000 03000000 0000 00060000 0000");
+    // The list of modules: code page, name, offset of the text, end. The module itself is one part that is not packed.
+    const QByteArray modules = QByteArray::fromHex("0300 02000000 e404 1a00 01000000 4d 3100 04000000 00000000 2100 00000000 2b00 00000000");
+    const auto wrapMacros = [](const QByteArray& data)
+    {
+        return '\1' + ToBytes(static_cast<quint32>(data.size() - 1), 2) + data;
+    };
+    WriteBytes(dir, QStringLiteral("word"), MakeCompound({ { QStringLiteral("WordDocument"), word + text }, { QStringLiteral("1Table"), pieces }, { QStringLiteral("VBA/dir"), wrapMacros(modules) }, { QStringLiteral("VBA/M"), wrapMacros("Sub A()\r\nEnd Sub\r\n") } }));
+
+    // The start, a sheet, two texts, the end; then the sheet with a text, a number, a formula and the end
+    const QByteArray book = QByteArray::fromHex("0908 1000 00060500000000000000000000000000 8500 0a00 3d000000 0000 02 00 5331 fc00 1300 02000000 02000000 0200 00 4869 0300 00 616263 0a00 0000");
+    const QByteArray sheet = QByteArray::fromHex("0908 1000 00061000000000000000000000000000 fd00 0a00 0000 0000 0000 01000000 0302 0e00 0000 0100 0000 000000000000f03f 0600 1600 0100 0000 0000 0000000000000040 0000 00000000 0000 0a00 0000");
+    WriteBytes(dir, QStringLiteral("excel"), MakeCompound({ { QStringLiteral("Workbook"), book + sheet } }));
+
+    // A document with a list of one slide, the slide with a text, the places of both, and the last edit
+    const QByteArray slides = QByteArray::fromHex("0f00f00f 1c000000 0000f303 14000000 02000000 00000000 00000000 00010000 00000000");
+    const QByteArray show = QByteArray::fromHex("0f00e803") + ToBytes(static_cast<quint32>(slides.size()), 4) + slides;
+    const QByteArray slide = QByteArray::fromHex("0f00ee03 0e000000 0000a00f 06000000") + text;
+    const quint32 placesStart = static_cast<quint32>(show.size() + slide.size());
+    const QByteArray places = QByteArray::fromHex("00007217 0c000000 01002000 00000000") + ToBytes(static_cast<quint32>(show.size()), 4);
+    const QByteArray edit = QByteArray::fromHex("0000f50f 1c000000 00000000 00000000 00000000") + ToBytes(placesStart, 4) + QByteArray(12, '\0');
+    const QByteArray user = QByteArray::fromHex("0000f60f 14000000 14000000 5fc091e3") + ToBytes(placesStart + static_cast<quint32>(places.size()), 4) + QByteArray(8, '\0');
+    WriteBytes(dir, QStringLiteral("powerpoint"), MakeCompound({ { QStringLiteral("PowerPoint Document"), show + slide + places + edit }, { QStringLiteral("Current User"), user } }));
+
+    // A packed document with one paragraph and one picture
+    const QByteArray header = QByteArrayLiteral("HWP Document File") + QByteArray(15, '\0') + QByteArray::fromHex("00000005 01000000") + QByteArray(216, '\0');
+    const QByteArray info = QByteArray::fromHex("12004000 0100 0100");
+    const QByteArray paragraph = ToBytes(67 | static_cast<quint32>(text.size()) << 20, 4) + text;
+    WriteBytes(dir, QStringLiteral("hwp"), MakeCompound({ { QStringLiteral("FileHeader"), header }, { QStringLiteral("DocInfo"), Deflate(info) }, { QStringLiteral("BodyText/Section0"), Deflate(paragraph) }, { QStringLiteral("BinData/BIN0001.png"), Deflate(QByteArray(100, 'x')) } }));
+
+    WriteBytes(root + QStringLiteral("/NRtfFormatFuzz"), QStringLiteral("made"), QByteArrayLiteral(R"({\rtf1\ansi\ansicpg1252{\fonttbl{\f0\fcharset129 Batang;}}\f0 Hi \u54620?\'b0\'a1\par{\header Top}{\pict\pngblip 89504e470d0a1a0a}{\pict\wmetafile8 \bin4 abcd}{\object\objemb{\*\objdata 0105000002000000080000005061636b61676500000000000000000004000000 02006100}}\trowd a\cell b\cell\row})"));
 }
 
 }
@@ -256,5 +397,6 @@ int main(int argc, char* argv[])
     MakeArchives(root, samples[2], samples[4]);
     MakeRarArchives(root, samples[3]);
     MakeNtfsImage(root, samples[2]);
+    MakeDocuments(root);
     return 0;
 }

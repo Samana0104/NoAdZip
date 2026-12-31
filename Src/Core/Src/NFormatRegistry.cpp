@@ -4,7 +4,10 @@
 #include "N3dsFormat.h"
 #include "N7zFormat.h"
 #include "N7zWriter.h"
+#include "NAc3dFormat.h"
 #include "NAceFormat.h"
+#include "NAdditiveFormat.h"
+#include "NAlembicFormat.h"
 #include "NAlzFormat.h"
 #include "NAlzWriter.h"
 #include "NAmigaLzxFormat.h"
@@ -15,8 +18,10 @@
 #include "NArchiveHub.h"
 #include "NArjFormat.h"
 #include "NAsarFormat.h"
+#include "NAseFormat.h"
 #include "NBethesdaFormat.h"
 #include "NBlendFormat.h"
+#include "NBlitzFormat.h"
 #include "NCabFormat.h"
 #include "NCdFormat.h"
 #include "NChdFormat.h"
@@ -29,6 +34,7 @@
 #include "NDirectXFormat.h"
 #include "NDmgFormat.h"
 #include "NDracoFormat.h"
+#include "NDxfFormat.h"
 #include "NEggFormat.h"
 #include "NEggWriter.h"
 #include "NElfFormat.h"
@@ -41,6 +47,8 @@
 #include "NHalfLifeModelFormat.h"
 #include "NHfsFormat.h"
 #include "NIntelHexFormat.h"
+#include "NIqmFormat.h"
+#include "NIrrlichtFormat.h"
 #include "NIsoFormat.h"
 #include "NIsoWriter.h"
 #include "NLightwaveFormat.h"
@@ -54,6 +62,9 @@
 #include "NNintendoDsFormat.h"
 #include "NNsisFormat.h"
 #include "NNtfsFormat.h"
+#include "NOffFormat.h"
+#include "NOgreFormat.h"
+#include "NOpenGexFormat.h"
 #include "NPartitionFormat.h"
 #include "NPbpFormat.h"
 #include "NPeFormat.h"
@@ -80,10 +91,12 @@
 #include "NUnrealFormat.h"
 #include "NUsdFormat.h"
 #include "NUueFormat.h"
+#include "NValveTextFormat.h"
 #include "NVirtualDiskFormat.h"
 #include "NVoxelFormat.h"
 #include "NWimFormat.h"
 #include "NWimWriter.h"
+#include "NX3dFormat.h"
 #include "NXarFormat.h"
 #include "NXboxDiscFormat.h"
 #include "NXp3Format.h"
@@ -140,6 +153,19 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NUsdFormat>());
     hub.AddFormat(std::make_unique<NRhinoFormat>());
     hub.AddFormat(std::make_unique<NDracoFormat>());
+    hub.AddFormat(std::make_unique<NAlembicFormat>());
+    hub.AddFormat(std::make_unique<NOffFormat>());
+    hub.AddFormat(std::make_unique<NAdditiveFormat>());
+    hub.AddFormat(std::make_unique<NX3dFormat>());
+    hub.AddFormat(std::make_unique<NAc3dFormat>());
+    hub.AddFormat(std::make_unique<NAseFormat>());
+    hub.AddFormat(std::make_unique<NBlitzFormat>());
+    hub.AddFormat(std::make_unique<NValveTextFormat>());
+    hub.AddFormat(std::make_unique<NIqmFormat>());
+    hub.AddFormat(std::make_unique<NDxfFormat>());
+    hub.AddFormat(std::make_unique<NOgreFormat>());
+    hub.AddFormat(std::make_unique<NIrrlichtFormat>());
+    hub.AddFormat(std::make_unique<NOpenGexFormat>());
     hub.AddFormat(std::make_unique<N7zFormat>());
     hub.AddFormat(std::make_unique<NCabFormat>());
     hub.AddFormat(std::make_unique<NLzhFormat>());

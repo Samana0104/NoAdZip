@@ -13,7 +13,7 @@ public:
 
     NUsdCrate() = delete;
 
-    [[nodiscard]] static std::vector<NUsdPrim> Read(const NFileReaderPtr& file);
+    [[nodiscard]] static NUsdContent Read(const NFileReaderPtr& file);
 };
 
 }

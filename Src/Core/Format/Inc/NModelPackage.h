@@ -6,7 +6,7 @@
 namespace NoAdZip
 {
 
-// Zip archives that hold a 3D model: .3mf for 3D printers, .usdz, and .zae
+// Zip archives that hold a 3D model: .3mf and .amf for 3D printers, .usdz, .zae, and .kmz
 class NModelPackage final
 {
 public:

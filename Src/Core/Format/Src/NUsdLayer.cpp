@@ -31,10 +31,10 @@ double NUsdPrim::ReadNumber(const QByteArray& property, double missing) const
 
 NUsdLayer::NUsdLayer(const NFileReaderPtr& file)
 {
-    this->prims = file->Peek(0, HEAD_SIZE) == NUsdCrate::MAGIC ? NUsdCrate::Read(file) : NUsdText::Read(file);
-    for(size_t number = 0; number < this->prims.size(); number++)
+    this->content = file->Peek(0, HEAD_SIZE) == NUsdCrate::MAGIC ? NUsdCrate::Read(file) : NUsdText::Read(file);
+    for(size_t number = 0; number < this->content.prims.size(); number++)
     {
-        this->numbers.insert(this->prims[number].path, number);
+        this->numbers.insert(this->content.prims[number].path, number);
     }
 }
 
@@ -46,13 +46,28 @@ bool NUsdLayer::IsMatch(const QByteArray& head)
 
 const std::vector<NUsdPrim>& NUsdLayer::GetPrims() const
 {
-    return this->prims;
+    return this->content.prims;
+}
+
+const std::vector<QByteArray>& NUsdLayer::GetFiles() const
+{
+    return this->content.files;
+}
+
+QByteArray NUsdLayer::GetMainPath() const
+{
+    QByteArray path;
+    if(!this->content.mainPrim.isEmpty())
+    {
+        path = this->content.mainPrim.startsWith('/') ? this->content.mainPrim : '/' + this->content.mainPrim;
+    }
+    return path;
 }
 
 const NUsdPrim* NUsdLayer::Find(const QByteArray& path) const
 {
     const auto found = this->numbers.constFind(path);
-    return found == this->numbers.cend() ? nullptr : &this->prims[*found];
+    return found == this->numbers.cend() ? nullptr : &this->content.prims[*found];
 }
 
 }

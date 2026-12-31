@@ -35,7 +35,7 @@ constexpr quint64 SECTORS_IN_SECOND = 75;
 // Number, start on the disc, kind, size of a sector, file, and position in the file
 [[nodiscard]] QRegularExpression GetGdiLine()
 {
-    return QRegularExpression(QStringLiteral("^\\s*(\\d+)\\s+(\\d+)\\s+([04])\\s+(\\d+)\\s+(?:\"([^\"]+)\"|(\\S+))\\s+(\\d+)\\s*$"), QRegularExpression::MultilineOption);
+    return QRegularExpression(QStringLiteral("^[ \\t]*(\\d+)[ \\t]+(\\d+)[ \\t]+([04])[ \\t]+(\\d+)[ \\t]+(?:\"([^\"\\r\\n]+)\"|(\\S+))[ \\t]+(\\d+)\\s*$"), QRegularExpression::MultilineOption);
 }
 
 [[nodiscard]] bool IsGdi(const QString& text)

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="732" viewBox="0 0 880 732" role="img" aria-label="Formats that NoAdZip can open">
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="769" viewBox="0 0 880 769" role="img" aria-label="Formats that NoAdZip can open">
 <title>Formats that NoAdZip can open</title>
 <style>
 text { font-family: "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif; fill: #1D2129; }
@@ -7,7 +7,7 @@ text { font-family: "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sa
 .a { fill: #C9E9FC; stroke: #9AD3F7; }
 .b { fill: #FFFFFF; stroke: #C9CFD8; }
 </style>
-<rect x="0.5" y="0.5" width="879" height="731" rx="16" fill="#F3F4F6" stroke="#DFE3E8"/>
+<rect x="0.5" y="0.5" width="879" height="768" rx="16" fill="#F3F4F6" stroke="#DFE3E8"/>
 <text x="28" y="48" class="k">Common</text>
 <rect x="145" y="28" width="43" height="30" rx="8" class="a"/><text x="166.5" y="48" class="c">zip</text>
 <rect x="195" y="28" width="38" height="30" rx="8" class="a"/><text x="214" y="48" class="c">7z</text>
@@ -110,51 +110,66 @@ text { font-family: "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sa
 <rect x="462" y="461" width="82" height="30" rx="8" class="b"/><text x="503" y="481" class="c">md5mesh</text>
 <rect x="551" y="461" width="45" height="30" rx="8" class="b"/><text x="573.5" y="481" class="c">vrm</text>
 <rect x="603" y="461" width="43" height="30" rx="8" class="b"/><text x="624.5" y="481" class="c">drc</text>
-<text x="28" y="525" class="k">PC games</text>
-<rect x="145" y="505" width="56" height="30" rx="8" class="b"/><text x="173" y="525" class="c">Unity</text>
-<rect x="208" y="505" width="64" height="30" rx="8" class="b"/><text x="240" y="525" class="c">Unreal</text>
-<rect x="279" y="505" width="61" height="30" rx="8" class="b"/><text x="309.5" y="525" class="c">Godot</text>
-<rect x="347" y="505" width="47" height="30" rx="8" class="b"/><text x="370.5" y="525" class="c">pak</text>
-<rect x="401" y="505" width="48" height="30" rx="8" class="b"/><text x="425" y="525" class="c">wad</text>
-<rect x="456" y="505" width="47" height="30" rx="8" class="b"/><text x="479.5" y="525" class="c">pk3</text>
-<rect x="510" y="505" width="47" height="30" rx="8" class="b"/><text x="533.5" y="525" class="c">vpk</text>
-<rect x="564" y="505" width="48" height="30" rx="8" class="b"/><text x="588" y="525" class="c">gma</text>
-<rect x="619" y="505" width="47" height="30" rx="8" class="b"/><text x="642.5" y="525" class="c">bsa</text>
-<rect x="673" y="505" width="47" height="30" rx="8" class="b"/><text x="696.5" y="525" class="c">ba2</text>
-<rect x="727" y="505" width="48" height="30" rx="8" class="b"/><text x="751" y="525" class="c">mpq</text>
-<rect x="782" y="505" width="43" height="30" rx="8" class="b"/><text x="803.5" y="525" class="c">rpa</text>
-<rect x="145" y="542" width="47" height="30" rx="8" class="b"/><text x="168.5" y="562" class="c">xp3</text>
-<rect x="199" y="542" width="68" height="30" rx="8" class="b"/><text x="233" y="562" class="c">rgssad</text>
-<rect x="274" y="542" width="68" height="30" rx="8" class="b"/><text x="308" y="562" class="c">rgss3a</text>
-<text x="28" y="606" class="k">Consoles</text>
-<rect x="145" y="586" width="47" height="30" rx="8" class="b"/><text x="168.5" y="606" class="c">nds</text>
-<rect x="199" y="586" width="47" height="30" rx="8" class="b"/><text x="222.5" y="606" class="c">3ds</text>
-<rect x="253" y="586" width="43" height="30" rx="8" class="b"/><text x="274.5" y="606" class="c">cia</text>
-<rect x="303" y="586" width="51" height="30" rx="8" class="b"/><text x="328.5" y="606" class="c">narc</text>
-<rect x="361" y="586" width="48" height="30" rx="8" class="b"/><text x="385" y="606" class="c">gcm</text>
-<rect x="416" y="586" width="43" height="30" rx="8" class="b"/><text x="437.5" y="606" class="c">rvz</text>
-<rect x="466" y="586" width="76" height="30" rx="8" class="b"/><text x="504" y="606" class="c">bin/cue</text>
-<rect x="549" y="586" width="43" height="30" rx="8" class="b"/><text x="570.5" y="606" class="c">gdi</text>
-<rect x="599" y="586" width="47" height="30" rx="8" class="b"/><text x="622.5" y="606" class="c">chd</text>
-<rect x="653" y="586" width="47" height="30" rx="8" class="b"/><text x="676.5" y="606" class="c">cso</text>
-<rect x="707" y="586" width="47" height="30" rx="8" class="b"/><text x="730.5" y="606" class="c">pbp</text>
-<rect x="761" y="586" width="51" height="30" rx="8" class="b"/><text x="786.5" y="606" class="c">xiso</text>
-<text x="28" y="650" class="k">Others</text>
-<rect x="145" y="630" width="66" height="30" rx="8" class="b"/><text x="178" y="650" class="c">SQLite</text>
-<rect x="218" y="630" width="55" height="30" rx="8" class="b"/><text x="245.5" y="650" class="c">zpaq</text>
-<rect x="280" y="630" width="51" height="30" rx="8" class="b"/><text x="305.5" y="650" class="c">asar</text>
-<rect x="338" y="630" width="47" height="30" rx="8" class="b"/><text x="361.5" y="650" class="c">hex</text>
-<rect x="392" y="630" width="45" height="30" rx="8" class="b"/><text x="414.5" y="650" class="c">wic</text>
-<rect x="444" y="630" width="125" height="30" rx="8" class="b"/><text x="506.5" y="650" class="c">Android Sparse</text>
-<text x="28" y="694" class="k">Older</text>
-<rect x="145" y="674" width="47" height="30" rx="8" class="b"/><text x="168.5" y="694" class="c">ace</text>
-<rect x="199" y="674" width="40" height="30" rx="8" class="b"/><text x="219" y="694" class="c">arj</text>
-<rect x="246" y="674" width="43" height="30" rx="8" class="b"/><text x="267.5" y="694" class="c">lzh</text>
-<rect x="296" y="674" width="43" height="30" rx="8" class="b"/><text x="317.5" y="694" class="c">arc</text>
-<rect x="346" y="674" width="47" height="30" rx="8" class="b"/><text x="369.5" y="694" class="c">pak</text>
-<rect x="400" y="674" width="47" height="30" rx="8" class="b"/><text x="423.5" y="694" class="c">zoo</text>
-<rect x="454" y="674" width="47" height="30" rx="8" class="b"/><text x="477.5" y="694" class="c">sqz</text>
-<rect x="508" y="674" width="38" height="30" rx="8" class="b"/><text x="527" y="694" class="c">sq</text>
-<rect x="553" y="674" width="43" height="30" rx="8" class="b"/><text x="574.5" y="694" class="c">lzx</text>
-<rect x="603" y="674" width="47" height="30" rx="8" class="b"/><text x="626.5" y="694" class="c">uue</text>
+<rect x="653" y="461" width="43" height="30" rx="8" class="b"/><text x="674.5" y="481" class="c">lxo</text>
+<rect x="703" y="461" width="46" height="30" rx="8" class="b"/><text x="726" y="481" class="c">abc</text>
+<rect x="756" y="461" width="42" height="30" rx="8" class="b"/><text x="777" y="481" class="c">off</text>
+<rect x="805" y="461" width="49" height="30" rx="8" class="b"/><text x="829.5" y="481" class="c">amf</text>
+<rect x="145" y="498" width="47" height="30" rx="8" class="b"/><text x="168.5" y="518" class="c">x3d</text>
+<rect x="199" y="498" width="43" height="30" rx="8" class="b"/><text x="220.5" y="518" class="c">wrl</text>
+<rect x="249" y="498" width="38" height="30" rx="8" class="b"/><text x="268" y="518" class="c">ac</text>
+<rect x="294" y="498" width="45" height="30" rx="8" class="b"/><text x="316.5" y="518" class="c">ase</text>
+<rect x="346" y="498" width="49" height="30" rx="8" class="b"/><text x="370.5" y="518" class="c">b3d</text>
+<rect x="402" y="498" width="51" height="30" rx="8" class="b"/><text x="427.5" y="518" class="c">smd</text>
+<rect x="460" y="498" width="49" height="30" rx="8" class="b"/><text x="484.5" y="518" class="c">iqm</text>
+<rect x="516" y="498" width="44" height="30" rx="8" class="b"/><text x="538" y="518" class="c">dxf</text>
+<rect x="567" y="498" width="57" height="30" rx="8" class="b"/><text x="595.5" y="518" class="c">Ogre</text>
+<rect x="631" y="498" width="72" height="30" rx="8" class="b"/><text x="667" y="518" class="c">irrmesh</text>
+<rect x="710" y="498" width="55" height="30" rx="8" class="b"/><text x="737.5" y="518" class="c">ogex</text>
+<text x="28" y="562" class="k">PC games</text>
+<rect x="145" y="542" width="56" height="30" rx="8" class="b"/><text x="173" y="562" class="c">Unity</text>
+<rect x="208" y="542" width="64" height="30" rx="8" class="b"/><text x="240" y="562" class="c">Unreal</text>
+<rect x="279" y="542" width="61" height="30" rx="8" class="b"/><text x="309.5" y="562" class="c">Godot</text>
+<rect x="347" y="542" width="47" height="30" rx="8" class="b"/><text x="370.5" y="562" class="c">pak</text>
+<rect x="401" y="542" width="48" height="30" rx="8" class="b"/><text x="425" y="562" class="c">wad</text>
+<rect x="456" y="542" width="47" height="30" rx="8" class="b"/><text x="479.5" y="562" class="c">pk3</text>
+<rect x="510" y="542" width="47" height="30" rx="8" class="b"/><text x="533.5" y="562" class="c">vpk</text>
+<rect x="564" y="542" width="48" height="30" rx="8" class="b"/><text x="588" y="562" class="c">gma</text>
+<rect x="619" y="542" width="47" height="30" rx="8" class="b"/><text x="642.5" y="562" class="c">bsa</text>
+<rect x="673" y="542" width="47" height="30" rx="8" class="b"/><text x="696.5" y="562" class="c">ba2</text>
+<rect x="727" y="542" width="48" height="30" rx="8" class="b"/><text x="751" y="562" class="c">mpq</text>
+<rect x="782" y="542" width="43" height="30" rx="8" class="b"/><text x="803.5" y="562" class="c">rpa</text>
+<rect x="145" y="579" width="47" height="30" rx="8" class="b"/><text x="168.5" y="599" class="c">xp3</text>
+<rect x="199" y="579" width="68" height="30" rx="8" class="b"/><text x="233" y="599" class="c">rgssad</text>
+<rect x="274" y="579" width="68" height="30" rx="8" class="b"/><text x="308" y="599" class="c">rgss3a</text>
+<text x="28" y="643" class="k">Consoles</text>
+<rect x="145" y="623" width="47" height="30" rx="8" class="b"/><text x="168.5" y="643" class="c">nds</text>
+<rect x="199" y="623" width="47" height="30" rx="8" class="b"/><text x="222.5" y="643" class="c">3ds</text>
+<rect x="253" y="623" width="43" height="30" rx="8" class="b"/><text x="274.5" y="643" class="c">cia</text>
+<rect x="303" y="623" width="51" height="30" rx="8" class="b"/><text x="328.5" y="643" class="c">narc</text>
+<rect x="361" y="623" width="48" height="30" rx="8" class="b"/><text x="385" y="643" class="c">gcm</text>
+<rect x="416" y="623" width="43" height="30" rx="8" class="b"/><text x="437.5" y="643" class="c">rvz</text>
+<rect x="466" y="623" width="76" height="30" rx="8" class="b"/><text x="504" y="643" class="c">bin/cue</text>
+<rect x="549" y="623" width="43" height="30" rx="8" class="b"/><text x="570.5" y="643" class="c">gdi</text>
+<rect x="599" y="623" width="47" height="30" rx="8" class="b"/><text x="622.5" y="643" class="c">chd</text>
+<rect x="653" y="623" width="47" height="30" rx="8" class="b"/><text x="676.5" y="643" class="c">cso</text>
+<rect x="707" y="623" width="47" height="30" rx="8" class="b"/><text x="730.5" y="643" class="c">pbp</text>
+<rect x="761" y="623" width="51" height="30" rx="8" class="b"/><text x="786.5" y="643" class="c">xiso</text>
+<text x="28" y="687" class="k">Others</text>
+<rect x="145" y="667" width="66" height="30" rx="8" class="b"/><text x="178" y="687" class="c">SQLite</text>
+<rect x="218" y="667" width="55" height="30" rx="8" class="b"/><text x="245.5" y="687" class="c">zpaq</text>
+<rect x="280" y="667" width="51" height="30" rx="8" class="b"/><text x="305.5" y="687" class="c">asar</text>
+<rect x="338" y="667" width="47" height="30" rx="8" class="b"/><text x="361.5" y="687" class="c">hex</text>
+<rect x="392" y="667" width="45" height="30" rx="8" class="b"/><text x="414.5" y="687" class="c">wic</text>
+<rect x="444" y="667" width="125" height="30" rx="8" class="b"/><text x="506.5" y="687" class="c">Android Sparse</text>
+<text x="28" y="731" class="k">Older</text>
+<rect x="145" y="711" width="47" height="30" rx="8" class="b"/><text x="168.5" y="731" class="c">ace</text>
+<rect x="199" y="711" width="40" height="30" rx="8" class="b"/><text x="219" y="731" class="c">arj</text>
+<rect x="246" y="711" width="43" height="30" rx="8" class="b"/><text x="267.5" y="731" class="c">lzh</text>
+<rect x="296" y="711" width="43" height="30" rx="8" class="b"/><text x="317.5" y="731" class="c">arc</text>
+<rect x="346" y="711" width="47" height="30" rx="8" class="b"/><text x="369.5" y="731" class="c">pak</text>
+<rect x="400" y="711" width="47" height="30" rx="8" class="b"/><text x="423.5" y="731" class="c">zoo</text>
+<rect x="454" y="711" width="47" height="30" rx="8" class="b"/><text x="477.5" y="731" class="c">sqz</text>
+<rect x="508" y="711" width="38" height="30" rx="8" class="b"/><text x="527" y="731" class="c">sq</text>
+<rect x="553" y="711" width="43" height="30" rx="8" class="b"/><text x="574.5" y="731" class="c">lzx</text>
+<rect x="603" y="711" width="47" height="30" rx="8" class="b"/><text x="626.5" y="731" class="c">uue</text>
 </svg>

@@ -15,7 +15,7 @@
 | 백업 | zpaq |
 | 데이터베이스 | SQLite(db, db3, sqlite, sqlite3) |
 | 문서 | hwp, hwpx, doc, xls, ppt(와 dot, xlt, pps, pot), docx, xlsx, pptx, rtf |
-| 3D 모델 | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, dae, zae, 3ds, prj, stl, ply, 3mf, 3dm, vox, pmx, pmd, lwo, x, ms3d, md5mesh, mdl(Quake, Half-Life), md2, md3, max |
+| 3D 모델 | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, dae, zae, 3ds, prj, stl, ply, 3mf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl(Quake, Half-Life), md2, md3, abc, off, amf, x3d, x3dv, wrl(VRML 2), ac, ase, b3d, smd, iqm, dxf, mesh.xml(Ogre), irrmesh, ogex, max |
 | 실행 파일 | Windows PE(exe, dll, sys, ocx, scr 등), 리눅스 ELF(so, ko, o, 확장자 없는 파일), 맥 Mach-O(dylib, bundle, 유니버설 포함) |
 | 파티션 | MBR, GPT, 위 파티션 표를 쓰는 WIC 이미지 |
 | 가상 디스크 | Android Sparse, VHD, VDI, QCOW2, VMDK |
@@ -55,7 +55,9 @@
 - 3D 모델은 물체마다 OBJ 파일 하나로 바꿔 meshes 폴더에 넣고, 색과 질감은 materials.mtl에 적는다. 파일에 들어 있는 텍스처와 미리보기 그림은 그대로 꺼낸다. 압축된 모양(Draco, meshopt)도 푼다.
   - 뼈대와 움직임은 꺼내지 않는다. 물체는 파일에 저장된 위치에 놓인다. Quake의 mdl, md2, md3만 움직임의 단계마다 OBJ를 만든다.
   - blend(2.4~5.0): 그림, 소리, 글꼴, 글도 꺼낸다. 아직 적용하지 않은 모디파이어의 결과와 점의 색은 넣지 않는다.
-  - 3mf, usdz, zae는 zip이라서 안에 든 파일을 그대로 보여주고 meshes 폴더를 더한다. usd가 가리키는 다른 usd 파일과 상자, 공 같은 기본 도형은 읽지 않는다.
+  - 3mf, usdz, zae는 zip이라서 안에 든 파일을 그대로 보여주고 meshes 폴더를 더한다. kmz와 압축된 amf도 같다. usd가 가리키는 다른 usd 파일과 상자, 공 같은 기본 도형도 읽지만, PointInstancer와 다른 usdz 안을 가리키는 파일은 읽지 않는다.
+  - abc(Alembic)는 첫 순간의 모양만 꺼내고, 예전 HDF5 방식의 파일은 읽지 못한다.
+  - dxf는 글로 된 파일의 면과 선만 꺼낸다. 이진 dxf와 곡면, VRML 1은 지원하지 않는다.
   - 3dm(Rhino)은 저장된 메시만 꺼내고 곡면은 바꾸지 않는다. max(3ds Max)는 안에 든 스트림을 그대로 꺼낸다.
   - c4d, skp, dwg와 Source 엔진의 mdl은 지원하지 않는다.
 - 게임 파일은 안에 든 파일을 그대로 꺼낸다. 코드는 기계어 그대로이고 소스로 되돌리지 않는다.

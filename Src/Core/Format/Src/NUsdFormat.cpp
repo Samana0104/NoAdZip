@@ -1,7 +1,10 @@
 #include "NUsdFormat.h"
 
+#include <QFileInfo>
+
 #include "NArchiveError.h"
 #include "NModelFiles.h"
+#include "NModelShapes.h"
 #include "NUsdLayer.h"
 
 namespace NoAdZip
@@ -190,55 +193,247 @@ struct NPart
     return place;
 }
 
+// The shapes that are only described by their sizes. Returns nullptr for everything else.
+[[nodiscard]] NModelMeshPtr MakeShape(const NUsdPrim& prim)
+{
+    std::optional<NModelMesh> mesh;
+    double height = 2;
+    double radius = 1;
+    const auto readSizes = [&prim, &height, &radius](double usualRadius, double usualHeight)
+    {
+        radius = prim.ReadNumber("radius", usualRadius);
+        height = prim.ReadNumber("height", usualHeight);
+    };
+    if(prim.type == "Cube")
+    {
+        const double size = prim.ReadNumber("size", 2);
+        mesh = NModelShapes::MakeBox(size, size, size);
+    }
+    else if(prim.type == "Sphere")
+    {
+        readSizes(1, 0);
+        mesh = NModelShapes::MakeSphere(radius);
+    }
+    else if(prim.type == "Cylinder" || prim.type == "Cone")
+    {
+        readSizes(1, 2);
+        mesh = NModelShapes::MakeCylinder(prim.type == "Cone" ? 0 : radius, radius, height);
+    }
+    else if(prim.type == "Capsule")
+    {
+        readSizes(0.5, 1);
+        mesh = NModelShapes::MakeCapsule(radius, height);
+    }
+    else if(prim.type == "Plane")
+    {
+        mesh = NModelShapes::MakePlane(prim.ReadNumber("width", 2), prim.ReadNumber("length", 2));
+    }
+    if(!mesh.has_value())
+    {
+        return nullptr;
+    }
+    // They stand along the Y axis, but here the Z axis is the usual one.
+    const QByteArray axis = prim.ReadText("axis");
+    if(axis != "Y")
+    {
+        const NModelPlace turn = axis == "X" ? NModelPlace::TurnAxis(2, -90) : NModelPlace::TurnAxis(0, 90);
+        for(std::array<float, 3>& point : mesh->points)
+        {
+            const std::array<double, 3> mapped = turn.MapPoint(point[0], point[1], point[2]);
+            std::ranges::transform(mapped, point.begin(), [](double value)
+                                   {
+                                       return static_cast<float>(value);
+                                   });
+        }
+    }
+    return std::make_shared<const NModelMesh>(std::move(*mesh));
+}
+
+[[nodiscard]] QString GetFolder(const QString& path)
+{
+    const qsizetype slash = path.lastIndexOf(QLatin1Char('/'));
+    return slash < 0 ? QString() : path.left(slash + 1);
+}
+
 class NUsdReader final
 {
 public:
-    NUsdReader(NPackedReader& reader, const NFileReaderPtr& file)
+    NUsdReader(NPackedReader& reader, const NUsdFormat::NOpenFile& openFile)
         : files(reader)
-        , layer(std::make_shared<const NUsdLayer>(file))
+        , openFile(openFile)
     {
     }
 
-    void Read()
+    void Read(const NFileReaderPtr& file, const QString& path)
     {
-        const std::vector<NUsdPrim>& prims = this->layer->GetPrims();
+        const auto scene = std::make_shared<const NUsdLayer>(file);
+        this->layers.insert(path, scene);
+        AddLayer({ scene, GetFolder(path) }, {}, {});
+        this->files.Finish();
+    }
+
+private:
+    struct NSource
+    {
+        NLayerPtr layer;
+        QString folder; // where the names of its files start
+    };
+    struct NParent
+    {
+        NModelPlace place;
+        int material = -1;
+        bool hasPlace = false; // the thing that links to another one says where that is
+        int depth = 0;
+    };
+
+    // Adds the thing with this path and everything below it, or the whole scene.
+    void AddLayer(const NSource& source, const QByteArray& top, const NParent& parent)
+    {
+        constexpr int MAX_DEPTH = 32;
+        constexpr size_t MAX_COUNT = 1'000'000;
+        const std::vector<NUsdPrim>& prims = source.layer->GetPrims();
+        this->primCount += prims.size();
+        if(parent.depth > MAX_DEPTH || this->primCount > MAX_COUNT) // links can go around in circles
+        {
+            this->files.KeepError(NArchiveError(NArchiveErrorKind::DAMAGED));
+            return;
+        }
+        if(top.isEmpty())
+        {
+            for(const QByteArray& file : source.layer->GetFiles())
+            {
+                AddLink(source, { file, {} }, parent, true);
+            }
+        }
+        const auto isInside = [&top](const NUsdPrim& prim)
+        {
+            return top.isEmpty() ? !prim.isPattern : prim.path == top || (prim.path.startsWith(top) && prim.path.at(top.size()) == '/');
+        };
         for(const NUsdPrim& prim : prims)
         {
-            if(prim.type == "Material")
+            if(prim.type == "Material" && isInside(prim) && !this->materials.contains(&prim))
             {
-                AddMaterial(prim);
+                AddMaterial(*source.layer, prim);
             }
         }
         QHash<const NUsdPrim*, std::vector<NPart>> parts;
         for(const NUsdPrim& prim : prims)
         {
-            if(prim.type == "GeomSubset" && prim.parent.has_value())
+            if(prim.type == "GeomSubset" && prim.parent.has_value() && isInside(prim))
             {
-                parts[&prims[*prim.parent]].push_back({ &prim, FindMaterial(prim) });
+                parts[&prims[*prim.parent]].push_back({ &prim, FindMaterial(*source.layer, prim, parent.material) });
             }
         }
-        this->places.reserve(prims.size());
-        for(const NUsdPrim& prim : prims)
+        // Parents come first, so their places are known.
+        QHash<size_t, NModelPlace> places;
+        for(size_t number = 0; number < prims.size(); number++)
         {
-            this->places.push_back(ReadPlace(prim));
-            if(prim.properties.contains("points") && prim.properties.contains("faceVertexIndices"))
+            const NUsdPrim& prim = prims[number];
+            if(!isInside(prim))
             {
-                this->files.AddMesh(QString::fromUtf8(prim.name), [layer = this->layer, mesh = &prim, material = FindMaterial(prim), list = parts.value(&prim)]
-                                    {
-                                        NModelMeshPtr loaded = LoadMesh(*mesh, material, list);
-                                        return loaded;
-                                    },
-                                    this->places.back());
+                continue;
+            }
+            const bool isTop = prim.path == top;
+            const NModelPlace above = !isTop && prim.parent.has_value() ? places.value(*prim.parent) : parent.place;
+            const NModelPlace place = isTop && parent.hasPlace ? above : ReadPlace(prim, above);
+            places.insert(number, place);
+            const int material = FindMaterial(*source.layer, prim, parent.material);
+            AddMesh(source, prim, material, parts.value(&prim), place);
+            for(const NUsdLink& link : prim.links)
+            {
+                AddLink(source, link, { place, material, prim.properties.contains("xformOpOrder"), parent.depth + 1 }, false);
             }
         }
-        this->files.Finish();
     }
 
-private:
-    // Parents come first, so their places are known.
-    [[nodiscard]] NModelPlace ReadPlace(const NUsdPrim& prim) const
+    void AddMesh(const NSource& source, const NUsdPrim& prim, int material, const std::vector<NPart>& parts, const NModelPlace& place)
     {
-        NModelPlace place = prim.parent.has_value() ? this->places[*prim.parent] : NModelPlace();
+        const QString name = QString::fromUtf8(prim.name);
+        if(prim.properties.contains("points") && prim.properties.contains("faceVertexIndices"))
+        {
+            this->files.AddMesh(name, [layer = source.layer, mesh = &prim, material, parts]
+                                {
+                                    NModelMeshPtr loaded = LoadMesh(*mesh, material, parts);
+                                    return loaded;
+                                },
+                                place);
+        }
+        else if(const NModelMeshPtr shape = MakeShape(prim); shape != nullptr)
+        {
+            NModelMesh mesh = *shape;
+            for(NModelMesh::NFace& face : mesh.faces)
+            {
+                face.material = material;
+            }
+            this->files.AddMesh(name, std::move(mesh), place);
+        }
+    }
+
+    // isWhole: the whole file, not only its main thing
+    void AddLink(const NSource& source, const NUsdLink& link, const NParent& parent, bool isWhole)
+    {
+        NSource target = source;
+        if(!link.file.isEmpty())
+        {
+            const QString path = CleanPath(source.folder + QString::fromUtf8(link.file));
+            if(!this->layers.contains(path))
+            {
+                this->layers.insert(path, OpenLayer(path));
+            }
+            target = { this->layers.value(path), GetFolder(path) };
+            if(target.layer == nullptr)
+            {
+                return;
+            }
+        }
+        QByteArray top = link.path;
+        if(top.isEmpty() && !isWhole)
+        {
+            top = target.layer->GetMainPath();
+        }
+        AddLayer(target, top == "/" ? QByteArray() : top, { parent.place, parent.material, parent.hasPlace, parent.depth + (isWhole ? 1 : 0) });
+    }
+
+    // Returns nullptr if there is no such file, because the rest of the scene is still useful.
+    [[nodiscard]] NLayerPtr OpenLayer(const QString& path)
+    {
+        NLayerPtr opened;
+        try
+        {
+            const NFileReaderPtr file = this->openFile(path);
+            if(file != nullptr && NUsdLayer::IsMatch(file->Peek(0, NUsdLayer::HEAD_SIZE)))
+            {
+                opened = std::make_shared<const NUsdLayer>(file);
+            }
+        }
+        catch(const NArchiveError& error)
+        {
+            this->files.KeepError(error);
+        }
+        return opened;
+    }
+
+    // Removes steps like "./" and "../".
+    [[nodiscard]] static QString CleanPath(const QString& path)
+    {
+        QStringList parts;
+        for(const QString& part : QString(path).replace(QLatin1Char('\\'), QLatin1Char('/')).split(QLatin1Char('/'), Qt::SkipEmptyParts))
+        {
+            if(part == QLatin1StringView(".."))
+            {
+                parts.resize(std::max<qsizetype>(parts.size() - 1, 0));
+            }
+            else if(part != QLatin1StringView("."))
+            {
+                parts.push_back(part);
+            }
+        }
+        const QString clean = parts.join(QLatin1Char('/'));
+        return clean;
+    }
+
+    [[nodiscard]] static NModelPlace ReadPlace(const NUsdPrim& prim, NModelPlace place)
+    {
         for(const QByteArray& step : prim.Read("xformOpOrder").texts)
         {
             constexpr QByteArrayView INVERT("!invert!");
@@ -259,39 +454,39 @@ private:
     }
 
     // Things without a material have the one of the group that they are in.
-    [[nodiscard]] int FindMaterial(const NUsdPrim& prim) const
+    [[nodiscard]] int FindMaterial(const NUsdLayer& layer, const NUsdPrim& prim, int missing) const
     {
         const NUsdPrim* current = &prim;
         while(current != nullptr)
         {
             for(const QByteArray& target : current->properties.value("material:binding").targets)
             {
-                return this->materials.value(target, -1);
+                return this->materials.value(layer.Find(target), missing);
             }
-            current = current->parent.has_value() ? &this->layer->GetPrims()[*current->parent] : nullptr;
+            current = current->parent.has_value() ? &layer.GetPrims()[*current->parent] : nullptr;
         }
-        return -1;
+        return missing;
     }
 
     // What a property of a shader is connected to
-    [[nodiscard]] const NUsdPrim* FindSource(const NUsdPrim& prim, const QByteArray& property) const
+    [[nodiscard]] static const NUsdPrim* FindSource(const NUsdLayer& layer, const NUsdPrim& prim, const QByteArray& property)
     {
         const std::vector<QByteArray> targets = prim.properties.value(property).targets;
         const QByteArray target = targets.empty() ? QByteArray() : targets.front();
-        const NUsdPrim* const source = this->layer->Find(target.left(target.lastIndexOf('.')));
+        const NUsdPrim* const source = layer.Find(target.left(target.lastIndexOf('.')));
         return source;
     }
 
-    void AddMaterial(const NUsdPrim& prim)
+    void AddMaterial(const NUsdLayer& layer, const NUsdPrim& prim)
     {
         constexpr int MAX_STEPS = 10;
         NModelMaterial material;
         material.name = QString::fromUtf8(prim.name);
         // The shader, which can be behind groups of nodes
-        const NUsdPrim* shader = FindSource(prim, "outputs:surface");
+        const NUsdPrim* shader = FindSource(layer, prim, "outputs:surface");
         for(int step = 0; step < MAX_STEPS && shader != nullptr && shader->type == "NodeGraph"; step++)
         {
-            shader = FindSource(*shader, "outputs:surface");
+            shader = FindSource(layer, *shader, "outputs:surface");
         }
         if(shader != nullptr)
         {
@@ -302,22 +497,23 @@ private:
                 std::copy_n(numbers.begin(), material.color.size(), material.color.begin());
             }
             material.alpha = shader->ReadNumber("inputs:opacity", 1);
-            const NUsdPrim* texture = FindSource(*shader, color);
+            const NUsdPrim* texture = FindSource(layer, *shader, color);
             if(texture != nullptr)
             {
                 QByteArray path = texture->ReadText("inputs:file");
-                const NUsdPrim* const source = FindSource(*texture, "inputs:file"); // the material can name the file
+                const NUsdPrim* const source = FindSource(layer, *texture, "inputs:file"); // the material can name the file
                 path = path.isEmpty() && source != nullptr ? source->ReadText("inputs:file") : path;
                 material.texture = QString::fromUtf8(path).section(QLatin1Char('/'), -1);
             }
         }
-        this->materials.insert(prim.path, this->files.AddMaterial(std::move(material)));
+        this->materials.insert(&prim, this->files.AddMaterial(std::move(material)));
     }
 
     NModelFiles files;
-    NLayerPtr layer;
-    QHash<QByteArray, int> materials;
-    std::vector<NModelPlace> places;
+    NUsdFormat::NOpenFile openFile;
+    QHash<QString, NLayerPtr> layers; // by path, nullptr for missing ones
+    QHash<const NUsdPrim*, int> materials;
+    size_t primCount = 0;
 };
 
 }
@@ -336,13 +532,20 @@ bool NUsdFormat::IsMatch(const NFileReader& file) const
 NArchiveReaderPtr NUsdFormat::Open(const NFileReaderPtr& file) const
 {
     auto reader = std::make_unique<NPackedReader>();
-    Append(*reader, file);
+    // Files in the same folder and in the folders below
+    const QFileInfo own(file->GetPath());
+    Append(*reader, file, own.fileName(), [folder = own.path()](const QString& path)
+           {
+               const QString full = folder + QLatin1Char('/') + path;
+               const NFileReaderPtr opened = QFileInfo(full).isFile() ? std::make_shared<NFileReader>(full) : nullptr;
+               return opened;
+           });
     return reader;
 }
 
-void NUsdFormat::Append(NPackedReader& reader, const NFileReaderPtr& file)
+void NUsdFormat::Append(NPackedReader& reader, const NFileReaderPtr& file, const QString& path, const NOpenFile& openFile)
 {
-    NUsdReader(reader, file).Read();
+    NUsdReader(reader, openFile).Read(file, path);
 }
 
 }

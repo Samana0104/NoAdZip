@@ -15,7 +15,7 @@
 | Backup | zpaq |
 | Databases | SQLite (db, db3, sqlite, sqlite3) |
 | Documents | hwp, hwpx, doc, xls, ppt (also dot, xlt, pps, pot), docx, xlsx, pptx, rtf |
-| 3D models | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, dae, zae, 3ds, prj, stl, ply, 3mf, 3dm, vox, pmx, pmd, lwo, x, ms3d, md5mesh, mdl (Quake, Half-Life), md2, md3, max |
+| 3D models | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, dae, zae, 3ds, prj, stl, ply, 3mf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl (Quake, Half-Life), md2, md3, abc, off, amf, x3d, x3dv, wrl (VRML 2), ac, ase, b3d, smd, iqm, dxf, mesh.xml (Ogre), irrmesh, ogex, max |
 | Programs | Windows PE (exe, dll, sys, ocx, scr and others), Linux ELF (so, ko, o, files without an extension), macOS Mach-O (dylib, bundle, universal files) |
 | Partitions | MBR, GPT, WIC images using these partition tables |
 | Virtual disks | Android Sparse, VHD, VDI, QCOW2, VMDK |
@@ -55,7 +55,9 @@ Limits when creating: iso and wim have no password, because the formats do not k
 - 3D models become one OBJ file for each object in the meshes folder, with the colors and textures in materials.mtl. Textures and preview pictures in the file come out as they are. Packed shapes (Draco, meshopt) are unpacked too.
   - Bones and movements are left out. Objects are where the file puts them. Only mdl, md2 and md3 of Quake give one OBJ for each step of a movement.
   - blend (2.4 to 5.0): also gives pictures, sounds, fonts and texts. The results of modifiers that were not applied, and the colors of points, are left out.
-  - 3mf, usdz and zae are zip files, so the files inside are shown as they are, plus a meshes folder. Other usd files that a usd file points to, and basic shapes such as cubes and spheres, are not read.
+  - 3mf, usdz and zae are zip files, so the files inside are shown as they are, plus a meshes folder. The same goes for kmz and packed amf. Other usd files that a usd file points to, and basic shapes such as cubes and spheres, are read too, but not PointInstancer or files inside another usdz.
+  - abc (Alembic) gives the shapes of the first moment only. Older files based on HDF5 cannot be read.
+  - dxf gives the faces and lines of text files only. Binary dxf, curved surfaces and VRML 1 are not supported.
   - 3dm (Rhino) gives the stored meshes only. Curved surfaces are not converted. max (3ds Max) gives the streams inside as they are.
   - c4d, skp, dwg and mdl of the Source engine are not supported.
 - Game files give the files inside as they are. Code stays machine code and is not turned back into source.

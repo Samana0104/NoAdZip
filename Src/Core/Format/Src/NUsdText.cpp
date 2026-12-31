@@ -196,14 +196,23 @@ public:
     {
     }
 
-    [[nodiscard]] std::vector<NUsdPrim> Read()
+    [[nodiscard]] NUsdContent Read()
     {
-        if(this->scanner.Peek() == '(')
-        {
-            static_cast<void>(this->scanner.Take());
-        }
+        NUsdContent content;
+        ReadDetails([&content](const QByteArray& name, QByteArrayView value)
+                    {
+                        if(name == "defaultPrim")
+                        {
+                            content.mainPrim = RemoveMarks(value);
+                        }
+                        else if(name == "subLayers")
+                        {
+                            content.files = ReadValue(value).texts;
+                        }
+                    });
         ReadBody(std::nullopt, {}, 0);
-        return std::move(this->prims);
+        content.prims = std::move(this->prims);
+        return content;
     }
 
 private:
@@ -226,7 +235,7 @@ private:
             const QByteArrayView word = this->scanner.Take();
             if(word == "def" || word == "over" || word == "class")
             {
-                ReadPrim(parent, path, depth);
+                ReadPrim(parent, path, depth, word == "class");
             }
             else if(word == "variantSet")
             {
@@ -244,10 +253,11 @@ private:
         }
     }
 
-    void ReadPrim(const std::optional<size_t>& parent, const QByteArray& path, int depth)
+    void ReadPrim(const std::optional<size_t>& parent, const QByteArray& path, int depth, bool isPattern)
     {
         NUsdPrim prim;
         prim.parent = parent;
+        prim.isPattern = isPattern || (parent.has_value() && this->prims[*parent].isPattern);
         if(!IsQuote(this->scanner.Peek()))
         {
             prim.type = this->scanner.Take().toByteArray();
@@ -256,8 +266,14 @@ private:
         prim.path = path + '/' + prim.name;
         const QByteArray inner = prim.path;
         const size_t number = this->prims.size();
+        ReadDetails([&prim](const QByteArray& name, QByteArrayView value)
+                    {
+                        if(name == "references" || name == "payload")
+                        {
+                            AddLinks(value, prim.links);
+                        }
+                    });
         this->prims.push_back(std::move(prim));
-        SkipDetails();
         if(this->scanner.Peek() == '{')
         {
             this->scanner.Skip();
@@ -362,6 +378,68 @@ private:
         return value;
     }
 
+    // The part in round brackets behind a name. Calls the function for each name with its value.
+    void ReadDetails(const std::function<void(const QByteArray& name, QByteArrayView value)>& onValue)
+    {
+        if(this->scanner.Peek() != '(')
+        {
+            return;
+        }
+        const QByteArrayView all = this->scanner.Take();
+        NScanner details(all.sliced(1, std::max<qsizetype>(all.size() - 2, 0)));
+        QByteArray name;
+        while(details.Peek() != '\0')
+        {
+            if(details.Peek() == '=')
+            {
+                details.Skip();
+                static_cast<void>(details.Peek());
+                onValue(name, details.Take());
+                // The value of a link can go on: @file@</path> (offset = 1)
+                while(details.Peek() == '<')
+                {
+                    onValue(name, details.Take());
+                }
+                name.clear();
+            }
+            else
+            {
+                name = details.Take().toByteArray(); // the last word counts, such as in "prepend references"
+            }
+        }
+    }
+
+    // @file@</path>, only one of them, or a list
+    static void AddLinks(QByteArrayView value, std::vector<NUsdLink>& links)
+    {
+        const bool isList = value.startsWith('[');
+        NScanner scanner(isList ? value.sliced(1, std::max<qsizetype>(value.size() - 2, 0)) : value);
+        bool hasFile = !isList && !links.empty(); // the path of the file before
+        while(scanner.Peek() != '\0')
+        {
+            const char letter = scanner.Peek();
+            const QByteArrayView word = scanner.Take();
+            if(letter == '@')
+            {
+                links.push_back({ RemoveMarks(word), {} });
+                hasFile = true;
+            }
+            else if(letter == '<')
+            {
+                if(!hasFile)
+                {
+                    links.push_back({});
+                }
+                links.back().path = RemoveMarks(word);
+                hasFile = false;
+            }
+            else if(letter == ',')
+            {
+                hasFile = false;
+            }
+        }
+    }
+
     // The part in round brackets behind a name
     void SkipDetails()
     {
@@ -387,10 +465,10 @@ private:
 
 }
 
-std::vector<NUsdPrim> NUsdText::Read(const NFileReaderPtr& file)
+NUsdContent NUsdText::Read(const NFileReaderPtr& file)
 {
-    std::vector<NUsdPrim> prims = NTextReader(NDocumentFiles::Read(*file)).Read();
-    return prims;
+    NUsdContent content = NTextReader(NDocumentFiles::Read(*file)).Read();
+    return content;
 }
 
 }

@@ -133,9 +133,14 @@ enum class NTypeKind : quint8
     VECTOR2_DOUBLE = 19,
     VECTOR4_INT32 = 30,
     PATH_LIST = 34,
+    REFERENCES = 35,
     PATHS = 40,
     TOKENS = 41,
-    TIMES = 46
+    SPECIFIER = 42,
+    TIMES = 46,
+    PAYLOAD = 47,
+    TEXTS = 50,
+    PAYLOADS = 55
 };
 
 // Where a value is and what it is, all in one number
@@ -360,14 +365,14 @@ public:
         }
         const bool isInline = reference.Has(NReference::INLINE_BIT);
         const bool isArray = reference.Has(NReference::ARRAY_BIT);
-        if(kind == NTypeKind::TEXT || kind == NTypeKind::TOKEN || kind == NTypeKind::FILE_PATH || kind == NTypeKind::TOKENS)
+        if(kind == NTypeKind::TEXT || kind == NTypeKind::TOKEN || kind == NTypeKind::FILE_PATH || kind == NTypeKind::TOKENS || kind == NTypeKind::TEXTS)
         {
-            const bool isText = kind == NTypeKind::TEXT;
+            const bool isText = kind == NTypeKind::TEXT || kind == NTypeKind::TEXTS;
             if(isInline)
             {
                 value.texts.push_back(GetText(static_cast<quint32>(reference.GetPlace()), isText));
             }
-            else if((isArray || kind == NTypeKind::TOKENS) && reference.GetPlace() != 0)
+            else if((isArray || kind == NTypeKind::TOKENS || kind == NTypeKind::TEXTS) && reference.GetPlace() != 0)
             {
                 NByteParser parser(this->data);
                 parser.Seek(reference.GetPlace());
@@ -432,6 +437,58 @@ public:
             }
         }
         return targets;
+    }
+
+    // What other files or other parts of this file bring in
+    [[nodiscard]] std::vector<NUsdLink> ReadLinks(const NReference& reference) const
+    {
+        constexpr quint8 ALL_ITEMS = 0x02 | 0x04 | 0x20 | 0x40; // the lists that add something
+        constexpr quint8 LIST_BITS = 0x7E;
+        constexpr quint64 TIME_SIZE = 2 * sizeof(double); // moves and scales the time
+        constexpr int PAYLOAD_TIME_VERSION = 8;
+        const NTypeKind kind = reference.GetKind();
+        const bool isReference = kind == NTypeKind::REFERENCES;
+        std::vector<NUsdLink> links;
+        if(reference.Has(NReference::INLINE_BIT) || (!isReference && kind != NTypeKind::PAYLOAD && kind != NTypeKind::PAYLOADS))
+        {
+            return links;
+        }
+        NByteParser parser(this->data);
+        parser.Seek(reference.GetPlace());
+        const auto readLink = [this, &parser, isReference]
+        {
+            NUsdLink link;
+            link.file = GetText(parser.ReadLe32(), true);
+            const quint32 path = parser.ReadLe32();
+            link.path = path < this->paths.size() ? this->paths[path] : QByteArray();
+            parser.Skip(isReference || this->version >= PAYLOAD_TIME_VERSION ? TIME_SIZE : 0);
+            return link;
+        };
+        if(kind == NTypeKind::PAYLOAD)
+        {
+            links.push_back(readLink());
+            return links;
+        }
+        const quint8 lists = parser.ReadU8() & LIST_BITS;
+        if((lists & ALL_ITEMS) == 0)
+        {
+            return links;
+        }
+        // The lists that take something away come last.
+        for(int left = std::popcount(static_cast<quint8>(lists & ALL_ITEMS)); left > 0; left--)
+        {
+            const quint64 count = parser.ReadLe64();
+            NGamePack::CheckCount(count, sizeof(quint32) * 2, parser.GetLeft());
+            for(quint64 index = 0; index < count; index++)
+            {
+                links.push_back(readLink());
+                if(isReference && parser.ReadLe64() != 0)
+                {
+                    return links; // notes of a program, whose size is not known
+                }
+            }
+        }
+        return links;
     }
 
 private:
@@ -729,8 +786,9 @@ private:
 
 }
 
-std::vector<NUsdPrim> NUsdCrate::Read(const NFileReaderPtr& file)
+NUsdContent NUsdCrate::Read(const NFileReaderPtr& file)
 {
+    constexpr quint32 ROOT = 7;
     constexpr quint32 ATTRIBUTE = 1;
     constexpr quint32 PRIM = 6;
     constexpr quint32 RELATION = 8;
@@ -741,7 +799,8 @@ std::vector<NUsdPrim> NUsdCrate::Read(const NFileReaderPtr& file)
                              {
                                  return spec.path.size();
                              });
-    std::vector<NUsdPrim> prims;
+    NUsdContent content;
+    std::vector<NUsdPrim>& prims = content.prims;
     QHash<QByteArray, size_t> numbers;
     const auto getParent = [&numbers](QByteArray path)
     {
@@ -776,8 +835,22 @@ std::vector<NUsdPrim> NUsdCrate::Read(const NFileReaderPtr& file)
             prim.name = prim.name.mid(prim.name.lastIndexOf('}') + 1);
             prim.type = readText(spec, "typeName");
             prim.parent = getParent(spec.path);
+            constexpr quint64 CLASS = 2;
+            const NReference specifier = spec.fields.value("specifier");
+            const bool isClass = specifier.GetKind() == NTypeKind::SPECIFIER && specifier.GetPlace() == CLASS;
+            prim.isPattern = isClass || (prim.parent.has_value() && prims[*prim.parent].isPattern);
+            for(const QByteArray& field : { QByteArrayLiteral("references"), QByteArrayLiteral("payload") })
+            {
+                const std::vector<NUsdLink> links = crate->ReadLinks(spec.fields.value(field));
+                prim.links.insert(prim.links.end(), links.begin(), links.end());
+            }
             numbers.insert(spec.path, prims.size());
             prims.push_back(std::move(prim));
+        }
+        else if(spec.kind == ROOT)
+        {
+            content.mainPrim = readText(spec, "defaultPrim");
+            content.files = spec.fields.contains("subLayers") ? read(spec.fields.value("subLayers")).texts : std::vector<QByteArray>();
         }
     }
     for(const NCrateData::NSpec& spec : specs)
@@ -813,7 +886,7 @@ std::vector<NUsdPrim> NUsdCrate::Read(const NFileReaderPtr& file)
         }
         prims[*prim].properties.insert(spec.path.mid(dot + 1), std::move(property));
     }
-    return prims;
+    return content;
 }
 
 }

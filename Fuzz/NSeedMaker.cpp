@@ -410,6 +410,48 @@ void MakeModels(const QString& root)
     write("NBlendFormatFuzz", QByteArrayLiteral("BLENDER-v279DNA1") + ToBytes(32, 4) + QByteArray(16, '\0') + QByteArrayLiteral("SDNANAME") + ToBytes(0, 4) + QByteArrayLiteral("TYPE") + ToBytes(0, 4) + QByteArrayLiteral("TLENSTRC") + ToBytes(0, 4));
     write("NDracoFormatFuzz", QByteArrayLiteral("DRACO") + QByteArray::fromHex("0202 0100 0000 01 03 00") + corners + QByteArray(64, '\1'));
     write("NMeshoptFuzz", QByteArray::fromHex("010001 e1 00 fe 00") + QByteArray(15, '\0'));
+
+    write("NOffFormatFuzz", QByteArrayLiteral("COFF\n3 1 0\n0 0 0 255 0 0\n1 0 0 0 255 0\n0 1 0 0 0 255\n3 0 1 2\n"));
+    write("NAdditiveFormatFuzz", QByteArrayLiteral("<amf unit=\"inch\"><material id=\"2\"><color><r>1</r><g>0</g><b>0</b></color></material><object id=\"1\"><mesh><vertices><vertex><coordinates><x>0</x><y>0</y><z>0</z></coordinates></vertex><vertex><coordinates><x>1</x><y>0</y><z>0</z></coordinates></vertex><vertex><coordinates><x>0</x><y>1</y><z>0</z></coordinates></vertex></vertices><volume materialid=\"2\"><triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle></volume></mesh></object><constellation id=\"3\"><instance objectid=\"1\"><deltax>5</deltax><rz>90</rz></instance></constellation></amf>"));
+    write("NX3dFormatFuzz", QByteArrayLiteral("#VRML V2.0 utf8\nDEF T Transform { translation 1 2 3 rotation 0 0 1 1.5 children [ Shape { appearance Appearance { material Material { diffuseColor 1 0 0 } texture ImageTexture { url [ \"a.png\" ] } } geometry IndexedFaceSet { coord Coordinate { point [ 0 0 0, 1 0 0, 0 1 0 ] } coordIndex [ 0, 1, 2, -1 ] } } Shape { geometry Extrusion { spine [ 0 0 0, 0 1 0, 1 2 0 ] } } Shape { geometry ElevationGrid { xDimension 2 zDimension 2 height [ 0 1 2 3 ] } } Shape { geometry Cone { } } ] }\nUSE T\n"));
+    WriteBytes(root + QStringLiteral("/NX3dFormatFuzz"), QStringLiteral("xml"), QByteArrayLiteral("<X3D><Scene><Switch whichChoice='0'><Shape DEF='S'><IndexedTriangleStripSet index='0 1 2 -1'><Coordinate point='0 0 0 1 0 0 0 1 0'/></IndexedTriangleStripSet></Shape></Switch><Shape USE='S'/></Scene></X3D>"));
+    write("NAc3dFormatFuzz", QByteArrayLiteral("AC3Db\nMATERIAL \"m\" rgb 1 0 0 amb 0 0 0 emis 0 0 0 spec 0 0 0 shi 0 trans 0\nOBJECT world\nkids 1\nOBJECT poly\nname \"a\"\ndata 2\nhi\ntexture \"a.png\"\nloc 1 2 3\nnumvert 3\n0 0 0\n1 0 0\n0 1 0\nnumsurf 2\nSURF 0x0\nmat 0\nrefs 3\n0 0 0\n1 1 0\n2 0 1\nSURF 0x1\nmat 0\nrefs 3\n0 0 0\n1 1 0\n2 0 1\nkids 0\n"));
+    write("NAseFormatFuzz", QByteArrayLiteral("*3DSMAX_ASCIIEXPORT 200\n*MATERIAL_LIST {\n*MATERIAL_COUNT 1\n*MATERIAL 0 {\n*MATERIAL_NAME \"m\"\n*SUBMATERIAL 0 {\n*MATERIAL_DIFFUSE 1 0 0\n*MAP_DIFFUSE {\n*BITMAP \"a.png\"\n}\n}\n}\n}\n*GEOMOBJECT {\n*NODE_NAME \"a\"\n*MESH {\n*MESH_VERTEX_LIST {\n*MESH_VERTEX 0 0 0 0\n*MESH_VERTEX 1 1 0 0\n*MESH_VERTEX 2 0 1 0\n}\n*MESH_FACE_LIST {\n*MESH_FACE 0: A: 0 B: 1 C: 2 AB: 1 *MESH_MTLID 0\n}\n*MESH_TVERTLIST {\n*MESH_TVERT 0 0 0 0\n}\n*MESH_TFACELIST {\n*MESH_TFACE 0 0 0 0\n}\n}\n*MATERIAL_REF 0\n}\n"));
+    write("NValveTextFormatFuzz", QByteArrayLiteral("version 1\nnodes\n0 \"root\" -1\nend\nskeleton\ntime 0\n0 0 0 0 0 0 0\nend\ntriangles\na.bmp\n0 0 0 0 0 0 1 0 0\n0 1 0 0 0 0 1 1 0\n0 0 1 0 0 0 1 0 1 1 0 1\nend\n"));
+    write("NDxfFormatFuzz", QByteArrayLiteral("0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n8\n0\n2\nB\n10\n1\n0\nLINE\n8\n0\n10\n0\n11\n1\n0\nARC\n10\n0\n40\n1\n50\n0\n51\n90\n0\nENDBLK\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\n3DFACE\n8\nL\n10\n0\n11\n1\n12\n0\n22\n1\n13\n0\n0\nINSERT\n2\nB\n10\n5\n70\n2\n44\n3\n0\nPOLYLINE\n70\n64\n0\nVERTEX\n10\n0\n70\n192\n0\nVERTEX\n10\n1\n70\n192\n0\nVERTEX\n20\n1\n70\n192\n0\nVERTEX\n70\n128\n71\n1\n72\n2\n73\n-3\n0\nSEQEND\n0\nENDSEC\n0\nEOF\n"));
+    write("NOgreFormatFuzz", QByteArrayLiteral("<mesh><submeshes><submesh material=\"m\" usesharedvertices=\"false\" operationtype=\"triangle_list\"><faces count=\"1\"><face v1=\"0\" v2=\"1\" v3=\"2\"/></faces><geometry vertexcount=\"3\"><vertexbuffer positions=\"true\"><vertex><position x=\"0\" y=\"0\" z=\"0\"/></vertex><vertex><position x=\"1\" y=\"0\" z=\"0\"/></vertex><vertex><position x=\"0\" y=\"1\" z=\"0\"/></vertex></vertexbuffer></geometry></submesh></submeshes><submeshnames><submeshname name=\"a\" index=\"0\"/></submeshnames></mesh>"));
+    write("NIrrlichtFormatFuzz", QByteArrayLiteral("<?xml version=\"1.0\"?><mesh xmlns=\"http://irrlicht.sourceforge.net/IRRMESH_09_2007\"><buffer><material><color name=\"Diffuse\" value=\"ffff0000\"/><texture name=\"Texture1\" value=\"a.png\"/></material><vertices type=\"standard\" vertexCount=\"3\">0 0 0 0 0 1 ffffffff 0 0\n1 0 0 0 0 1 ffffffff 1 0\n0 1 0 0 0 1 ffffffff 0 1</vertices><indices indexCount=\"3\">0 1 2</indices></buffer></mesh>"));
+    write("NOpenGexFormatFuzz", QByteArrayLiteral("Metric (key = \"up\") {string {\"z\"}}\nGeometryNode $node1 { Name {string {\"a\"}} ObjectRef {ref {$geometry1}} MaterialRef (index = 0) {ref {$material1}} Transform { float[16] { {1,0,0,0, 0,1,0,0, 0,0,1,0, 1,2,3,1} } } Rotation (kind = \"z\") { float {1.5} } }\nGeometryObject $geometry1 { Mesh (primitive = \"triangles\") { VertexArray (attrib = \"position\") { float[3] { {0,0,0}, {1,0,0}, {0,1,0} } } IndexArray { unsigned_int32[3] { {0,1,2} } } } }\nMaterial $material1 { Name {string {\"m\"}} Color (attrib = \"diffuse\") { float[3] { {1,0,0} } } }\n"));
+
+    // Chunks with one thing that holds a mesh
+    const auto wrapBlitz = [](const char* name, const QByteArray& data)
+    {
+        return QByteArray(name) + ToBytes(static_cast<quint32>(data.size()), 4) + data;
+    };
+    const QByteArray wholeCorners = QByteArray::fromHex("00000000 01000000 02000000");
+    const QByteArray blitzMesh = wrapBlitz("MESH", QByteArray(4, '\xFF') + wrapBlitz("VRTS", QByteArray(12, '\0') + triangle) + wrapBlitz("TRIS", QByteArray(4, '\0') + wholeCorners));
+    write("NBlitzFormatFuzz", wrapBlitz("BB3D", ToBytes(1, 4) + wrapBlitz("NODE", QByteArray("A", 2) + ToFloats({ 0, 0, 0, 1, 1, 1, 1, 0, 0, 0 }) + blitzMesh)));
+
+    // Header, one mesh, the list of points, a triangle, and the points
+    constexpr quint32 HEADER_SIZE = 124;
+    QByteArray quake = QByteArray("INTERQUAKEMODEL", 16) + ToBytes(2, 4) + QByteArray(8, '\0');
+    for(const quint32 number : { 1U, HEADER_SIZE, 1U, HEADER_SIZE + 4, 1U, 3U, HEADER_SIZE + 28, 1U, HEADER_SIZE + 48 })
+    {
+        quake += ToBytes(number, 4);
+    }
+    quake = quake.leftJustified(HEADER_SIZE, '\0') + QByteArray(4, '\0');
+    for(const quint32 number : { 0U, 0U, 0U, 3U, 0U, 1U, 0U, 0U, 7U, 3U, HEADER_SIZE + 60 })
+    {
+        quake += ToBytes(number, 4);
+    }
+    write("NIqmFormatFuzz", quake + wholeCorners + triangle);
+
+    // A tree without objects: the versions, an empty object, and empty lists
+    const auto toChild = [](quint32 place, bool isData)
+    {
+        return ToBytes(place, 4) + ToBytes(isData ? 0x80000000U : 0, 4);
+    };
+    write("NAlembicFormatFuzz", QByteArray::fromHex("4f67617761 ff 0001") + toChild(16, false) + toChild(6, false) + toChild(0, true) + toChild(0, true) + toChild(0, false) + toChild(0, true) + toChild(0, true) + toChild(0, true));
 }
 
 }

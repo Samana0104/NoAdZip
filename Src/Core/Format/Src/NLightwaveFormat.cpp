@@ -73,10 +73,36 @@ struct NCoordMap
 
 struct NLayer
 {
+    quint32 number = 0;
     QString name;
     NModelMesh mesh;
     std::vector<NCoordMap> maps;
     std::vector<quint32> tags; // of each face
+};
+
+// A thing in a scene of Modo: a mesh, a part of its place, or a part of a material
+struct NItem
+{
+    struct NLink
+    {
+        QByteArray graph;
+        qint32 item = 0;
+        quint32 order = 0; // among the things that link to the same item
+    };
+
+    QByteArray kind;
+    QString name;
+    qint32 number = 0;
+    std::optional<quint32> layer;
+    std::vector<NLink> links;
+    QHash<QByteArray, QByteArray> texts;
+    QHash<QByteArray, std::array<double, 3>> vectors;
+
+    [[nodiscard]] const NLink* Find(const QByteArray& graph) const
+    {
+        const auto found = std::ranges::find(this->links, graph, &NLink::graph);
+        return found == this->links.end() ? nullptr : &*found;
+    }
 };
 
 class NLightwaveReader final
@@ -91,7 +117,9 @@ public:
     {
         NByteParser parser(NDocumentFiles::Read(*this->file));
         parser.Skip(ID_SIZE * 2);
-        this->isOld = parser.ReadBytes(ID_SIZE) == "LWOB";
+        const QByteArray kind = parser.ReadBytes(ID_SIZE);
+        this->isOld = kind == "LWOB";
+        this->isModo = kind == "LXOB";
         const std::vector<NChunk> chunks = ReadChunks(parser, sizeof(quint32));
         // Surfaces come last, and faces need them.
         for(const NChunk& chunk : chunks)
@@ -104,6 +132,14 @@ public:
             {
                 ReadSurface(chunk.data);
             }
+            else if(chunk.id == "ITEM")
+            {
+                ReadItem(chunk.data);
+            }
+        }
+        if(this->isModo)
+        {
+            AddTagMaterials();
         }
         for(const NChunk& chunk : chunks)
         {
@@ -220,6 +256,150 @@ private:
         }
     }
 
+    void ReadItem(const QByteArray& data)
+    {
+        NByteParser parser(data);
+        NItem item;
+        item.kind = ReadText(parser);
+        item.name = NNameDecoder::Decode(ReadText(parser));
+        item.number = static_cast<qint32>(parser.ReadBe32());
+        for(const NChunk& part : ReadChunks(parser, sizeof(quint16)))
+        {
+            NByteParser values(part.data);
+            if(part.id == "LAYR")
+            {
+                item.layer = values.ReadBe32();
+            }
+            else if(part.id == "LINK")
+            {
+                const QByteArray graph = ReadText(values);
+                const qint32 target = static_cast<qint32>(values.ReadBe32());
+                item.links.push_back({ graph, target, values.ReadBe32() });
+            }
+            else if(part.id == "CHNS")
+            {
+                const QByteArray name = ReadText(values);
+                item.texts.insert(name, ReadText(values));
+            }
+            else if(part.id == "CHNV")
+            {
+                constexpr quint16 FLOAT = 2;
+                const QByteArray name = ReadText(values);
+                const quint16 type = values.ReadBe16();
+                std::array<double, 3> numbers{};
+                if(type == FLOAT && values.ReadBe16() == numbers.size())
+                {
+                    for(double& number : numbers)
+                    {
+                        static_cast<void>(ReadText(values)); // X, Y, or Z
+                        number = ReadFloat(values);
+                    }
+                    item.vectors.insert(name, numbers);
+                }
+            }
+        }
+        this->items.push_back(std::move(item));
+    }
+
+    // Faces have tags with a name. A mask puts the materials below it on the faces with one tag, the others count for everything.
+    void AddTagMaterials()
+    {
+        QHash<qint32, QByteArray> masks;
+        for(const NItem& item : this->items)
+        {
+            if(item.kind == "mask")
+            {
+                masks.insert(item.number, item.texts.value("ptag"));
+            }
+        }
+        QHash<QByteArray, std::array<double, 3>> colors;
+        for(const NItem& item : this->items)
+        {
+            const NItem::NLink* const parent = item.Find("parent");
+            if(item.kind == "advancedMaterial" && parent != nullptr && item.vectors.contains("diffCol"))
+            {
+                colors.insert(masks.value(parent->item), item.vectors.value("diffCol"));
+            }
+        }
+        for(const QByteArray& tag : this->tags)
+        {
+            if(!this->surfaces.contains(tag))
+            {
+                NModelMaterial material;
+                material.name = NNameDecoder::Decode(tag);
+                const auto color = colors.constFind(colors.contains(tag) ? tag : QByteArray());
+                if(color != colors.constEnd())
+                {
+                    material.color = *color;
+                }
+                this->coordNames.emplace_back();
+                this->surfaces.insert(tag, this->files.AddMaterial(std::move(material)));
+            }
+        }
+    }
+
+    [[nodiscard]] NModelPlace GetStep(const NItem& item) const
+    {
+        NModelPlace step;
+        if(item.kind == "translation" && item.vectors.contains("pos"))
+        {
+            const std::array<double, 3> pos = item.vectors.value("pos");
+            step = NModelPlace::Move(pos[0], pos[1], pos[2]);
+        }
+        else if(item.kind == "scale" && item.vectors.contains("scl"))
+        {
+            const std::array<double, 3> scale = item.vectors.value("scl");
+            step = NModelPlace::Scale(scale[0], scale[1], scale[2]);
+        }
+        else if(item.kind == "rotation" && item.vectors.contains("rot"))
+        {
+            constexpr double DEGREES = 180 / std::numbers::pi;
+            const std::array<double, 3> angles = item.vectors.value("rot");
+            for(const char letter : item.texts.value("order", "zxy"))
+            {
+                const int axis = letter - 'x';
+                if(axis >= 0 && axis < static_cast<int>(angles.size()))
+                {
+                    step = NModelPlace::TurnAxis(axis, angles[static_cast<size_t>(axis)] * DEGREES) * step;
+                }
+            }
+        }
+        return step;
+    }
+
+    // The place of the item that holds a mesh, and of the ones above it
+    [[nodiscard]] NModelPlace GetItemPlace(quint32 layer) const
+    {
+        NModelPlace place;
+        auto item = std::ranges::find_if(this->items, [layer](const NItem& candidate)
+                                         {
+                                             return candidate.kind == "mesh" && candidate.layer == layer;
+                                         });
+        constexpr int MAX_DEPTH = 64;
+        for(int depth = 0; depth < MAX_DEPTH && item != this->items.end(); depth++)
+        {
+            std::vector<std::pair<quint32, const NItem*>> steps;
+            for(const NItem& part : this->items)
+            {
+                for(const NItem::NLink& link : part.links)
+                {
+                    if(link.graph == "xfrmCore" && link.item == item->number)
+                    {
+                        steps.push_back({ link.order, &part });
+                    }
+                }
+            }
+            std::ranges::stable_sort(steps, {}, &std::pair<quint32, const NItem*>::first);
+            for(const std::pair<quint32, const NItem*>& step : steps)
+            {
+                place = GetStep(*step.second) * place;
+            }
+            const NItem::NLink* const parent = item->Find("parent");
+            item = parent == nullptr ? this->items.end() : std::ranges::find(this->items, parent->item, &NItem::number);
+        }
+        return place;
+    }
+
     [[nodiscard]] NLayer& GetLayer()
     {
         if(this->layers.empty())
@@ -236,7 +416,8 @@ private:
         {
             constexpr quint64 PIVOT_SIZE = sizeof(float) * 3;
             NLayer layer;
-            parser.Skip(sizeof(quint16) * 2 + PIVOT_SIZE);
+            layer.number = parser.ReadBe16();
+            parser.Skip(sizeof(quint16) + PIVOT_SIZE);
             layer.name = NNameDecoder::Decode(ReadText(parser));
             this->layers.push_back(std::move(layer));
         }
@@ -254,7 +435,7 @@ private:
             this->faceStart = static_cast<quint32>(GetLayer().mesh.faces.size());
             ReadFaces(parser);
         }
-        else if(chunk.id == "PTAG" && parser.ReadBytes(ID_SIZE) == "SURF")
+        else if(chunk.id == "PTAG" && parser.ReadBytes(ID_SIZE) == (this->isModo ? "MATR" : "SURF"))
         {
             NLayer& layer = GetLayer();
             while(parser.GetLeft() >= sizeof(quint16) * 2)
@@ -361,18 +542,21 @@ private:
             }
             corner = current.end;
         }
-        // This program counts the depth in the other direction.
-        this->files.AddMesh(layer.name, std::move(layer.mesh), NModelPlace::Scale(1, 1, -1));
+        // LightWave counts the depth in the other direction.
+        const NModelPlace place = this->isModo ? GetItemPlace(layer.number) : NModelPlace::Scale(1, 1, -1);
+        this->files.AddMesh(layer.name, std::move(layer.mesh), place);
     }
 
     NFileReaderPtr file;
     bool isOld = false;
+    bool isModo = false;
     std::unique_ptr<NPackedReader> reader = std::make_unique<NPackedReader>();
     NModelFiles files{ *this->reader };
     std::vector<QByteArray> tags;
     QHash<quint32, QString> pictures;
     QHash<QByteArray, int> surfaces;
     std::vector<QByteArray> coordNames; // of each surface
+    std::vector<NItem> items;
     std::vector<NLayer> layers;
     quint32 pointStart = 0;
     quint32 faceStart = 0;
@@ -382,13 +566,13 @@ private:
 
 QStringList NLightwaveFormat::GetSuffixes() const
 {
-    return { QStringLiteral("lwo") };
+    return { QStringLiteral("lwo"), QStringLiteral("lxo") };
 }
 
 bool NLightwaveFormat::IsMatch(const NFileReader& file) const
 {
     const QByteArray head = file.Peek(0, HEAD_SIZE);
-    const bool isMatch = head.startsWith("FORM") && (head.endsWith("LWOB") || head.endsWith("LWO2"));
+    const bool isMatch = head.startsWith("FORM") && (head.endsWith("LWOB") || head.endsWith("LWO2") || head.endsWith("LXOB"));
     return isMatch;
 }
 

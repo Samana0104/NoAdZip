@@ -1,5 +1,6 @@
 #include "NModelPackage.h"
 
+#include "NAdditiveFormat.h"
 #include "NColladaFormat.h"
 #include "NDocumentFiles.h"
 #include "NPrintModel.h"
@@ -58,36 +59,65 @@ void AddPrintModel(NPackedReader& reader)
     files.Finish();
 }
 
+void AddScene(NPackedReader& reader, const NFileReaderPtr& file, qsizetype entry)
+{
+    // The scene can be spread over several files.
+    QHash<QString, qsizetype> known;
+    for(qsizetype index = 0; index < reader.GetEntries().size(); index++)
+    {
+        known.insert(reader.GetEntries()[index].path, index);
+    }
+    const auto open = [&reader, &file, &known](const QString& path)
+    {
+        NFileReaderPtr part;
+        if(known.contains(path))
+        {
+            part = NDocumentFiles::Wrap(file, reader.ReadFile(known.value(path), NDocumentFiles::MAX_SIZE));
+        }
+        return part;
+    };
+    const QString path = reader.GetEntries()[entry].path;
+    NUsdFormat::Append(reader, open(path), path, open);
+}
+
 }
 
 void NModelPackage::AddMeshes(NPackedReader& reader, const NFileReaderPtr& file)
 {
+    static const QStringList SUFFIXES{ QStringLiteral("3mf"), QStringLiteral("usdz"), QStringLiteral("zae"), QStringLiteral("kmz"), QStringLiteral("amf") };
     const QString suffix = file->GetPath().section(QLatin1Char('.'), -1).toLower();
-    const bool isPrint = suffix == QLatin1StringView("3mf");
-    const bool isUsd = suffix == QLatin1StringView("usdz");
-    if(!isPrint && !isUsd && suffix != QLatin1StringView("zae"))
+    if(!SUFFIXES.contains(suffix))
     {
         return;
     }
     try
     {
-        if(isPrint)
+        if(suffix == QLatin1StringView("3mf"))
         {
             AddPrintModel(reader);
             return;
         }
-        const std::optional<qsizetype> entry = FindEntry(reader, isUsd ? NUsdFormat().GetSuffixes() : NColladaFormat().GetSuffixes());
-        if(entry.has_value())
+        const bool isUsd = suffix == QLatin1StringView("usdz");
+        const bool isAdditive = suffix == QLatin1StringView("amf");
+        const std::optional<qsizetype> entry = FindEntry(reader, isUsd ? NUsdFormat().GetSuffixes() : isAdditive ? NAdditiveFormat().GetSuffixes()
+                                                                                                                 : NColladaFormat().GetSuffixes());
+        if(!entry.has_value())
         {
-            const NFileReaderPtr model = NDocumentFiles::Wrap(file, reader.ReadFile(*entry, NDocumentFiles::MAX_SIZE));
-            if(isUsd)
-            {
-                NUsdFormat::Append(reader, model);
-            }
-            else
-            {
-                NColladaFormat::Append(reader, model);
-            }
+            return;
+        }
+        if(isUsd)
+        {
+            AddScene(reader, file, *entry);
+            return;
+        }
+        const NFileReaderPtr model = NDocumentFiles::Wrap(file, reader.ReadFile(*entry, NDocumentFiles::MAX_SIZE));
+        if(isAdditive)
+        {
+            NAdditiveFormat::Append(reader, model);
+        }
+        else
+        {
+            NColladaFormat::Append(reader, model);
         }
     }
     catch(const NArchiveError& error)

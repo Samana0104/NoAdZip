@@ -3,11 +3,12 @@
 #include <QByteArray>
 
 #include "NByteSource.h"
+#include "NZipCryptoKeys.h"
 
 namespace NoAdZip
 {
 
-// The old encryption of zip, which ALZ and EGG use too. It is weak, but very common.
+// Decrypts with the old encryption of zip.
 class NZipCryptoSource final : public NByteSource
 {
 public:
@@ -20,11 +21,8 @@ public:
     [[nodiscard]] size_t Read(quint8* out, size_t size) override;
 
 private:
-    void UpdateKeys(quint8 plain);
-    [[nodiscard]] quint8 Decrypt(quint8 value);
-
     NSourcePtr source;
-    std::array<quint32, 3> keys;
+    NZipCryptoKeys keys;
 };
 
 }

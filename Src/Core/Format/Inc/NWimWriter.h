@@ -5,7 +5,7 @@
 namespace NoAdZip
 {
 
-// WIM images with one image. The files are not packed, but files with the same data are stored once.
+// WIM images with one image. Files with the same data are stored once.
 class NWimWriter final : public NArchiveWriter
 {
 public:

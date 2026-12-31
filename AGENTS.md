@@ -8,6 +8,7 @@ Qt Widgets 화면 + C++20 로직으로 만드는 압축 프로그램. 압축 방
 Src/main.cpp           시작점
 Src/<주체>/Inc, Src    C++ 헤더와 소스. 주체는 아래 의존 방향 참고
 Src/Core/<주체>/       압축 관련 주체(Format, Compress, Decompress). 역시 Inc, Src로 나뉜다
+Fuzz/                  퍼저(Targets)와 시작 입력을 만드는 도구(NSeedMaker)
 Tests/                 테스트(Suites), 도구(Common), 시험용 압축 파일(Data). 저장소에는 올리지 않는다
 Design/                Qt Designer 화면(*.ui)
 CMake/                 Qt와 컴파일러를 찾는 툴체인 파일
@@ -39,6 +40,7 @@ Docs/                  README 번역본, 지원 형식과 빌드 설명, README 
 
 - 새 형식은 `NArchiveFormat`과 `NArchiveReader`를, 압축 만들기는 `NArchiveWriter`를 구현해 `NFormatRegistry::Register`에 넣는다. 파일 내용으로 형식을 고르며 먼저 맞는 것이 이긴다. 화면은 `NArchiveHub`만 쓴다.
 - 읽기 쪽(`Format` 이하)은 작업 스레드에서 실행된다. 실패는 `NArchiveError`를 던져 알리고, `NArchiveHub`가 잡아서 문구로 바꾼다. 허브 밖으로 예외를 내보내지 않는다.
+- 새 압축 해제 방식을 넣으면 `Fuzz/Targets`에 퍼저도 만든다. 파일 하나가 퍼저 하나다.
 - 새 압축 해제 방식은 `NByteSource`로 만든다. 앞의 결과를 참조하는 방식은 `NWindowDecoder`를 상속한다. 새 압축 방식은 `NBlockEncoder`를 구현하고 `Encode`에서 처리한 크기를 `Advance`로 알린다. 진행률과 취소가 여기에 달려 있다.
 - 병렬 처리: `NExtractor`는 서로 독립된 묶음(`ReadGroup`)을 여러 스레드에서 푼다. 한 묶음 안에서 나눌 수 있으면 `NBlockSource`를 쓴다. 압축은 `NOrderedPool`이 블록을 나눠 처리하고 순서대로 쓴다.
 - 압축 파일의 내용은 믿지 않는다. 크기와 위치는 쓰기 전에 검사하고, 헤더에 적힌 크기만 보고 큰 메모리를 잡지 않는다.

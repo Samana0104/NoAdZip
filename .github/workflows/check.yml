@@ -80,3 +80,27 @@ jobs:
           code=0
           timeout 20 build/linux-asan/NoAdZip || code=$?
           test $code -eq 124
+
+  linux-fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install Qt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang libgl1-mesa-dev
+          python -m pip install "$AQT"
+          python -m aqt install-qt linux desktop $QT_VERSION linux_gcc_64 -O "$HOME/Qt"
+
+      - name: Build
+        run: cmake --workflow --preset linux-fuzz
+
+      # 20 seconds for each fuzzer
+      - name: Fuzz
+        run: ctest --preset linux-fuzz

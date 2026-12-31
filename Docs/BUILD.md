@@ -41,6 +41,9 @@ The programs in `Fuzz/Targets` give made-up data to the decoders and to the form
 | `ctest --preset linux-fuzz` | Runs each one for 20 seconds |
 | `Fuzz/Run.sh NInflateFuzz 3600` | Runs one for an hour, and goes on where the last run stopped |
 | `Fuzz/Run.sh NInflateFuzz build/crashes/<file>` | Runs a crash again |
+| `Fuzz/Keep.sh NInflateFuzz build/crashes/<file> <name>` | Makes a crash as small as possible and keeps it in `Fuzz/Regressions` |
+
+`ctest --preset linux-fuzz` also runs everything in `Fuzz/Regressions`, so an error that was fixed cannot come back unnoticed.
 
 A push to `main` builds the app for every system (`.github/workflows/build.yml`). A tag such as `v0.1.0-alpha` also publishes the files in Releases with the text of `.github/RELEASE_NOTES.md`.
 

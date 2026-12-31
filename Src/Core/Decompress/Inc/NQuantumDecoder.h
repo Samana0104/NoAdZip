@@ -1,3 +1,6 @@
+// Quantum follows libmspack, copyright (C) 2003-2023 Stuart Caie, based on an implementation by Matthew Russotto.
+// So this file is under the GNU LGPL version 2.1 (Licenses/LGPL-2.1.txt), unlike the rest of NoAdZip.
+// Rewritten in C++ and changed for NoAdZip in 2026.
 #pragma once
 
 #include "NInputBuffer.h"

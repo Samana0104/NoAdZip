@@ -148,3 +148,16 @@ formats, but some of it is based on these projects or contains data from them.
 9. libzpaq  (http://mattmahoney.net/zpaq)
    The model and the state table of the ZPAQ format, by Matt Mahoney.
    Public domain. The code was rewritten and changed.
+
+
+10. libmspack  (https://www.cabextract.org.uk/libmspack/)
+   The Quantum method of cabinet files (NQuantumDecoder.h and NQuantumDecoder.cpp).
+   GNU Lesser General Public License version 2.1 (LGPL-2.1.txt). The code was
+   rewritten in C++ and changed.
+
+   Copyright (C) 2003-2023 Stuart Caie. Based on an implementation by Matthew
+   Russotto.
+
+   These two files stay under that license. You may change them and build NoAdZip
+   again with your version. The source code of all of NoAdZip is available at
+   https://github.com/Samana0104/NoAdZip

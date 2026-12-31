@@ -1,6 +1,14 @@
 **English**
 
-First alpha. The app opens and extracts archives. It cannot create archives yet. Expect bugs, and keep the original archives.
+Second alpha. The app opens and extracts archives. It cannot create archives yet. Expect bugs, and keep the original archives.
+
+New in this version:
+
+- **Games**: files of Unity, Unreal Engine, Godot, RPG Maker, Bethesda and Blizzard games and others, and of consoles such as Nintendo DS, 3DS, GameCube, PlayStation, PSP and Xbox
+- **Documents**: text, pictures, sheets, attached files and macros from hwp, doc, xls, ppt and rtf, and Office documents with a password
+- **Safety**: archives are read in a separate process, which has fewer rights on Windows and Linux
+
+What works and what does not is in [Formats](https://github.com/Samana0104/NoAdZip/blob/main/Docs/FORMATS.md).
 
 | System | File |
 |---|---|
@@ -17,7 +25,15 @@ First alpha. The app opens and extracts archives. It cannot create archives yet.
 
 **한국어**
 
-첫 알파 버전이다. 압축 파일을 열고 풀 수 있고, 압축하기는 아직 없다. 버그가 있을 수 있으니 원본 압축 파일은 지우지 말고 보관한다.
+두 번째 알파 버전이다. 압축 파일을 열고 풀 수 있고, 압축하기는 아직 없다. 버그가 있을 수 있으니 원본 압축 파일은 지우지 말고 보관한다.
+
+새로 들어간 것:
+
+- **게임**: Unity, Unreal Engine, Godot, RPG Maker, Bethesda, Blizzard 등의 게임 파일과 닌텐도 DS, 3DS, GameCube, PlayStation, PSP, Xbox 등 게임기 파일
+- **문서**: hwp, doc, xls, ppt, rtf의 글, 그림, 시트, 첨부 파일, 매크로. 암호가 걸린 Office 문서
+- **안전**: 압축 파일을 별도 프로세스에서 읽는다. Windows와 리눅스에서는 그 프로세스의 권한도 줄인다
+
+되는 것과 안 되는 것은 [지원 형식](https://github.com/Samana0104/NoAdZip/blob/main/Docs/FORMATS.ko.md)에 있다.
 
 - **Windows**: 압축을 풀고 `NoAdZip.exe`를 실행한다. 서명이 없어서 SmartScreen 경고가 뜨면 `추가 정보` > `실행`을 누른다.
 - **Ubuntu**: 압축을 풀고 `bin/NoAdZip`을 실행한다. 켜지지 않으면 `sudo apt install libxcb-cursor0`을 실행한다.

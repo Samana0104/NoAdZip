@@ -47,15 +47,14 @@ public:
     {
         std::string_view word = Take();
         word.remove_prefix(word.starts_with('+') ? 1 : 0);
-        float number = 0;
-        const std::from_chars_result result = std::from_chars(word.data(), word.data() + word.size(), number);
-        const bool isNumber = result.ec == std::errc() || result.ec == std::errc::result_out_of_range;
+        bool isNumber = false;
+        const float number = static_cast<float>(QByteArrayView(word).toDouble(&isNumber)); // std::from_chars needs macOS 26 for it.
         constexpr float MAX_NUMBER = 1e18F; // The square of a larger one is not a number any more.
         if(!(std::abs(number) <= MAX_NUMBER))
         {
             ThrowDamaged();
         }
-        return isNumber && !word.empty() ? std::optional(number) : std::nullopt;
+        return isNumber ? std::optional(number) : std::nullopt;
     }
 
     // Everything up to the end of the line

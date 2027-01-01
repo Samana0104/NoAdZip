@@ -10,7 +10,7 @@ namespace
 {
 
 constexpr quint64 MAX_ADDRESS = quint64{ 1 } << 32;
-constexpr quint64 PAGE_SIZE = 0x10000; // addresses in a line have 16 bits
+constexpr quint64 PAGE_BYTES = 0x10000; // addresses in a line have 16 bits
 
 enum class NRecordType : quint8
 {
@@ -95,9 +95,9 @@ void NIntelHexWriter::Write(const NPackJob& job, const NPackInput& input, NFileW
         quint64 address = start;
         while(address < end)
         {
-            if(address / PAGE_SIZE != highAddress)
+            if(address / PAGE_BYTES != highAddress)
             {
-                highAddress = address / PAGE_SIZE;
+                highAddress = address / PAGE_BYTES;
                 const std::array<char, 2> high{ static_cast<char>(highAddress >> 8), static_cast<char>(highAddress) };
                 text += MakeLine(NRecordType::HIGH_ADDRESS, 0, QByteArray(high.data(), high.size()));
             }

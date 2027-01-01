@@ -9,7 +9,7 @@ namespace NoAdZip
 NSqliteBuilder::NSqliteBuilder(NFileWriter& out)
     : out(out)
 {
-    out.Write(std::vector<quint8>(PAGE_SIZE));
+    out.Write(std::vector<quint8>(PAGE_BYTES));
 }
 
 QByteArray NSqliteBuilder::ToVarint(quint64 value)
@@ -112,9 +112,9 @@ quint32 NSqliteBuilder::AddPage(const std::vector<quint8>& data)
 QByteArray NSqliteBuilder::MakeCell(const QByteArray& record, quint64 row)
 {
     // These limits are part of the format.
-    constexpr qsizetype MAX_LOCAL = PAGE_SIZE - 35;
-    constexpr qsizetype MIN_LOCAL = (PAGE_SIZE - 12) * 32 / 255 - 23;
-    constexpr qsizetype OVERFLOW_SIZE = PAGE_SIZE - sizeof(quint32);
+    constexpr qsizetype MAX_LOCAL = PAGE_BYTES - 35;
+    constexpr qsizetype MIN_LOCAL = (PAGE_BYTES - 12) * 32 / 255 - 23;
+    constexpr qsizetype OVERFLOW_SIZE = PAGE_BYTES - sizeof(quint32);
     QByteArray cell = ToVarint(static_cast<quint64>(record.size())) + ToVarint(row);
     if(record.size() <= MAX_LOCAL)
     {
@@ -133,7 +133,7 @@ QByteArray NSqliteBuilder::MakeCell(const QByteArray& record, quint64 row)
         NByteBuilder page;
         page.AddBe(isLast ? quint32{ 0 } : this->pageCount + 2);
         page.AddBytes(part);
-        page.Pad(PAGE_SIZE);
+        page.Pad(PAGE_BYTES);
         static_cast<void>(AddPage(page.GetBytes()));
     }
     return cell;
@@ -143,8 +143,8 @@ std::vector<quint8> NSqliteBuilder::MakePage(const NPage& page, std::optional<qu
 {
     constexpr quint8 KIND_LEAF = 0x0D;
     constexpr quint8 KIND_BRANCH = 0x05;
-    std::vector<quint8> bytes(PAGE_SIZE);
-    size_t content = PAGE_SIZE;
+    std::vector<quint8> bytes(PAGE_BYTES);
+    size_t content = PAGE_BYTES;
     NByteBuilder places;
     for(const QByteArray& cell : page.cells)
     {
@@ -210,7 +210,7 @@ std::vector<quint8> NSqliteBuilder::MakeRoot(size_t start)
         return page;
     }
     FinishLeaf();
-    const size_t capacity = (PAGE_SIZE - BRANCH_HEADER_SIZE - start) / MAX_CELL_SIZE + 1;
+    const size_t capacity = (PAGE_BYTES - BRANCH_HEADER_SIZE - start) / MAX_CELL_SIZE + 1;
     while(this->children.size() > capacity)
     {
         // Groups of about the same size, because a group needs more than one child.
@@ -260,7 +260,7 @@ void NSqliteBuilder::Finish()
     std::vector<quint8> first = MakeRoot(FILE_HEADER_SIZE);
     NByteBuilder header;
     header.AddBytes(QByteArrayLiteral("SQLite format 3\0"));
-    header.AddBe(static_cast<quint16>(PAGE_SIZE));
+    header.AddBe(static_cast<quint16>(PAGE_BYTES));
     header.AddU8(1); // no log for writing and reading
     header.AddU8(1);
     header.AddU8(0); // nothing reserved

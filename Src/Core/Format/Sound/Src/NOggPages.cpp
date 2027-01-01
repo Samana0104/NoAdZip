@@ -10,7 +10,7 @@ namespace
 
 constexpr size_t MAX_PIECE = 255; // bytes
 constexpr size_t MAX_PIECE_COUNT = 255;
-constexpr size_t PAGE_SIZE = 4096; // A page ends after about so many bytes.
+constexpr size_t PAGE_BYTES = 4096; // A page ends after about so many bytes.
 constexpr quint32 STREAM_NUMBER = 1;
 
 // The checksum with its highest bit first
@@ -49,7 +49,7 @@ NOggPages::NOggPages(NByteSink& sink)
 
 void NOggPages::Add(std::span<const quint8> packet, quint64 newPosition)
 {
-    if(this->bytes.size() >= PAGE_SIZE)
+    if(this->bytes.size() >= PAGE_BYTES)
     {
         WritePage(false);
     }

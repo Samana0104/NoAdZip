@@ -354,9 +354,9 @@ NVorbisBooks::NVorbisBooks(quint32 rate, unsigned channels)
                                                                : rate <= HIGH_RATE ? USUAL_SIZE
                                                                                    : USUAL_SIZE * 2;
     constexpr double SHORT_WIDTH = 1.8; // bark between two points
-    constexpr double LONG_WIDTH = 0.7;
+    constexpr double LONG_TONE_WIDTH = 0.7;
     this->sizes.push_back(MakeSize(rate, longSize / SHORT_COUNT, SHORT_WIDTH, 2, 16));
-    this->sizes.push_back(MakeSize(rate, longSize, LONG_WIDTH, 4, 32));
+    this->sizes.push_back(MakeSize(rate, longSize, LONG_TONE_WIDTH, 4, 32));
 }
 
 const NVorbisBooks::NSize& NVorbisBooks::GetSize(bool isLong) const

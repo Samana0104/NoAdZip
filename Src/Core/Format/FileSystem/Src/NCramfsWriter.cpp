@@ -15,7 +15,7 @@ namespace NoAdZip
 namespace
 {
 
-constexpr size_t PAGE_SIZE = 4096;
+constexpr size_t PAGE_BYTES = 4096;
 constexpr quint32 HEADER_SIZE = 64;
 constexpr quint32 INODE_SIZE = 12;
 constexpr quint32 ALIGNMENT = 4;
@@ -122,7 +122,7 @@ void NCramfsWriter::Write(const NPackJob& job, const NPackInput& input, NFileWri
         {
             continue;
         }
-        const size_t pageCount = static_cast<size_t>((size + PAGE_SIZE - 1) / PAGE_SIZE);
+        const size_t pageCount = static_cast<size_t>((size + PAGE_BYTES - 1) / PAGE_BYTES);
         blockCount += static_cast<quint32>(pageCount);
         pool.AddStep([&data, &pointer, &offset = offsets[node->index], listEnd, pageCount]
                      {
@@ -136,12 +136,12 @@ void NCramfsWriter::Write(const NPackJob& job, const NPackInput& input, NFileWri
                          data.resize(data.size() + pageCount * sizeof(quint32));
                      });
         const NSourcePtr source = input.Open(*node->item);
-        NChunkPacker::Add(*source, PAGE_SIZE, &input.GetMonitor(), pack, use, pool);
+        NChunkPacker::Add(*source, PAGE_BYTES, &input.GetMonitor(), pack, use, pool);
     }
     pool.Finish();
 
     NByteBuilder image;
-    const quint32 imageSize = static_cast<quint32>((listEnd + data.size() + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE);
+    const quint32 imageSize = static_cast<quint32>((listEnd + data.size() + PAGE_BYTES - 1) / PAGE_BYTES * PAGE_BYTES);
     image.AddLe(MAGIC);
     image.AddLe(imageSize);
     image.AddLe(FLAG_VERSION_2 | FLAG_SORTED);
@@ -164,7 +164,7 @@ void NCramfsWriter::Write(const NPackJob& job, const NPackInput& input, NFileWri
         }
     }
     image.AddBytes(data);
-    image.Pad(PAGE_SIZE);
+    image.Pad(PAGE_BYTES);
     std::vector<quint8> bytes = image.GetBytes();
     qToLittleEndian(NCrc32::Update(0, bytes.data(), bytes.size()), bytes.data() + CRC_POS);
     out.Write(bytes);

@@ -36,7 +36,7 @@ public:
     void Finish();
 
 private:
-    static constexpr size_t PAGE_SIZE = 4096;
+    static constexpr size_t PAGE_BYTES = 4096;
     static constexpr size_t FILE_HEADER_SIZE = 100;
     static constexpr size_t LEAF_HEADER_SIZE = 8;
     static constexpr size_t BRANCH_HEADER_SIZE = 12;
@@ -66,7 +66,7 @@ private:
     NFileWriter& out;
     quint32 pageCount = 1; // The first page comes last.
     NPage leaf;
-    size_t leafRoom = PAGE_SIZE - LEAF_HEADER_SIZE;
+    size_t leafRoom = PAGE_BYTES - LEAF_HEADER_SIZE;
     std::vector<NChild> children; // the finished leaves of the table
     quint64 rowCount = 0;
     std::vector<NRecord> schema;

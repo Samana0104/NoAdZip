@@ -47,7 +47,7 @@ bool NNarcWriter::IsFolderRoot([[maybe_unused]] const QString& suffix) const
 
 void NNarcWriter::Write(const NPackJob& job, const NPackInput& input, NFileWriter& out) const
 {
-    constexpr quint16 BYTE_ORDER = 0xFFFE;
+    constexpr quint16 ORDER_MARK = 0xFFFE;
     constexpr quint16 VERSION = 0x0100;
     constexpr quint16 HEADER_SIZE = 16;
     constexpr quint16 PART_COUNT = 3;
@@ -83,7 +83,7 @@ void NNarcWriter::Write(const NPackJob& job, const NPackInput& input, NFileWrite
 
     NByteBuilder header;
     header.AddBytes(QByteArrayLiteral("NARC"));
-    header.AddLe(BYTE_ORDER);
+    header.AddLe(ORDER_MARK);
     header.AddLe(VERSION);
     header.AddLe(NPackField::Fit<quint32>(HEADER_SIZE + parts.GetBytes().size() + data.GetSize()));
     header.AddLe(HEADER_SIZE);

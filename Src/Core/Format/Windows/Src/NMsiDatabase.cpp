@@ -9,8 +9,8 @@ namespace NoAdZip
 namespace
 {
 
-constexpr quint32 SHORT_WIDTH = 2;
-constexpr quint32 LONG_WIDTH = 4;
+constexpr quint32 SHORT_NUMBER_WIDTH = 2;
+constexpr quint32 LONG_NUMBER_WIDTH = 4;
 
 [[nodiscard]] QByteArray ToBytes(const NByteBuilder& data)
 {
@@ -96,10 +96,10 @@ int NMsiDatabase::GetType(const NColumn& column)
         type |= TEXT | SHORT_NUMBER | LOCAL | column.size;
         break;
     case NKind::SHORT:
-        type |= SHORT_NUMBER | static_cast<int>(SHORT_WIDTH);
+        type |= SHORT_NUMBER | static_cast<int>(SHORT_NUMBER_WIDTH);
         break;
     case NKind::LONG:
-        type |= static_cast<int>(LONG_WIDTH);
+        type |= static_cast<int>(LONG_NUMBER_WIDTH);
         break;
     }
     return type;
@@ -137,7 +137,7 @@ std::vector<quint32> NMsiDatabase::GetWidths(const NTable& table, quint32 textWi
     std::vector<quint32> widths;
     for(const NColumn& column : table.columns)
     {
-        const quint32 numberWidth = column.kind == NKind::SHORT ? SHORT_WIDTH : LONG_WIDTH;
+        const quint32 numberWidth = column.kind == NKind::SHORT ? SHORT_NUMBER_WIDTH : LONG_NUMBER_WIDTH;
         const bool isText = column.kind == NKind::TEXT || column.kind == NKind::LOCAL_TEXT;
         widths.push_back(isText ? textWidth : numberWidth);
     }
@@ -165,7 +165,7 @@ QList<NPackItem> NMsiDatabase::MakeStreams()
     AddTable(QStringLiteral("_Columns"), { { QStringLiteral("Table"), NKind::TEXT, NAME_SIZE, true }, { QStringLiteral("Number"), NKind::SHORT, 0, true }, { QStringLiteral("Name"), NKind::TEXT, NAME_SIZE }, { QStringLiteral("Type"), NKind::SHORT } }, columnRows);
 
     const bool isLong = this->texts.size() > std::numeric_limits<quint16>::max();
-    const quint32 textWidth = isLong ? LONG_TEXT_WIDTH : SHORT_WIDTH;
+    const quint32 textWidth = isLong ? LONG_TEXT_WIDTH : SHORT_NUMBER_WIDTH;
     QList<NPackItem> streams;
     for(auto& [name, table] : this->tables)
     {

@@ -40,6 +40,8 @@ struct NCueSheet
 
     // Skips lines that it does not know. The result has no tracks if the text is something else.
     [[nodiscard]] static NCueSheet Parse(const QString& text);
+    // The list as a text
+    [[nodiscard]] QString MakeText() const;
     // Reads the list next to a file, which has the same name. Returns an empty text if there is none.
     [[nodiscard]] static QString FindNeighbor(const QString& path);
 };

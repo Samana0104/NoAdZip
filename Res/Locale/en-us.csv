@@ -8,10 +8,12 @@ column.name,Name
 column.size,Size
 error.checksum,The data is damaged (wrong checksum)
 error.damaged,The archive is damaged
+error.emptySlot,Something that is needed is missing: %1
 error.encrypted,This item needs a password
 error.linkFailed,Cannot create the link: %1
 error.missingVolume,A part of the split archive is missing: %1
 error.needsContainer,"A .%1 file can only hold a single file. Use tar.%1, zip, or 7z."
+error.noSlot,This format has no place for the file: %1
 error.notFound,File not found: %1
 error.readFailed,Cannot read the file: %1
 error.someFailed,Items that could not be extracted: %1\n%2
@@ -22,6 +24,7 @@ error.unsupported,Unsupported format: %1
 error.unsupportedMethod,This archive uses a method that is not supported: %1
 error.workerLost,"The archive could not be read. It may be damaged, or made to attack this app."
 error.workerLostExtracting,"Extracting stopped because of a problem in the archive. It may be damaged, or made to attack this app. The files extracted so far may be incomplete."
+error.workerLostPacking,The archive could not be made. One of the files may be damaged.
 error.writeFailed,Cannot write the file: %1
 error.wrongPassword,The password is wrong or the data is damaged
 extract.title,Choose a folder to extract to
@@ -36,8 +39,75 @@ dialog.ok,OK
 dialog.cancel,Cancel
 password.title,Password
 password.wrong,That password does not work. Password for %1:
+slot.address,Start address
+slot.album,Album
+slot.albumArtist,Album artist
+slot.architecture,Architecture
+slot.artist,Artist
+slot.author,Author
+slot.background,Background picture
+slot.banner,Banner
+slot.cartridgeHeader,Cartridge header
+slot.chapters,Chapters
+slot.character,Character (GLB)
+slot.comment,Comment
+slot.control,Package information and install scripts
+slot.date,Date
+slot.dependencies,Dependencies
+slot.description,Description
+slot.detail,Voxels per side
+slot.discHeader,Disc header
+slot.discImage,Disc image
+slot.discSettings,Disc settings
+slot.diskSize,Disk size
+slot.extendedHeader,Extended header (extheader.bin)
+slot.files,Files
+slot.game,Game
+slot.gameCode,Game code
+slot.gameData,Game data
+slot.gameInfo,Game information
+slot.genre,Genre
+slot.icon,Icon
+slot.iconVideo,Icon video
+slot.kind,Kind
+slot.libraries,Libraries
+slot.license,License
+slot.loader,Loader
+slot.logo,Logo
+slot.lyrics,Lyrics
+slot.maintainer,Maintainer
+slot.materials,Materials
+slot.meshes,3D models
+slot.method,Compression method
+slot.mountPoint,Mount point
+slot.music,Background music
+slot.overlayImage,Overlay picture
+slot.overlays,Overlays
+slot.packageName,Package name
+slot.pictures,Pictures
+slot.players,Players
+slot.program,Program
+slot.program7,ARM7 program
+slot.program9,ARM9 program
+slot.release,Release
+slot.runtime,Runtime
+slot.sound,Sound
+slot.streams,Document streams
+slot.summary,Summary
+slot.systemArea,System area (IP.BIN)
+slot.tables,Tables (CSV)
+slot.tags,Tag file
+slot.text,Text
+slot.textures,Textures
+slot.title,Title
+slot.trackList,Track list
+slot.trackNumber,Track number
+slot.tracks,Tracks
+slot.version,Version
+slot.warningSound,Warning sound track
 status.canceled,Canceled
 status.extracted,Extracted to %1
 status.extracting,Extracting…
 status.opening,Opening…
+status.packed,Created: %1
 status.packing,Compressing…

@@ -191,13 +191,19 @@ void NLz4Encoder::Finish(NByteSink& sink)
     WriteLe32(sink, this->contentHash.GetResult());
 }
 
+std::vector<quint8> NLz4Encoder::PackBlock(std::span<const quint8> data, NPackLevel level)
+{
+    const std::vector<quint8> packed = NLz4Packer(data).Pack(level);
+    return packed;
+}
+
 NOrderedPool::NStep NLz4Encoder::Encode(std::span<const quint8> data, [[maybe_unused]] size_t historySize, [[maybe_unused]] bool isLast, NByteSink& sink)
 {
     if(data.empty())
     {
         return {}; // a block of size 0 would be the end mark
     }
-    std::vector<quint8> packed = NLz4Packer(data).Pack(this->level);
+    std::vector<quint8> packed = PackBlock(data, this->level);
     quint32 size = static_cast<quint32>(packed.size());
     if(packed.size() >= data.size())
     {

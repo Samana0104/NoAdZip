@@ -66,6 +66,43 @@ NCueSheet NCueSheet::Parse(const QString& text)
     return sheet;
 }
 
+QString NCueSheet::MakeText() const
+{
+    const auto quote = [](QString value)
+    {
+        return QLatin1Char('"') + value.replace(QLatin1Char('"'), QLatin1Char('\'')).simplified() + QLatin1Char('"');
+    };
+    const auto addTexts = [&quote](QString& text, const QString& indent, const QString& name, const QString& person)
+    {
+        text += name.isEmpty() ? QString() : indent + QStringLiteral("TITLE ") + quote(name) + QStringLiteral("\r\n");
+        text += person.isEmpty() ? QString() : indent + QStringLiteral("PERFORMER ") + quote(person) + QStringLiteral("\r\n");
+    };
+    const auto pad = [](quint64 value)
+    {
+        return QStringLiteral("%1").arg(value, 2, 10, QLatin1Char('0'));
+    };
+    QString text;
+    addTexts(text, QString(), this->title, this->artist);
+    size_t nextFile = 0;
+    for(const NTrack& track : this->tracks)
+    {
+        // A file comes before the first track that starts in it.
+        for(; nextFile < this->files.size() && !track.indexes.empty() && track.indexes.front().file >= nextFile; nextFile++)
+        {
+            text += QStringLiteral("FILE ") + quote(this->files[nextFile].name) + QLatin1Char(' ') + this->files[nextFile].kind + QStringLiteral("\r\n");
+        }
+        text += QStringLiteral("  TRACK ") + pad(static_cast<quint64>(track.number)) + QLatin1Char(' ') + track.kind + QStringLiteral("\r\n");
+        addTexts(text, QStringLiteral("    "), track.title, track.artist);
+        for(const NIndex& index : track.indexes)
+        {
+            constexpr quint64 SECTORS_IN_MINUTE = 60 * SECTORS_IN_SECOND;
+            const QString time = pad(index.sector / SECTORS_IN_MINUTE) + QLatin1Char(':') + pad(index.sector % SECTORS_IN_MINUTE / SECTORS_IN_SECOND) + QLatin1Char(':') + pad(index.sector % SECTORS_IN_SECOND);
+            text += QStringLiteral("    INDEX ") + pad(static_cast<quint64>(index.number)) + QLatin1Char(' ') + time + QStringLiteral("\r\n");
+        }
+    }
+    return text;
+}
+
 QString NCueSheet::FindNeighbor(const QString& path)
 {
     constexpr quint64 MAX_SIZE = 256 * 1024;

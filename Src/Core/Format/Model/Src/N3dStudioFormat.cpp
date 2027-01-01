@@ -35,7 +35,8 @@ enum class NChunkKind : quint16
     MATERIAL_COLOR = 0xA020,
     MATERIAL_CLEAR = 0xA050,
     MATERIAL_TEXTURE = 0xA200,
-    MATERIAL = 0xAFFF
+    MATERIAL = 0xAFFF,
+    PROJECT = 0xC23D // instead of MAIN
 };
 
 struct NChunk
@@ -196,7 +197,7 @@ bool N3dStudioFormat::IsMatch(const NFileReader& file) const
 {
     const QByteArray head = file.Peek(0, HEAD_SIZE * 2);
     bool isMatch = false;
-    if(head.size() == static_cast<qsizetype>(HEAD_SIZE * 2) && head.startsWith("MM"))
+    if(head.size() == static_cast<qsizetype>(HEAD_SIZE * 2) && (head.startsWith("MM") || head.startsWith("\x3D\xC2")))
     {
         NByteParser parser(head);
         parser.Skip(sizeof(quint16));

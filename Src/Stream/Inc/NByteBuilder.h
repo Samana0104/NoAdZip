@@ -31,6 +31,14 @@ public:
         qToBigEndian(value, this->bytes.data() + this->bytes.size() - sizeof(TNumber));
     }
 
+    void AddFloats(std::span<const float> numbers)
+    {
+        for(const float number : numbers)
+        {
+            AddLe(std::bit_cast<quint32>(number));
+        }
+    }
+
     // Adds zeros until the size is a multiple of alignment.
     void Pad(size_t alignment)
     {
@@ -45,6 +53,12 @@ public:
     void AddBytes(const QByteArray& data)
     {
         AddBytes(std::span(reinterpret_cast<const quint8*>(data.constData()), static_cast<size_t>(data.size())));
+    }
+
+    // Replaces bytes that are there already.
+    void SetBytes(size_t pos, std::span<const quint8> data)
+    {
+        std::ranges::copy(data, this->bytes.begin() + static_cast<ptrdiff_t>(pos));
     }
 
     [[nodiscard]] const std::vector<quint8>& GetBytes() const

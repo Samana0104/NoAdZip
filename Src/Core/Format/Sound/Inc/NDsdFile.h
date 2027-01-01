@@ -36,6 +36,13 @@ public:
     // Adds one file, or one for each track. name: of the whole sound, without the suffix. The tracks count bytes of each channel.
     // Throws UNSUPPORTED for too many channels.
     static void Add(NPackedReader& reader, const QString& name, const NDsdSound& sound, const std::vector<NSoundTrack>& tracks = {});
+    // One such file for the bytes from start to end of each channel
+    struct NFile
+    {
+        quint64 size = 0;
+        std::function<NSourcePtr()> open;
+    };
+    [[nodiscard]] static NFile Make(const NDsdSound& sound, quint64 start, quint64 end);
     // Unpacks frames of DST on several threads. next: returns the next frame, or nothing at the end
     using NNextFrame = std::function<QByteArray()>;
     [[nodiscard]] static NSourcePtr OpenDst(const NDsdSound& sound, NNextFrame next);

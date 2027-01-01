@@ -28,14 +28,49 @@
 
 자동 풀림 파일(zip, 7z, rar 등), 분할 압축, 암호(zip의 AES와 ZipCrypto, 7z, rar, alz, egg, ace, arj, arc, dmg, APFS, zpaq, Unreal Engine의 pak, 워드·엑셀·파워포인트 문서)도 지원한다.
 
-| | 만들기 (아직 코드만) |
+지원하지 않는 것: RAR 1.5의 압축과 RAR 2의 암호, PKZIP의 강력한 암호화, macOS 10.5 이전의 암호화된 dmg.
+
+## 만들기 (아직 코드만)
+
+확장자를 보고 형식을 정한다. 형식마다 파일을 넣는 칸이 있고, 파일은 이름을 보고 맞는 칸에 들어간다. 푼 폴더를 그대로 넣으면 다시 만들 수 있는 형식이 많다.
+
+| | 만들 수 있는 것 |
 |---|---|
-| 폴더 가능 | zip, zipx, 7z, egg(넷 다 AES-256 암호 가능), alz(ZipCrypto 암호 가능), iso, wim, tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lz4, tar.lz |
-| 파일 하나 | gz, bz2, xz, zst, lz4, lz |
+| 많이 쓰는 형식 | zip, zipx, 7z, egg, alz, tar(gz, bz2, xz, zst, lz4, lz, lzma, Z와 함께도 가능), zpaq |
+| 파일 하나 | gz, bz2, xz, zst, lz4, lz, lzma, z |
+| zip으로 된 것 | jar, war, ear, apk, aar, ipa, xpi, crx, nupkg, whl, vsix, appx, msix, docx, xlsx, pptx 계열, odt, ods, odp, odg, hwpx, epub, cbz, kmz, pk3, pk4, xps |
+| Windows | cab, msu, msi, chm, wim, swm, esd, lib |
+| 리눅스와 맥 | deb, rpm, cpio, ar, a, squashfs, snap, AppImage, CramFS, xar, pkg, dmg |
+| 디스크와 파일 시스템 | iso, udf, FAT 이미지(img, ima, vfd, st), ext2(ext3, ext4로도 연결됨), HFSX, NTFS, APFS, MBR, GPT, wic, VHD, VDI, QCOW2, VMDK, Android Sparse |
+| 문서와 데이터 | doc, xls, ppt, hwp, max(푼 streams 폴더로 다시 만들기), rtf(글과 그림), SQLite(CSV로), Electron ASAR, Intel HEX, uue |
+| 3D 모델(OBJ와 텍스처로) | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, abc, dae, zae, 3ds, prj, stl, ply, 3mf, amf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl, md2, md3, off, x3d, x3dv, wrl, ac, ase, b3d, smd, iqm, dxf, mesh, mesh.xml, irrmesh, ogex |
+| 음악(압축하지 않음) | wav, rf64, w64, aiff, aifc, au, caf, dsf, dff |
+| 음반 이미지 | cue, toc, nrg, ccd, mds, cdi, gdi, chd |
+| PC 게임 | pak(Quake, Unreal Engine), wad, vpk, gma, bsa, ba2, mpq(w3x, scx 등), pck, rpa, rgssad, rgss2a, rgss3a, xp3, Unity(assets, bundle, unity3d) |
+| 게임기 | nds, dsi, narc, cci, cia, cxi, cfa, 3dsx, gcm, rvz, wia, gcz, ciso, cso, zso, pbp, xiso |
+| 옛 형식 | lzh, arj, zoo, arc, ark, sq, ace, sqz, lzx(아미가) |
 
-지원하지 않는 것: RAR 1.5의 압축과 RAR 2의 암호, PKZIP의 강력한 암호화, macOS 10.5 이전의 암호화된 dmg. RAR는 라이선스가 허락하지 않아 만들 수 없다.
+암호는 zip, zipx, 7z, egg, zpaq(AES-256)와 alz(ZipCrypto)에 걸 수 있다.
 
-만들 때의 제한: iso와 wim은 형식에 암호가 없어서 걸 수 없다. alz는 형식에 ZipCrypto밖에 없어서 암호가 약하다. iso에는 이름이 모두 남지만, Windows 탐색기나 7-Zip처럼 Joliet 이름만 읽는 프로그램에서는 앞의 103자만 보인다. alz에는 CP949에 있는 글자로 된 이름만 넣을 수 있다.
+아직 만들지 못하는 것:
+
+- 압축 방식을 새로 만들어야 하는 것: br, lzo, flac, m4a(ALAC), ape, wv, tta, shn, mp3, aac, ogg, opus, wma, mpc, tak, ofr
+- 압축하지 않고 저장만 하는 것: ace, sqz, lzx(아미가). cab과 msi는 MSZIP으로만, esd는 LZMS가 아니라 wim과 같은 LZX로 압축한다.
+- 만들 수 없는 것: rar(라이선스가 허락하지 않음), xip(애플의 서명이 필요함)
+- 만들 이유가 없는 것: 실행 파일(exe, dll, ELF, Mach-O)은 컴파일러가 만든다. msp는 두 설치 파일의 차이라서 넣을 파일이 없다.
+
+만들 때의 제한:
+
+- iso, wim과 디스크 이미지는 암호를 걸 수 없다. alz는 형식에 ZipCrypto밖에 없어서 암호가 약하다.
+- iso에는 이름이 모두 남지만, Windows 탐색기나 7-Zip처럼 Joliet 이름만 읽는 프로그램에서는 앞의 103자만 보인다. alz에는 CP949에 있는 글자로 된 이름만 넣을 수 있다.
+- 폴더가 없는 형식(ar, lib, arc, uue)에는 파일 이름만 남는다. 심볼릭 링크는 저장할 곳이 있는 형식에만 들어간다.
+- crx는 만들 때마다 새 키로 서명한다. 그래서 확장 프로그램의 ID도 매번 바뀌고, Chrome 웹 스토어에 올린 것과 같은 ID로는 만들 수 없다. manifest.json이 꼭 있어야 한다.
+- msi는 파일을 사용자 폴더에 복사하는 설치 파일이다. 레지스트리, 서비스, 바로 가기는 넣지 않는다. 배포 패키지(msi, appx, msix, apk, rpm, pkg 등)에는 서명을 하지 않는다. 서명을 요구하는 시스템에는 따로 서명해야 설치된다.
+- 3D 모델에는 뼈대와 움직임이 없다. 형식에 따라 색이나 텍스처가 빠지고, 가진 것 중 가장 가까운 것으로 바뀐다. vox는 모양을 작은 상자로 바꾼다.
+- vrm은 사람 모양의 뼈대가 있는 glb를 넣으면 뼈의 이름을 보고 맞춘다(Mixamo, VRoid, Blender, Unreal, MMD). OBJ를 넣으면 간단한 뼈대를 새로 만든다.
+- 음반 이미지는 CD 음질(44.1 kHz, 16비트, 스테레오)의 곡이나 데이터 트랙으로 만든다.
+- 게임기용 파일에는 서명과 암호화를 하지 않아서, 개조하지 않은 게임기에서는 실행되지 않는다.
+- mdf와 bin은 mds와 cue를 만들 때 함께 생긴다.
 
 ## 이미지와 패키지 읽기 범위
 

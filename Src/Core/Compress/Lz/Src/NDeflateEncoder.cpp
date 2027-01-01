@@ -4,6 +4,7 @@
 
 #include "NCrc32.h"
 #include "NHuffmanLengths.h"
+#include "NLazyParser.h"
 #include "NMatchFinder.h"
 
 namespace NoAdZip
@@ -372,44 +373,16 @@ private:
 
     void ParseLazy(NPackLevel level)
     {
-        const bool isFast = level == NPackLevel::FAST;
-        const NChainFinder::NSettings settings{ WINDOW_SIZE, isFast ? 6U : 48U, isFast ? 32U : 160U, MAX_MATCH, true };
-        NChainFinder finder(this->data, settings);
         this->tokens.reserve((this->data.size() - this->historySize) / 4);
-
-        // Accepts a match one byte later only if it saves enough. Far matches cost more bits.
-        const auto isBetter = [](const NMatch& next, const NMatch& match)
-        {
-            const int gain = 4 * (static_cast<int>(next.length) - static_cast<int>(match.length)) + static_cast<int>(std::bit_width(match.distance)) - static_cast<int>(std::bit_width(next.distance));
-            return gain > 2;
-        };
-
-        size_t pos = this->historySize;
-        while(pos < this->data.size())
-        {
-            NMatch match = finder.Find(pos, MIN_MATCH - 1);
-            while(match.length > 0 && match.length < settings.niceLength && pos + 1 < this->data.size())
-            {
-                const NMatch next = finder.Find(pos + 1, isFast ? match.length : match.length - 1);
-                if(next.length == 0 || !isBetter(next, match))
-                {
-                    break;
-                }
-                AddLiteral(pos);
-                pos++;
-                match = next;
-            }
-            if(match.length == 0)
+        NLazyParser::Parse(
+            this->data, this->historySize, WINDOW_SIZE, MAX_MATCH, level, [this](size_t pos)
             {
                 AddLiteral(pos);
-                pos++;
-            }
-            else
+            },
+            [this](const NMatch& match)
             {
                 this->tokens.push_back({ static_cast<quint16>(match.length), static_cast<quint16>(match.distance) });
-                pos += match.length;
-            }
-        }
+            });
     }
 
     void AddLiteral(size_t pos)

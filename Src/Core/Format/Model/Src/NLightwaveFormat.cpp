@@ -97,6 +97,7 @@ struct NItem
     std::vector<NLink> links;
     QHash<QByteArray, QByteArray> texts;
     QHash<QByteArray, std::array<double, 3>> vectors;
+    QHash<QByteArray, double> numbers;
 
     [[nodiscard]] const NLink* Find(const QByteArray& graph) const
     {
@@ -162,6 +163,14 @@ private:
             while(parser.GetLeft() > 0)
             {
                 this->tags.push_back(ReadText(parser));
+            }
+        }
+        else if(chunk.id == "CHNM")
+        {
+            static_cast<void>(parser.ReadBe32());
+            while(parser.GetLeft() > 0)
+            {
+                this->channels.push_back(ReadText(parser));
             }
         }
         else if(chunk.id == "CLIP")
@@ -258,6 +267,7 @@ private:
 
     void ReadItem(const QByteArray& data)
     {
+        constexpr quint16 IS_FLOAT = 2;
         NByteParser parser(data);
         NItem item;
         item.kind = ReadText(parser);
@@ -281,13 +291,20 @@ private:
                 const QByteArray name = ReadText(values);
                 item.texts.insert(name, ReadText(values));
             }
+            else if(part.id == "CHAN")
+            {
+                const quint16 name = values.ReadBe16();
+                if(values.ReadBe16() == IS_FLOAT && name < this->channels.size())
+                {
+                    item.numbers.insert(this->channels[name], ReadFloat(values));
+                }
+            }
             else if(part.id == "CHNV")
             {
-                constexpr quint16 FLOAT = 2;
                 const QByteArray name = ReadText(values);
                 const quint16 type = values.ReadBe16();
                 std::array<double, 3> numbers{};
-                if(type == FLOAT && values.ReadBe16() == numbers.size())
+                if(type == IS_FLOAT && values.ReadBe16() == numbers.size())
                 {
                     for(double& number : numbers)
                     {
@@ -312,13 +329,24 @@ private:
                 masks.insert(item.number, item.texts.value("ptag"));
             }
         }
+        QHash<QByteArray, QString> images; // of each tag
+        for(const NItem& item : this->items)
+        {
+            const NItem::NLink* const parent = item.Find("parent");
+            if(item.kind == "imageMap" && parent != nullptr && item.texts.value("effect") == "diffColor")
+            {
+                images.insert(masks.value(parent->item), FindPicture(item));
+            }
+        }
         QHash<QByteArray, std::array<double, 3>> colors;
+        QHash<QByteArray, double> alphas;
         for(const NItem& item : this->items)
         {
             const NItem::NLink* const parent = item.Find("parent");
             if(item.kind == "advancedMaterial" && parent != nullptr && item.vectors.contains("diffCol"))
             {
                 colors.insert(masks.value(parent->item), item.vectors.value("diffCol"));
+                alphas.insert(masks.value(parent->item), 1 - item.numbers.value("tranAmt"));
             }
         }
         for(const QByteArray& tag : this->tags)
@@ -331,11 +359,28 @@ private:
                 if(color != colors.constEnd())
                 {
                     material.color = *color;
+                    material.alpha = alphas.value(color.key());
                 }
+                material.texture = images.value(tag);
                 this->coordNames.emplace_back();
                 this->surfaces.insert(tag, this->files.AddMaterial(std::move(material)));
             }
         }
+    }
+
+    // The file of a texture, which is one of the things that it links to
+    [[nodiscard]] QString FindPicture(const NItem& texture) const
+    {
+        QString name;
+        for(const NItem::NLink& link : texture.links)
+        {
+            const auto target = std::ranges::find(this->items, link.item, &NItem::number);
+            if(link.graph == "shadeLoc" && target != this->items.end() && target->kind == "videoStill")
+            {
+                name = GetFileName(target->texts.value("filename"));
+            }
+        }
+        return name;
     }
 
     [[nodiscard]] NModelPlace GetStep(const NItem& item) const
@@ -553,6 +598,7 @@ private:
     std::unique_ptr<NPackedReader> reader = std::make_unique<NPackedReader>();
     NModelFiles files{ *this->reader };
     std::vector<QByteArray> tags;
+    std::vector<QByteArray> channels; // the names of numbers in items of Modo
     QHash<quint32, QString> pictures;
     QHash<QByteArray, int> surfaces;
     std::vector<QByteArray> coordNames; // of each surface

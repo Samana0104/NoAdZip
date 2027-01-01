@@ -49,10 +49,11 @@ void AddCrc32(std::vector<quint8>& out, size_t start = 0)
 
 }
 
-NXzEncoder::NXzEncoder(NPackLevel level, bool hasChecksum)
+NXzEncoder::NXzEncoder(NPackLevel level, bool hasChecksum, quint32 maxDictionarySize)
     : settings(NLzmaPacker::GetSettings(level))
     , streamFlags{ 0, hasChecksum ? CHECK_CRC64 : CHECK_NONE }
 {
+    this->settings.dictionarySize = std::min(this->settings.dictionarySize, maxDictionarySize);
 }
 
 size_t NXzEncoder::GetBlockSize() const

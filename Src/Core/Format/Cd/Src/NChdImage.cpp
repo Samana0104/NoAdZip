@@ -36,8 +36,26 @@ enum NHunkKind : quint8
     HUNK_ZERO = 14 // only used here
 };
 
+[[nodiscard]] std::span<const quint8> ToSpan(const QByteArray& data)
+{
+    return { reinterpret_cast<const quint8*>(data.constData()), static_cast<size_t>(data.size()) };
+}
+
+void AppendSound(std::vector<quint8>& out, const std::vector<qint32>& samples, bool isBigEndian)
+{
+    for(const qint32 sample : samples)
+    {
+        const quint8 low = static_cast<quint8>(sample);
+        const quint8 high = static_cast<quint8>(sample >> 8);
+        out.push_back(isBigEndian ? high : low);
+        out.push_back(isBigEndian ? low : high);
+    }
+}
+
+}
+
 // CRC-16 with the polynomial 0x1021, starting at the highest bit
-[[nodiscard]] quint16 GetCrc(std::span<const quint8> data)
+quint16 NChdImage::GetCrc(std::span<const quint8> data)
 {
     static constexpr std::array<quint16, 256> TABLE = []
     {
@@ -60,24 +78,6 @@ enum NHunkKind : quint8
         crc = static_cast<quint16>(crc << 8 ^ TABLE[(crc >> 8 ^ value) & 0xFF]);
     }
     return crc;
-}
-
-[[nodiscard]] std::span<const quint8> ToSpan(const QByteArray& data)
-{
-    return { reinterpret_cast<const quint8*>(data.constData()), static_cast<size_t>(data.size()) };
-}
-
-void AppendSound(std::vector<quint8>& out, const std::vector<qint32>& samples, bool isBigEndian)
-{
-    for(const qint32 sample : samples)
-    {
-        const quint8 low = static_cast<quint8>(sample);
-        const quint8 high = static_cast<quint8>(sample >> 8);
-        out.push_back(isBigEndian ? high : low);
-        out.push_back(isBigEndian ? low : high);
-    }
-}
-
 }
 
 NChdImage::NChdImage(NFileReaderPtr file)

@@ -11,7 +11,8 @@ class NXzEncoder final : public NBlockEncoder
 {
 public:
     // hasChecksum: false inside zip files, which have a checksum of their own. Some programs cannot read both.
-    explicit NXzEncoder(NPackLevel level, bool hasChecksum = true);
+    // maxDictionarySize: file systems have little memory for reading.
+    explicit NXzEncoder(NPackLevel level, bool hasChecksum = true, quint32 maxDictionarySize = std::numeric_limits<quint32>::max());
 
     [[nodiscard]] size_t GetBlockSize() const override;
     [[nodiscard]] quint64 GetBlockMemory() const override;

@@ -19,6 +19,11 @@ public:
     // Writes the mark at the start and the error correction at the end.
     static void Restore(std::span<quint8, SIZE> sector);
 
+    // Makes a sector of mode 1 around the data that is already at its place. frame: sectors since the start of the disc,
+    // which is 150 of them in front of the first track
+    static void Make(std::span<quint8, SIZE> sector, quint64 frame);
+    static constexpr size_t MODE_1_DATA_START = 16;
+
     // Where the 2048 bytes of a file are in the sector
     [[nodiscard]] static size_t GetDataStart(std::span<const quint8, SIZE> sector);
 };

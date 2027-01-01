@@ -44,6 +44,7 @@ target_precompile_headers(NoAdZipEngine PRIVATE
     <future>
     <initializer_list>
     <limits>
+    <list>
     <map>
     <memory>
     <mutex>
@@ -53,6 +54,7 @@ target_precompile_headers(NoAdZipEngine PRIVATE
     <ranges>
     <shared_mutex>
     <span>
+    <string_view>
     <thread>
     <type_traits>
     <unordered_map>

@@ -1,6 +1,7 @@
 #include "NFileWriter.h"
 
 #include <QDir>
+#include <QFileInfo>
 
 #include "NArchiveError.h"
 
@@ -23,6 +24,15 @@ void NFileWriter::Write(const quint8* data, size_t size)
         ThrowFailed();
     }
     this->pos += size;
+    if(this->watcher)
+    {
+        this->watcher({ data, size });
+    }
+}
+
+void NFileWriter::SetWatcher(std::function<void(std::span<const quint8>)> newWatcher)
+{
+    this->watcher = std::move(newWatcher);
 }
 
 void NFileWriter::WriteAt(quint64 offset, std::span<const quint8> data)
@@ -45,8 +55,30 @@ quint64 NFileWriter::GetPos() const
     return this->pos;
 }
 
+NFileWriter& NFileWriter::AddNeighbor(const QString& suffix)
+{
+    const QFileInfo info(this->file.fileName());
+    const QString path = info.path() + QLatin1Char('/') + info.completeBaseName() + QLatin1Char('.') + suffix;
+    if(QFileInfo::exists(path) && !info.exists())
+    {
+        throw NArchiveError(NArchiveErrorKind::WRITE_FAILED, QDir::toNativeSeparators(path));
+    }
+    this->neighbors.push_back(std::make_unique<NFileWriter>(path));
+    return *this->neighbors.back();
+}
+
+QString NFileWriter::GetPath() const
+{
+    const QString path = this->file.fileName();
+    return path;
+}
+
 void NFileWriter::Commit()
 {
+    for(const std::unique_ptr<NFileWriter>& neighbor : this->neighbors)
+    {
+        neighbor->Commit();
+    }
     if(!this->file.commit())
     {
         ThrowFailed();

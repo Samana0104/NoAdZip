@@ -65,6 +65,12 @@ QString NArchiveError::GetMessageText() const
     case NArchiveErrorKind::NEEDS_CONTAINER:
         message = Text("error.needsContainer", this->detail);
         break;
+    case NArchiveErrorKind::NO_SLOT:
+        message = Text("error.noSlot", this->detail);
+        break;
+    case NArchiveErrorKind::EMPTY_SLOT:
+        message = Text("error.emptySlot", this->detail);
+        break;
     case NArchiveErrorKind::CANCELED:
         message = Text("status.canceled");
         break;

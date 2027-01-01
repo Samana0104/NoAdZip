@@ -16,10 +16,10 @@ constexpr quint32 MIN_MATCH = 2;
 constexpr quint32 MAX_MATCH = 257;
 constexpr quint32 LONG_LENGTH = 7; // longer matches need the second code
 constexpr size_t REPEAT_COUNT = 3;
-constexpr quint32 MAX_DISTANCE = NLzxBlock::MAX_SIZE - REPEAT_COUNT;
 constexpr size_t BYTE_VALUES = 256;
-constexpr size_t SLOT_COUNT = 30;
-constexpr size_t MAIN_SYMBOLS = BYTE_VALUES + SLOT_COUNT * 8;
+constexpr size_t IMAGE_SLOTS = 30; // for a window of 32 KB
+constexpr size_t HELP_SLOTS = 32;  // for a window of 64 KB
+constexpr size_t MAIN_SYMBOLS = BYTE_VALUES + HELP_SLOTS * 8;
 constexpr size_t LENGTH_SYMBOLS = 249;
 constexpr size_t ALIGNED_SYMBOLS = 8;
 constexpr unsigned ALIGNED_BITS = 3;
@@ -92,15 +92,17 @@ void TranslateCalls(std::span<quint8> data)
 class NLzxBlockWriter final
 {
 public:
-    NLzxBlockWriter(std::span<const quint8> data, NPackLevel level)
+    NLzxBlockWriter(std::span<const quint8> data, NPackLevel level, bool isImage)
         : data(data)
         , level(level)
-        , finder(data, MakeSettings(level))
+        , isImage(isImage)
+        , finder(data, MakeSettings(level, isImage))
     {
         this->tokens.reserve(data.size());
     }
 
-    [[nodiscard]] std::vector<quint8> Run()
+    // Returns the packed data of each frame.
+    [[nodiscard]] std::vector<std::vector<quint8>> Run()
     {
         FindTokens();
         this->mainCode.Make(MAX_CODE_BITS);
@@ -109,13 +111,12 @@ public:
         const bool isAligned = IsAlignedSmaller();
 
         NMsbBitWriter writer;
-        writer.Write(isAligned ? KIND_ALIGNED : KIND_VERBATIM, 3);
-        const bool isFull = this->data.size() == NLzxBlock::MAX_SIZE;
-        writer.Write(isFull ? 1 : 0, 1);
-        if(!isFull)
+        if(!this->isImage)
         {
-            writer.Write(static_cast<quint32>(this->data.size()), 16);
+            writer.Write(0, 1); // The addresses in x86 code stay as they are.
         }
+        writer.Write(isAligned ? KIND_ALIGNED : KIND_VERBATIM, 3);
+        WriteSize(writer);
         if(isAligned)
         {
             for(const quint8 length : this->alignedCode.lengths)
@@ -125,29 +126,28 @@ public:
         }
         const std::span<const quint8> mainLengths(this->mainCode.lengths);
         WriteLengths(writer, mainLengths.first(BYTE_VALUES));
-        WriteLengths(writer, mainLengths.subspan(BYTE_VALUES));
+        WriteLengths(writer, mainLengths.subspan(BYTE_VALUES, (this->isImage ? IMAGE_SLOTS : HELP_SLOTS) * 8));
         WriteLengths(writer, this->lengthCode.lengths);
-        for(const NToken& token : this->tokens)
-        {
-            WriteToken(writer, token, isAligned);
-        }
-        writer.Align();
 
-        // The bits come in words of 16 bits.
-        std::vector<quint8> bytes = writer.TakeBytes();
-        bytes.resize((bytes.size() + 1) / 2 * 2);
-        for(size_t index = 0; index < bytes.size(); index += 2)
+        std::vector<std::vector<quint8>> frames;
+        this->frameEnds.push_back(this->tokens.size());
+        size_t index = 0;
+        for(const size_t frameEnd : this->frameEnds)
         {
-            std::swap(bytes[index], bytes[index + 1]);
+            for(; index < frameEnd; index++)
+            {
+                WriteToken(writer, this->tokens[index], isAligned);
+            }
+            frames.push_back(TakeFrame(writer));
         }
-        return bytes;
+        return frames;
     }
 
 private:
-    [[nodiscard]] static NChainFinder::NSettings MakeSettings(NPackLevel level)
+    [[nodiscard]] static NChainFinder::NSettings MakeSettings(NPackLevel level, bool isImage)
     {
         NChainFinder::NSettings settings;
-        settings.windowSize = MAX_DISTANCE;
+        settings.windowSize = static_cast<quint32>((isImage ? NLzxBlock::MAX_SIZE : NLzxBlock::HELP_FRAMES * NLzxBlock::FRAME_SIZE) - REPEAT_COUNT);
         settings.maxLength = MAX_MATCH;
         settings.canUseThreeBytes = true;
         switch(level)
@@ -168,11 +168,42 @@ private:
         return settings;
     }
 
+    void WriteSize(NMsbBitWriter& writer) const
+    {
+        const quint32 size = static_cast<quint32>(this->data.size());
+        if(!this->isImage)
+        {
+            writer.Write(size, 24);
+        }
+        else if(size == NLzxBlock::MAX_SIZE)
+        {
+            writer.Write(1, 1);
+        }
+        else
+        {
+            writer.Write(0, 1);
+            writer.Write(size, 16);
+        }
+    }
+
+    [[nodiscard]] static std::vector<quint8> TakeFrame(NMsbBitWriter& writer)
+    {
+        // The bits come in words of 16 bits.
+        writer.Align();
+        std::vector<quint8> bytes = writer.TakeBytes();
+        bytes.resize((bytes.size() + 1) / 2 * 2);
+        for(size_t index = 0; index < bytes.size(); index += 2)
+        {
+            std::swap(bytes[index], bytes[index + 1]);
+        }
+        return bytes;
+    }
+
     // The longest match with one of the last distances. They cost much less than others.
     [[nodiscard]] NMatch FindRepeat(size_t pos) const
     {
         NMatch best;
-        const size_t limit = std::min<size_t>(MAX_MATCH, this->data.size() - pos);
+        const size_t limit = GetLimit(pos);
         for(const quint32 distance : this->repeats)
         {
             if(distance <= pos)
@@ -187,13 +218,21 @@ private:
         return best;
     }
 
+    // Matches do not cross the end of a frame.
+    [[nodiscard]] size_t GetLimit(size_t pos) const
+    {
+        const size_t limit = std::min({ size_t{ MAX_MATCH }, this->data.size() - pos, NLzxBlock::FRAME_SIZE - pos % NLzxBlock::FRAME_SIZE });
+        return limit;
+    }
+
     // The better of the matches at a position. Its worth is about the number of bits that it saves.
     [[nodiscard]] std::pair<NMatch, int> FindBest(size_t pos)
     {
         constexpr int LITERAL_BITS = 6;
         constexpr int SYMBOL_BITS = 7;
         const NMatch repeat = FindRepeat(pos);
-        const NMatch match = this->finder.Find(pos, std::max(repeat.length, MIN_MATCH));
+        NMatch match = this->finder.Find(pos, std::max(repeat.length, MIN_MATCH));
+        match.length = std::min(match.length, static_cast<quint32>(GetLimit(pos)));
         const int repeatWorth = static_cast<int>(repeat.length) * LITERAL_BITS - SYMBOL_BITS;
         const int matchWorth = static_cast<int>(match.length) * LITERAL_BITS - SYMBOL_BITS - static_cast<int>(std::bit_width(match.distance));
         const std::pair<NMatch, int> best = matchWorth > repeatWorth ? std::pair(match, matchWorth) : std::pair(repeat, repeatWorth);
@@ -207,6 +246,10 @@ private:
         std::pair<NMatch, int> best = FindBest(pos);
         while(pos < this->data.size())
         {
+            if(pos == (this->frameEnds.size() + 1) * NLzxBlock::FRAME_SIZE)
+            {
+                this->frameEnds.push_back(this->tokens.size());
+            }
             if(best.second <= 0)
             {
                 AddLiteral(this->data[pos++]);
@@ -366,9 +409,11 @@ private:
 
     std::span<const quint8> data;
     NPackLevel level;
+    bool isImage;
     NChainFinder finder;
     std::array<quint32, REPEAT_COUNT> repeats{ 1, 1, 1 };
     std::vector<NToken> tokens;
+    std::vector<size_t> frameEnds; // positions in the tokens
     NCode<MAIN_SYMBOLS> mainCode;
     NCode<LENGTH_SYMBOLS> lengthCode;
     NCode<ALIGNED_SYMBOLS> alignedCode;
@@ -380,12 +425,18 @@ std::vector<quint8> NLzxBlock::Pack(std::span<const quint8> data, NPackLevel lev
 {
     std::vector<quint8> translated(data.begin(), data.end());
     TranslateCalls(translated);
-    std::vector<quint8> packed = NLzxBlockWriter(translated, level).Run();
+    std::vector<quint8> packed = NLzxBlockWriter(translated, level, true).Run().front();
     if(packed.size() >= data.size())
     {
         packed.clear();
     }
     return packed;
+}
+
+std::vector<std::vector<quint8>> NLzxBlock::PackHelp(std::span<const quint8> data, NPackLevel level)
+{
+    std::vector<std::vector<quint8>> frames = NLzxBlockWriter(data, level, false).Run();
+    return frames;
 }
 
 }

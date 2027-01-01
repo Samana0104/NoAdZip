@@ -3,6 +3,7 @@
 #include <QSet>
 
 #include "NApfsKeys.h"
+#include "NApfsObject.h"
 #include "NAppleFile.h"
 #include "NByteParser.h"
 #include "NFileSource.h"
@@ -17,30 +18,12 @@ namespace NoAdZip
 namespace
 {
 
-constexpr quint64 HEADER_SIZE = 32;             // of each object
+constexpr quint64 HEADER_SIZE = NApfsObject::HEADER_SIZE;
 constexpr quint32 CONTAINER_MAGIC = 0x4253584E; // "NXSB"
 constexpr quint32 VOLUME_MAGIC = 0x42535041;    // "APSB"
 constexpr quint64 MIN_BLOCK_SIZE = 4096;
 constexpr quint64 MAX_BLOCK_SIZE = 65536;
 constexpr quint64 ROOT = 2;
-
-// The checksum at the start of each object: Fletcher's, over 32 bit words
-bool HasGoodChecksum(const QByteArray& block)
-{
-    constexpr quint64 MODULUS = 0xFFFFFFFF;
-    NByteParser parser(block);
-    const quint64 expected = parser.ReadLe64();
-    quint64 low = 0;
-    quint64 high = 0;
-    while(parser.GetLeft() >= sizeof(quint32))
-    {
-        low = (low + parser.ReadLe32()) % MODULUS;
-        high = (high + low) % MODULUS;
-    }
-    const quint64 first = MODULUS - (low + high) % MODULUS;
-    const quint64 second = MODULUS - (low + first) % MODULUS;
-    return expected == (second << 32 | first);
-}
 
 // One container can hold several volumes.
 class NApfsParser final
@@ -158,7 +141,7 @@ private:
         {
             cipher->Decrypt(reinterpret_cast<quint8*>(data.data()), static_cast<size_t>(data.size()), block * (this->blockSize / NSectorCipher::SECTOR_SIZE));
         }
-        if(hasHeader && !HasGoodChecksum(data))
+        if(hasHeader && !NApfsObject::HasGoodChecksum(data))
         {
             throw NArchiveError(NArchiveErrorKind::CHECKSUM);
         }
@@ -197,7 +180,7 @@ private:
                 parser.Seek(TRANSACTION_POS);
                 const quint64 transaction = parser.ReadLe64();
                 parser.Seek(HEADER_SIZE);
-                if(parser.ReadLe32() == CONTAINER_MAGIC && transaction > newestTransaction && HasGoodChecksum(block))
+                if(parser.ReadLe32() == CONTAINER_MAGIC && transaction > newestTransaction && NApfsObject::HasGoodChecksum(block))
                 {
                     newest = block;
                     newestTransaction = transaction;

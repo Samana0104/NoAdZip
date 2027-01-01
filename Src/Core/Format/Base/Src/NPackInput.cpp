@@ -74,11 +74,43 @@ NSourcePtr NPackInput::Open(const NPackItem& item) const
     {
         source = std::make_unique<NMemorySource>(item.linkTarget.toUtf8());
     }
+    else if(item.made)
+    {
+        source = std::make_unique<NMemorySource>(*item.made);
+    }
     else
     {
         source = std::make_unique<NDiskSource>(item, this->monitor);
     }
     return source;
+}
+
+void NPackInput::Copy(const NPackItem& item, NByteSink& sink) const
+{
+    constexpr size_t BUFFER_SIZE = 1024 * 1024;
+    std::vector<quint8> buffer(static_cast<size_t>(std::min<quint64>(BUFFER_SIZE, GetSize(item))));
+    const NSourcePtr source = Open(item);
+    for(quint64 left = GetSize(item); left > 0;)
+    {
+        const std::span<quint8> part = std::span(buffer).first(static_cast<size_t>(std::min<quint64>(left, buffer.size())));
+        source->ReadExact(part.data(), part.size());
+        sink.Write(part);
+        this->monitor.Advance(part.size());
+        left -= part.size();
+    }
+}
+
+QByteArray NPackInput::Read(const NPackItem& item, quint64 maxSize) const
+{
+    const quint64 size = GetSize(item);
+    if(size > maxSize)
+    {
+        throw NArchiveError(NArchiveErrorKind::TOO_LARGE);
+    }
+    QByteArray data(static_cast<qsizetype>(size), Qt::Uninitialized);
+    Open(item)->ReadExact(reinterpret_cast<quint8*>(data.data()), static_cast<size_t>(size));
+    this->monitor.Advance(size);
+    return data;
 }
 
 quint64 NPackInput::GetSize(const NPackItem& item)

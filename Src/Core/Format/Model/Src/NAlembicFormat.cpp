@@ -113,6 +113,15 @@ struct NPart
     const NCornerValues normals(file, NAlembicFile::Find(properties, "N"));
     mesh->coords = Group<2>(coords.numbers);
     mesh->normals = Group<3>(normals.numbers);
+    const NProperty* const extras = NAlembicFile::Find(properties, ".arbGeomParams");
+    for(const NProperty& extra : extras == nullptr ? NProperties() : file.ReadProperties(*extras))
+    {
+        if(NAlembicFile::GetDetail(extra.details, "interpretation") == "rgb" && NAlembicFile::GetDetail(extra.details, "geoScope") != "fvr" && !extra.isGroup)
+        {
+            std::vector<std::array<float, 3>> colors = Group<3>(file.ReadNumbers(&extra));
+            mesh->colors = colors.size() == mesh->points.size() ? std::move(colors) : std::move(mesh->colors);
+        }
+    }
     size_t start = 0;
     for(size_t face = 0; face < counts.size(); face++)
     {

@@ -115,8 +115,8 @@ public:
         }
         const QByteArray placeTable = this->file->ReadBlock(places.offset, places.size);
         this->isUsed.resize(static_cast<size_t>(places.size / PLACE_SIZE));
-        AddOverlays(overlays9, placeTable, QStringLiteral("overlay9/"));
-        AddOverlays(overlays7, placeTable, QStringLiteral("overlay7/"));
+        AddOverlays(overlays9, placeTable, QStringLiteral("overlay9"));
+        AddOverlays(overlays7, placeTable, QStringLiteral("overlay7"));
         AddBanner(bannerStart);
         NGamePack::AddText(*this->reader, QStringLiteral("header.txt"), this->notes.toUtf8());
 
@@ -185,9 +185,13 @@ private:
         }
     }
 
-    void AddOverlays(const NExtent& table, const QByteArray& places, const QString& prefix)
+    void AddOverlays(const NExtent& table, const QByteArray& places, const QString& folder)
     {
         constexpr quint64 OVERLAY_SIZE = 32;
+        if(table.size > 0)
+        {
+            NGamePack::AddStored(*this->reader, this->file, folder + QStringLiteral(".bin"), table); // where the console puts them
+        }
         NByteParser parser(this->file->ReadBlock(table.offset, table.size));
         while(parser.GetLeft() >= OVERLAY_SIZE)
         {
@@ -200,7 +204,7 @@ private:
             {
                 ThrowDamaged();
             }
-            const QString name = prefix + QStringLiteral("overlay_%1.bin").arg(number, 4, 10, QLatin1Char('0'));
+            const QString name = folder + QStringLiteral("/overlay_%1.bin").arg(number, 4, 10, QLatin1Char('0'));
             this->isUsed[fileNumber] = true;
             this->notes += QStringLiteral("%1: address %2\n").arg(name, ToHex(address));
             this->files.AddProgram(this->file, name, GetPlace(places, fileNumber));

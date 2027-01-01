@@ -13,8 +13,8 @@ namespace NoAdZip
 class NPackCollector final
 {
 public:
-    // excludedFile: usually the new archive itself. Throws READ_FAILED if a path does not exist.
-    [[nodiscard]] static QList<NPackItem> Collect(const QStringList& paths, const QString& excludedFile, const std::atomic_bool& isCanceled);
+    // isRoot: a single folder stands for what is in it. excludedFile: usually the new archive itself. Throws READ_FAILED if a path does not exist.
+    [[nodiscard]] static QList<NPackItem> Collect(const QStringList& paths, bool isRoot, const QString& excludedFile, const std::atomic_bool& isCanceled);
 
 private:
     NPackCollector(const QString& excludedFile, const std::atomic_bool& isCanceled);

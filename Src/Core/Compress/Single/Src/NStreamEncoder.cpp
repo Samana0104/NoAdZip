@@ -4,6 +4,8 @@
 #include "NDeflateEncoder.h"
 #include "NLz4Encoder.h"
 #include "NLzipEncoder.h"
+#include "NLzmaFileEncoder.h"
+#include "NLzwEncoder.h"
 #include "NXzEncoder.h"
 #include "NZstdEncoder.h"
 
@@ -35,7 +37,7 @@ public:
 
 QStringList NStreamEncoder::GetSuffixes()
 {
-    return { QStringLiteral("gz"), QStringLiteral("bz2"), QStringLiteral("xz"), QStringLiteral("zst"), QStringLiteral("lz4"), QStringLiteral("lz") };
+    return { QStringLiteral("gz"), QStringLiteral("bz2"), QStringLiteral("xz"), QStringLiteral("zst"), QStringLiteral("lz4"), QStringLiteral("lz"), QStringLiteral("lzma"), QStringLiteral("z") };
 }
 
 NBlockEncoderPtr NStreamEncoder::Make(const QString& suffix, NPackLevel level)
@@ -68,6 +70,14 @@ NBlockEncoderPtr NStreamEncoder::Make(const QString& suffix, NPackLevel level)
     else if(suffix == QLatin1StringView("lz"))
     {
         encoder = std::make_unique<NLzipEncoder>(level);
+    }
+    else if(suffix == QLatin1StringView("lzma"))
+    {
+        encoder = std::make_unique<NLzmaFileEncoder>(level);
+    }
+    else if(suffix == QLatin1StringView("z"))
+    {
+        encoder = std::make_unique<NLzwEncoder>(NLzwEncoder::COMPRESS_BITS, true);
     }
     return encoder;
 }

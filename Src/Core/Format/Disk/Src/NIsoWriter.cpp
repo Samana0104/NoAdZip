@@ -14,7 +14,7 @@ namespace
 {
 
 constexpr quint64 SECTOR = 2048;
-constexpr quint32 FIRST_DESCRIPTOR = 16;
+constexpr quint32 FIRST_DESCRIPTOR = NIsoWriter::SYSTEM_SIZE / SECTOR;
 constexpr quint32 FIRST_FREE = FIRST_DESCRIPTOR + 3;         // after the two descriptors and the end mark
 constexpr quint64 MAX_EXTENT = 0xFFFFFFFF / SECTOR * SECTOR; // larger files get several records
 constexpr size_t MAX_RECORD = 255;
@@ -178,13 +178,14 @@ QByteArray MakeLongFields(const NPackItem& item)
 class NIsoBuilder final
 {
 public:
-    NIsoBuilder(const NPackJob& job, const NPackInput& input, NFileWriter& out)
-        : input(input)
-        , out(out)
+    NIsoBuilder(const QList<NPackItem>& items, quint32 firstSector, const QByteArray& system, NPackLayout& out)
+        : out(out)
+        , firstSector(firstSector)
+        , system(system)
     {
         this->directories.push_back(AddNode(nullptr, nullptr));
         QHash<QString, NNode*> folders{ { QString(), this->directories.front() } };
-        for(const NPackItem& item : job.items)
+        for(const NPackItem& item : items)
         {
             NNode* parent = folders.value(item.path.section(QLatin1Char('/'), 0, -2));
             if(!parent)
@@ -431,7 +432,7 @@ private:
     // Decides where everything goes. The sizes do not depend on the sectors.
     void Arrange()
     {
-        quint64 next = FIRST_FREE;
+        quint64 next = quint64{ this->firstSector } + FIRST_FREE;
         const auto take = [&next](quint64 size)
         {
             const quint64 sector = next;
@@ -479,7 +480,7 @@ private:
                 node->sectors[PLAIN] = take(GetFileSize(*node));
             }
         }
-        this->sectorCount = static_cast<quint32>(next);
+        this->sectorCount = static_cast<quint32>(next) - this->firstSector;
     }
 
     void WriteDescriptors()
@@ -488,7 +489,8 @@ private:
         constexpr quint8 KIND_SUPPLEMENTARY = 2;
         constexpr quint8 KIND_END = 255;
         const QByteArray start = QByteArrayLiteral("CD001\x01");
-        this->out.Write(std::vector<quint8>(FIRST_DESCRIPTOR * SECTOR));
+        this->out.AddData(this->system);
+        this->out.AddZeros(NIsoWriter::SYSTEM_SIZE - static_cast<quint64>(this->system.size()));
         for(const size_t tree : { PLAIN, JOLIET })
         {
             const bool isWide = tree == JOLIET;
@@ -519,13 +521,13 @@ private:
             block.AddBytes(noTime + noTime + noTime + noTime);
             block.AddU8(1);
             block.Pad(SECTOR);
-            this->out.Write(block.GetBytes());
+            this->out.AddData(block.GetBytes());
         }
         NByteBuilder end;
         end.AddU8(KIND_END);
         end.AddBytes(start);
         end.Pad(SECTOR);
-        this->out.Write(end.GetBytes());
+        this->out.AddData(end.GetBytes());
     }
 
     void WriteTables()
@@ -537,7 +539,7 @@ private:
                 NByteBuilder table;
                 table.AddBytes(MakeTable(tree, isBigEndian));
                 table.Pad(SECTOR);
-                this->out.Write(table.GetBytes());
+                this->out.AddData(table.GetBytes());
             }
         }
     }
@@ -548,39 +550,27 @@ private:
         {
             for(const NNode* directory : this->directories)
             {
-                this->out.Write(MakeDirectory(*directory, tree));
+                this->out.AddData(MakeDirectory(*directory, tree));
             }
         }
-        this->out.Write(this->longFields.GetBytes());
+        this->out.AddData(this->longFields.GetBytes());
     }
 
     void WriteFiles()
     {
-        constexpr size_t BUFFER_SIZE = 1024 * 1024;
-        std::vector<quint8> buffer(BUFFER_SIZE);
         for(const auto& node : this->nodes)
         {
-            quint64 left = node->IsDirectory() ? 0 : GetFileSize(*node);
-            if(left == 0)
+            if(!node->IsDirectory() && GetFileSize(*node) > 0)
             {
-                continue;
+                this->out.AddFile(*node->item);
+                this->out.Align(SECTOR);
             }
-            const NSourcePtr source = this->input.Open(*node->item);
-            while(left > 0)
-            {
-                const size_t count = static_cast<size_t>(std::min<quint64>(left, BUFFER_SIZE));
-                source->ReadExact(buffer.data(), count);
-                this->out.Write(buffer.data(), count);
-                this->input.GetMonitor().Advance(count);
-                left -= count;
-            }
-            const std::vector<quint8> rest((SECTOR - this->out.GetPos() % SECTOR) % SECTOR);
-            this->out.Write(rest);
         }
     }
 
-    const NPackInput& input;
-    NFileWriter& out;
+    NPackLayout& out;
+    quint32 firstSector;
+    QByteArray system;
     std::vector<std::unique_ptr<NNode>> nodes;          // the root first
     std::vector<NNode*> directories;                    // the root first, parents before their children
     std::array<std::vector<NNode*>, TREE_COUNT> orders; // the directories as in the path tables
@@ -610,7 +600,18 @@ bool NIsoWriter::CanEncrypt() const
 
 void NIsoWriter::Write(const NPackJob& job, const NPackInput& input, NFileWriter& out) const
 {
-    NIsoBuilder(job, input, out).Run();
+    MakeLayout(job.items).Write(input, out);
+}
+
+NPackLayout NIsoWriter::MakeLayout(const QList<NPackItem>& items, quint32 firstSector, const QByteArray& system)
+{
+    if(static_cast<quint64>(system.size()) > SYSTEM_SIZE)
+    {
+        throw NArchiveError(NArchiveErrorKind::TOO_LARGE);
+    }
+    NPackLayout layout;
+    NIsoBuilder(items, firstSector, system, layout).Run();
+    return layout;
 }
 
 }

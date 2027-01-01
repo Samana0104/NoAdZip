@@ -1,5 +1,7 @@
 #include "NParallelEncoder.h"
 
+#include "NVectorSink.h"
+
 namespace NoAdZip
 {
 
@@ -90,6 +92,23 @@ void NParallelEncoder::Add(NByteSource& source, NBlockEncoder& encoder, NByteSin
                  {
                      encoder.Finish(sink);
                  });
+}
+
+std::vector<quint8> NParallelEncoder::Pack(std::span<const quint8> data, NBlockEncoder& encoder)
+{
+    NVectorSink sink;
+    encoder.Begin(sink);
+    size_t start = 0;
+    do
+    {
+        const size_t history = std::min(start, encoder.GetHistorySize());
+        const size_t size = std::min(encoder.GetBlockSize(), data.size() - start);
+        encoder.AddOriginal(data.subspan(start, size));
+        encoder.Encode(data.subspan(start - history, history + size), history, start + size == data.size(), sink)();
+        start += size;
+    } while(start < data.size());
+    encoder.Finish(sink);
+    return std::move(sink.GetBytes());
 }
 
 }

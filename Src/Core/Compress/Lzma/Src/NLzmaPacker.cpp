@@ -145,7 +145,7 @@ std::vector<quint8> NLzmaPacker::PackLzma2()
     return out;
 }
 
-std::vector<quint8> NLzmaPacker::PackLzma()
+std::vector<quint8> NLzmaPacker::PackLzma(bool hasEnd)
 {
     this->range.Reset();
     while(this->pos < this->data.size())
@@ -156,7 +156,10 @@ std::vector<quint8> NLzmaPacker::PackLzma()
         }
         Encode(this->steps[this->nextStep++]);
     }
-    EncodeMatch(NLzmaModel::END_MARKER, MIN_MATCH);
+    if(hasEnd)
+    {
+        EncodeMatch(NLzmaModel::END_MARKER, MIN_MATCH);
+    }
     this->range.Finish();
     std::vector<quint8> result = this->range.GetBytes();
     ReportProgress();

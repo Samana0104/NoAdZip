@@ -5,6 +5,7 @@
 #include <QList>
 
 #include "NArchiveEntry.h"
+#include "NPackRequest.h"
 
 namespace NoAdZip
 {
@@ -15,7 +16,8 @@ struct NWorkerRequest
     QString archivePath;
     QString targetDir; // empty: only read the list of entries
     QString password;
-    QString language; // for the error messages
+    QString language;                 // for the error messages
+    std::optional<NPackRequest> pack; // Makes a new archive instead. Then only this and the language count.
 };
 
 // What a worker reports. Everything but ENTRIES and PROGRESS is the end of the job.

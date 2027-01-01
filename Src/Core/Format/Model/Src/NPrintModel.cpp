@@ -67,6 +67,8 @@ const NPrintModel::NPart& NPrintModel::GetPart(const QString& path)
     int objectColors = -1; // for triangles without a color
     int objectColor = 0;
     int colors = -1; // the list that is read now
+    QHash<int, QString> pictures;
+    QHash<int, std::vector<std::array<float, 2>>> coords; // lists of places in a picture
     QXmlStreamReader xml(this->readPart(path));
     while(!xml.atEnd())
     {
@@ -92,8 +94,24 @@ const NPrintModel::NPart& NPrintModel::GetPart(const QString& path)
             const std::vector<int> list = materials.value(hasColor ? attributes.value(QLatin1StringView("pid")).toInt() : objectColors);
             const QStringView first = attributes.value(QLatin1StringView("p1"));
             const int color = first.isEmpty() ? objectColor : first.toInt();
-            const int material = color >= 0 && static_cast<size_t>(color) < list.size() ? list[static_cast<size_t>(color)] : -1;
+            const bool hasPicture = coords.contains(attributes.value(QLatin1StringView("pid")).toInt());
+            const int material = hasPicture && !list.empty() ? list.front() : color >= 0 && static_cast<size_t>(color) < list.size() ? list[static_cast<size_t>(color)]
+                                                                                                                                     : -1;
             mesh->AddTriangle(attributes.value(QLatin1StringView("v1")).toUInt(), attributes.value(QLatin1StringView("v2")).toUInt(), attributes.value(QLatin1StringView("v3")).toUInt(), material);
+            const auto places = coords.constFind(attributes.value(QLatin1StringView("pid")).toInt());
+            if(hasColor && places != coords.cend())
+            {
+                const std::array<QStringView, 3> values{ first, attributes.value(QLatin1StringView("p2")), attributes.value(QLatin1StringView("p3")) };
+                for(size_t corner = 0; corner < values.size(); corner++)
+                {
+                    const size_t place = (values[corner].isEmpty() ? first : values[corner]).toUInt();
+                    if(place < places->size())
+                    {
+                        (mesh->corners.end() - static_cast<ptrdiff_t>(values.size() - corner))->coord = static_cast<quint32>(mesh->coords.size());
+                        mesh->coords.push_back((*places)[place]);
+                    }
+                }
+            }
         }
         else if(name == QLatin1StringView("object"))
         {
@@ -123,6 +141,24 @@ const NPrintModel::NPart& NPrintModel::GetPart(const QString& path)
         else if(name == QLatin1StringView("basematerials") || name == QLatin1StringView("colorgroup"))
         {
             colors = attributes.value(QLatin1StringView("id")).toInt();
+        }
+        else if(name == QLatin1StringView("texture2d"))
+        {
+            pictures.insert(attributes.value(QLatin1StringView("id")).toInt(), attributes.value(QLatin1StringView("path")).toString().section(QLatin1Char('/'), -1));
+        }
+        else if(name == QLatin1StringView("texture2dgroup"))
+        {
+            colors = attributes.value(QLatin1StringView("id")).toInt();
+            NModelMaterial material;
+            material.color = { 1, 1, 1 };
+            material.texture = pictures.value(attributes.value(QLatin1StringView("texid")).toInt());
+            material.name = material.texture.section(QLatin1Char('.'), 0, 0);
+            materials[colors] = { this->files.AddMaterial(std::move(material)) };
+            coords[colors] = {};
+        }
+        else if(name == QLatin1StringView("tex2coord"))
+        {
+            coords[colors].push_back({ attributes.value(QLatin1StringView("u")).toFloat(), attributes.value(QLatin1StringView("v")).toFloat() });
         }
         else if(name == QLatin1StringView("base") || name == QLatin1StringView("color"))
         {

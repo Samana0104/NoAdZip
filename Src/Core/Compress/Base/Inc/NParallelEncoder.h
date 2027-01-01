@@ -19,6 +19,8 @@ public:
     static void Run(NByteSource& source, NBlockEncoder& encoder, NByteSink& sink);
     // The same with a pool that is also used for other work. encoder and sink have to live until the pool is finished.
     static void Add(NByteSource& source, NBlockEncoder& encoder, NByteSink& sink, NOrderedPool& pool);
+    // Compresses in one go, on this thread.
+    [[nodiscard]] static std::vector<quint8> Pack(std::span<const quint8> data, NBlockEncoder& encoder);
 };
 
 }

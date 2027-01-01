@@ -9,6 +9,7 @@
 #include "NByteParser.h"
 #include "NDocumentFiles.h"
 #include "NDracoFormat.h"
+#include "NGltfNode.h"
 #include "NMeshoptBlock.h"
 #include "NModelFiles.h"
 
@@ -36,12 +37,6 @@ constexpr quint64 HEADER_SIZE = 12;
         ThrowDamaged();
     }
     return value.isUndefined() ? missing : static_cast<quint64>(number);
-}
-
-[[nodiscard]] double GetCell(const QJsonArray& numbers, qsizetype index, double missing)
-{
-    const double number = numbers.at(index).toDouble(missing);
-    return number;
 }
 
 // The numbers of an accessor, which is a list of points, normals, or indices
@@ -701,27 +696,6 @@ private:
     QHash<QString, NRange> ranges;
 };
 
-[[nodiscard]] NModelPlace GetPlace(const QJsonObject& node)
-{
-    const QJsonArray matrix = node.value(QStringLiteral("matrix")).toArray();
-    NModelPlace place;
-    if(matrix.size() == static_cast<qsizetype>(place.cells.size()))
-    {
-        for(size_t cell = 0; cell < place.cells.size(); cell++)
-        {
-            place.cells[cell] = GetCell(matrix, static_cast<qsizetype>(cell), 0);
-        }
-    }
-    else
-    {
-        const QJsonArray move = node.value(QStringLiteral("translation")).toArray();
-        const QJsonArray turn = node.value(QStringLiteral("rotation")).toArray();
-        const QJsonArray scale = node.value(QStringLiteral("scale")).toArray();
-        place = NModelPlace::Move(GetCell(move, 0, 0), GetCell(move, 1, 0), GetCell(move, 2, 0)) * (NModelPlace::Turn(GetCell(turn, 0, 0), GetCell(turn, 1, 0), GetCell(turn, 2, 0), GetCell(turn, 3, 1)) * NModelPlace::Scale(GetCell(scale, 0, 1), GetCell(scale, 1, 1), GetCell(scale, 2, 1)));
-    }
-    return place;
-}
-
 class NGltfReader final
 {
 public:
@@ -829,19 +803,19 @@ private:
             }
             for(size_t channel = 0; channel < material.color.size(); channel++)
             {
-                material.color[channel] = GetCell(color, static_cast<qsizetype>(channel), 1);
+                material.color[channel] = NGltfNode::GetCell(color, static_cast<qsizetype>(channel), 1);
             }
-            material.alpha = GetCell(color, 3, 1);
+            material.alpha = NGltfNode::GetCell(color, 3, 1);
             material.texture = FindTexture(texture);
             const QJsonObject move = picture.value(QStringLiteral("extensions")).toObject().value(QStringLiteral("KHR_texture_transform")).toObject();
             const QJsonArray offset = move.value(QStringLiteral("offset")).toArray();
             const QJsonArray scale = move.value(QStringLiteral("scale")).toArray();
             const double angle = move.value(QStringLiteral("rotation")).toDouble();
-            const double width = GetCell(scale, 0, 1);
-            const double height = GetCell(scale, 1, 1);
+            const double width = NGltfNode::GetCell(scale, 0, 1);
+            const double height = NGltfNode::GetCell(scale, 1, 1);
             NSurface surface;
             surface.number = this->files.AddMaterial(std::move(material));
-            surface.move = { std::cos(angle) * width, std::sin(angle) * width, -std::sin(angle) * height, std::cos(angle) * height, GetCell(offset, 0, 0), GetCell(offset, 1, 0) };
+            surface.move = { std::cos(angle) * width, std::sin(angle) * width, -std::sin(angle) * height, std::cos(angle) * height, NGltfNode::GetCell(offset, 0, 0), NGltfNode::GetCell(offset, 1, 0) };
             this->materials->insert(reference.toVariant().toString(), surface);
         }
     }
@@ -900,7 +874,7 @@ private:
             }
             visited.insert(key);
             const QJsonObject node = this->scene->Find(QStringLiteral("nodes"), step.node);
-            const NModelPlace place = step.place * GetPlace(node);
+            const NModelPlace place = step.place * NGltfNode::GetPlace(node);
             // The bones place a mesh that has a skin.
             const NModelPlace meshPlace = node.contains(QStringLiteral("skin")) ? NModelPlace() : place;
             const QString name = node.value(QStringLiteral("name")).toString();

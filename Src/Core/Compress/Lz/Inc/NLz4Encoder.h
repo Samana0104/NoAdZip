@@ -19,6 +19,9 @@ public:
     void Finish(NByteSink& sink) override;
     [[nodiscard]] NOrderedPool::NStep Encode(std::span<const quint8> data, size_t historySize, bool isLast, NByteSink& sink) override;
 
+    // Only the data of one block, without a frame around it
+    [[nodiscard]] static std::vector<quint8> PackBlock(std::span<const quint8> data, NPackLevel level);
+
 private:
     NPackLevel level;
     NXxHash32 contentHash;

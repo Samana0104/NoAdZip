@@ -16,7 +16,7 @@ struct NTarSuffix
     QLatin1StringView packer;
 };
 
-constexpr std::array<NTarSuffix, 11> TAR_SUFFIXES{ {
+constexpr std::array<NTarSuffix, 16> TAR_SUFFIXES{ {
     { QLatin1StringView("tar"), QLatin1StringView("") },
     { QLatin1StringView("tar.gz"), QLatin1StringView("gz") },
     { QLatin1StringView("tgz"), QLatin1StringView("gz") },
@@ -28,6 +28,11 @@ constexpr std::array<NTarSuffix, 11> TAR_SUFFIXES{ {
     { QLatin1StringView("tzst"), QLatin1StringView("zst") },
     { QLatin1StringView("tar.lz4"), QLatin1StringView("lz4") },
     { QLatin1StringView("tar.lz"), QLatin1StringView("lz") },
+    { QLatin1StringView("tar.lzma"), QLatin1StringView("lzma") },
+    { QLatin1StringView("tlz"), QLatin1StringView("lzma") },
+    { QLatin1StringView("tar.z"), QLatin1StringView("z") },
+    { QLatin1StringView("taz"), QLatin1StringView("z") },
+    { QLatin1StringView("tbz"), QLatin1StringView("bz2") },
 } };
 
 }

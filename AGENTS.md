@@ -67,6 +67,10 @@ Docs/                  README 번역본, 지원 형식과 빌드 설명, README 
 ### 압축
 
 - 새 형식은 `NArchiveFormat`과 `NArchiveReader`를, 압축 만들기는 `NArchiveWriter`를 구현해 `NFormatRegistry::Register`에 넣는다. 파일 내용으로 형식을 고르며 먼저 맞는 것이 이긴다. 화면은 `NArchiveClient`만 쓴다.
+- 여는 형식은 모두 만들 수도 있게 한다. 만들 수 없는 형식과 이유는 `Docs/FORMATS.ko.md`에 적는다.
+- 파일을 넣는 칸은 `NArchiveWriter::GetSlots`가 `NPackSlot`으로 알려 준다. 칸의 이름은 `Res/Locale/*.csv`의 `slot.<키>`이고, 파일은 `patterns`를 보고 `NSlotFiller`가 나눈다. 우리가 푼 폴더를 그대로 넣으면 다시 만들어지도록 푼 파일의 이름을 `patterns`에 넣는다.
+- 만드는 쪽은 `NPackInput`으로만 파일을 읽고 `NFileWriter`로만 쓴다. 진행률과 취소가 여기에 달려 있다. 3D 모델은 `NModelWriter`, 음악은 `NWaveWriter`처럼 이미 있는 부모와 입력 클래스를 쓴다.
+- 넣는 파일도 믿지 않는다. 만들기도 작업 프로세스에서 하며, 만든 파일은 우리 읽기 코드와 다른 프로그램 양쪽으로 풀어서 확인한다.
 - 압축 파일은 앱이 직접 읽지 않는다. `NArchiveClient`가 같은 실행 파일을 `--archive-worker`로 다시 띄우고, 그 프로세스(`NArchiveWorker`)가 `NArchiveHub`로 작업 하나를 하고 끝난다. 작업 프로세스가 죽으면 앱은 오류만 보여 준다.
 - 작업 프로세스는 압축 파일을 읽기 전에 `NWorkerSandbox`로 자기 권한을 줄인다. 읽기 쪽 코드에서 다른 프로그램을 실행하거나 네트워크를 쓰거나 대상 폴더 밖에 쓰면 실패한다. OS마다 막는 범위는 그 헤더에 적혀 있다.
 - 작업 프로세스가 보낸 메시지(`NWorkerMessage`)도 믿지 않는다. `NArchiveEntry`에 필드를 넣으면 거기에도 넣는다. 작업 프로세스의 표준 출력에는 메시지만 쓴다.

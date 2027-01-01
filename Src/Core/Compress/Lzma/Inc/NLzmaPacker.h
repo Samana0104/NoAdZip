@@ -32,8 +32,8 @@ public:
 
     // LZMA2 chunks that start with a new dictionary, without the end mark
     [[nodiscard]] std::vector<quint8> PackLzma2();
-    // LZMA with an end marker
-    [[nodiscard]] std::vector<quint8> PackLzma();
+    // hasEnd: with an end marker. Without it, the decoder has to know the size.
+    [[nodiscard]] std::vector<quint8> PackLzma(bool hasEnd = true);
 
 private:
     using NReps = std::array<quint32, NLzmaModel::REP_COUNT>;

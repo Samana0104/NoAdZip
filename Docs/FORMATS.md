@@ -28,14 +28,49 @@
 
 Also supported: self-extracting archives (zip, 7z, rar and others), split archives, and passwords (AES and ZipCrypto in zip, 7z, rar, alz, egg, ace, arj, arc, dmg, APFS, zpaq, pak of Unreal Engine, documents of Word, Excel and PowerPoint).
 
-| | Create (code only for now) |
+Not supported: compression from RAR 1.5 and encryption from RAR 2, strong encryption of PKZIP, and encrypted dmg files from before macOS 10.5.
+
+## Creating (only in the code so far)
+
+The extension decides the format. Each format has places for files, and files find their places by their names. Many formats can be made again from the folder of an unpacked one.
+
+| | What can be made |
 |---|---|
-| With folders | zip, zipx, 7z, egg (all with AES-256), alz (with ZipCrypto), iso, wim, tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lz4, tar.lz |
-| Single file | gz, bz2, xz, zst, lz4, lz |
+| Common | zip, zipx, 7z, egg, alz, tar (also with gz, bz2, xz, zst, lz4, lz, lzma, Z), zpaq |
+| Single files | gz, bz2, xz, zst, lz4, lz, lzma, z |
+| Based on zip | jar, war, ear, apk, aar, ipa, xpi, crx, nupkg, whl, vsix, appx, msix, the docx, xlsx, and pptx families, odt, ods, odp, odg, hwpx, epub, cbz, kmz, pk3, pk4, xps |
+| Windows | cab, msu, msi, chm, wim, swm, esd, lib |
+| Linux and macOS | deb, rpm, cpio, ar, a, squashfs, snap, AppImage, CramFS, xar, pkg, dmg |
+| Disks and file systems | iso, udf, FAT images (img, ima, vfd, st), ext2 (also mounts as ext3 and ext4), HFSX, NTFS, APFS, MBR, GPT, wic, VHD, VDI, QCOW2, VMDK, Android Sparse |
+| Documents and data | doc, xls, ppt, hwp, max (from the folder "streams" of an unpacked one), rtf (texts and pictures), SQLite (from CSV), Electron ASAR, Intel HEX, uue |
+| 3D models (from OBJ and textures) | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, abc, dae, zae, 3ds, prj, stl, ply, 3mf, amf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl, md2, md3, off, x3d, x3dv, wrl, ac, ase, b3d, smd, iqm, dxf, mesh, mesh.xml, irrmesh, ogex |
+| Music (not packed) | wav, rf64, w64, aiff, aifc, au, caf, dsf, dff |
+| Disc images | cue, toc, nrg, ccd, mds, cdi, gdi, chd |
+| PC games | pak (Quake, Unreal Engine), wad, vpk, gma, bsa, ba2, mpq (w3x, scx, and others), pck, rpa, rgssad, rgss2a, rgss3a, xp3, Unity (assets, bundle, unity3d) |
+| Consoles | nds, dsi, narc, cci, cia, cxi, cfa, 3dsx, gcm, rvz, wia, gcz, ciso, cso, zso, pbp, xiso |
+| Old formats | lzh, arj, zoo, arc, ark, sq, ace, sqz, lzx (Amiga) |
 
-Not supported: compression from RAR 1.5 and encryption from RAR 2, strong encryption of PKZIP, and encrypted dmg files from before macOS 10.5. RAR archives cannot be created, because the license of RAR does not allow it.
+Passwords work for zip, zipx, 7z, egg, zpaq (AES-256), and alz (ZipCrypto).
 
-Limits when creating: iso and wim have no password, because the formats do not know any. The password of alz is weak, because the format has only ZipCrypto. iso images keep full names, but programs that only read the Joliet names, such as Windows Explorer and 7-Zip, show the first 103 characters. Names in alz files must exist in the Korean code page (CP949).
+What cannot be made yet:
+
+- These need new compression code: br, lzo, flac, m4a (ALAC), ape, wv, tta, shn, mp3, aac, ogg, opus, wma, mpc, tak, ofr
+- These only store files without packing them: ace, sqz, lzx (Amiga). cab and msi are packed only with MSZIP, and esd with LZX like wim, not with LZMS.
+- These are impossible: rar (its license forbids it) and xip (needs a signature from Apple)
+- These make no sense: programs (exe, dll, ELF, Mach-O) come from compilers. An msp is the difference between two installers, so there are no files to put in.
+
+Limits:
+
+- iso, wim, and disk images cannot have a password. alz passwords are weak because the format only has ZipCrypto.
+- iso keeps full names, but programs that read only the Joliet names, such as Windows Explorer and 7-Zip, show the first 103 characters. alz can only hold names with letters that exist in CP949.
+- Formats without folders (ar, lib, arc, uue) keep only the names of the files. Symbolic links only go into formats that have a place for them.
+- Each crx is signed with a new key. Its extension ID therefore changes every time, and can never be the one of an extension in the Chrome Web Store. A manifest.json is required.
+- An msi copies its files to a folder of the user. It does not add registry entries, services, or shortcuts. Packages (msi, appx, msix, apk, rpm, pkg, and others) are not signed. Systems that ask for a signature only install them after you sign them.
+- 3D models have no skeletons or animations. Some formats lose colors or textures, or get the nearest ones they have. vox turns the shape into cubes.
+- vrm takes a glb with a human skeleton and finds the bones by their names (Mixamo, VRoid, Blender, Unreal, MMD). From OBJ files it makes a simple new skeleton.
+- Disc images take songs in CD quality (44.1 kHz, 16 bits, stereo) and data tracks.
+- Files for consoles are neither signed nor encrypted, so they do not run on consoles that are not modified.
+- mdf and bin files are made together with mds and cue.
 
 ## Image and package reader limits
 

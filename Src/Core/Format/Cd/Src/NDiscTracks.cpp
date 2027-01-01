@@ -206,6 +206,8 @@ NArchiveReaderPtr NDiscTracks::Open(const NFileReaderPtr& file, std::vector<NDis
     };
     std::vector<NVolume> volumes;
     auto others = std::make_unique<NPackedReader>();
+    constexpr quint64 SYSTEM_SIZE = 32 * 1024;
+    static const QByteArray SEGA_MARK = QByteArrayLiteral("SEGA ");
     const bool isDreamcast = std::ranges::any_of(*shared, [](const NDiscTrack& track)
                                                  {
                                                      return !track.isAudio && track.start == HIGH_DENSITY_START;
@@ -222,6 +224,11 @@ NArchiveReaderPtr NDiscTracks::Open(const NFileReaderPtr& file, std::vector<NDis
         if(NIsoParser::IsMatch(*view))
         {
             volumes.push_back({ track, view, MakeView(file, shared, firstSector, true) });
+            if(view->Peek(0, SEGA_MARK.size()) == SEGA_MARK)
+            {
+                // What the Saturn and the Dreamcast start from
+                NGamePack::AddStored(*others, view, QStringLiteral("IP.BIN"), { 0, SYSTEM_SIZE });
+            }
         }
         else if(!isDreamcast || track.start < HIGH_DENSITY_START)
         {

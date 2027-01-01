@@ -12,6 +12,8 @@ public:
     // Reads the list of blocks. Throws UNSUPPORTED for the old versions 1 to 4.
     explicit NChdImage(NFileReaderPtr file);
 
+    // The checksum of a block
+    [[nodiscard]] static quint16 GetCrc(std::span<const quint8> data);
     static constexpr size_t FRAME_SIZE = 2448; // a CD sector, and the data that players show or ignore
 
     // The unpacked data. The image must stay alive.

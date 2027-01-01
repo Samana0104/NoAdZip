@@ -120,7 +120,7 @@ private:
         track.isAudio = mode == AUDIO;
         track.sectorSize = SIZES[size].first;
         track.step = SIZES[size].second;
-        track.start = start + pauseCount;
+        track.start = this->tracks.empty() ? 0 : start + pauseCount; // The pause of the first one comes before the disc.
         track.offset = this->position + pauseCount * track.step;
         this->position += totalCount * track.step;
         if(track.offset + count * track.step > this->imageEnd)

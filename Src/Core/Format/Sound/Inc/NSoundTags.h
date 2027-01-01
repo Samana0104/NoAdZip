@@ -16,12 +16,18 @@ public:
         double seconds = 0;
         QString title;
     };
+    struct NPicture
+    {
+        QByteArray data;
+        quint32 kind = 0; // the number for its use in ID3 and FLAC
+    };
 
     static constexpr quint64 MAX_SIZE = 256ULL * 1024 * 1024; // of all tags in one file
 
     // Ignores empty values. Some names are not only texts, such as LYRICS and CUESHEET.
     void Add(const QString& name, const QString& value);
-    // kind: the number for the use of the picture in ID3 and FLAC
+    // The same, but older values with this name are gone.
+    void Set(const QString& name, const QString& value);
     void AddPicture(const QByteArray& data, quint32 kind);
     void AddChapter(double seconds, const QString& title);
 
@@ -43,13 +49,17 @@ public:
     // Adds what was found as files. name: of the sound, without the suffix
     void AddFiles(NPackedReader& reader, const NFileReaderPtr& file, const QString& name) const;
 
-private:
-    struct NPicture
-    {
-        QByteArray data;
-        quint32 kind = 0;
-    };
+    // Names and values, without the ones that have a place of their own
+    [[nodiscard]] const QList<std::pair<QString, QString>>& GetTexts() const;
+    [[nodiscard]] const std::vector<NPicture>& GetPictures() const;
+    [[nodiscard]] const QString& GetLyrics() const;
+    void ClearPictures();
 
+    // What a picture is called when it is a file, and the other way round: 0 if the name says nothing
+    [[nodiscard]] static QString GetPictureName(quint32 kind);
+    [[nodiscard]] static quint32 GetPictureKind(const QString& name);
+
+private:
     void ReadId3Frame(const QByteArray& id, const QByteArray& data);
     void ReadId3Lyrics(const QByteArray& data);
     // A tag with the layout of Monkey's Audio, without its footer

@@ -7,6 +7,7 @@
 #include "NDeflateEncoder.h"
 #include "NParallelEncoder.h"
 #include "NSaltedSink.h"
+#include "NStreamEncoder.h"
 #include "NTimeEncoder.h"
 #include "NVectorSink.h"
 #include "NXzEncoder.h"
@@ -52,6 +53,10 @@ struct NZipRecord
     QByteArray name;
     quint16 method = METHOD_STORED;
     bool isEncrypted = false;
+    bool isStored = false; // must not be packed
+    bool hasTime = true;
+    size_t alignment = 1;
+    quint16 paddingId = 0;
     bool isLarge = false; // the local header has room for 64 bits
     quint32 crc = 0;
     quint64 size = 0;
@@ -62,14 +67,16 @@ struct NZipRecord
 class NZipBuilder final
 {
 public:
-    NZipBuilder(const NPackJob& job, const NPackInput& input, NFileWriter& out)
+    NZipBuilder(const NPackJob& job, const NPackInput& input, NFileWriter& out, const NZipOptions& options)
         : job(job)
         , input(input)
         , out(out)
+        , options(options)
+        , start(out.GetPos())
         , password(job.password.toUtf8())
         , method(job.suffix == QLatin1StringView("zipx") ? METHOD_XZ : METHOD_DEFLATE)
         , records(static_cast<size_t>(job.items.size()))
-        , pool(NParallelEncoder::GetThreadCount(*MakeEncoder()))
+        , pool(NParallelEncoder::GetThreadCount(*MakeEncoder(false)))
     {
     }
 
@@ -82,12 +89,20 @@ public:
             record.name = record.item->path.toUtf8() + (record.item->isDirectory ? "/" : "");
             record.size = NPackInput::GetSize(*record.item);
             record.isLarge = record.size >= LARGE_SIZE;
+            record.isStored = this->options.isStored || this->options.storedPaths.contains(record.item->path);
+            record.alignment = record.isStored ? this->options.alignment : 1;
+            record.paddingId = this->options.paddingId;
+            record.hasTime = this->options.hasTimes;
             record.isEncrypted = !this->password.isEmpty() && record.size > 0;
             if(record.name.size() > MAX_16)
             {
                 ThrowUnsupported(record.item->path);
             }
-            if(record.size <= NDeflateEncoder::BLOCK_SIZE)
+            if(this->options.isInOrder && record.size > NPackInput::MAX_MEMORY)
+            {
+                throw NArchiveError(NArchiveErrorKind::TOO_LARGE);
+            }
+            if(record.size <= NDeflateEncoder::BLOCK_SIZE || this->options.isInOrder)
             {
                 AddSmall(record);
             }
@@ -101,10 +116,14 @@ public:
     }
 
 private:
-    [[nodiscard]] NBlockEncoderPtr MakeEncoder() const
+    [[nodiscard]] NBlockEncoderPtr MakeEncoder(bool isStored) const
     {
         NBlockEncoderPtr encoder;
-        if(this->method == METHOD_XZ)
+        if(isStored)
+        {
+            encoder = NStreamEncoder::Make(QString(), this->job.level);
+        }
+        else if(this->method == METHOD_XZ)
         {
             encoder = std::make_unique<NXzEncoder>(this->job.level, false);
         }
@@ -118,7 +137,7 @@ private:
     // Packs in one go.
     [[nodiscard]] std::vector<quint8> PackSmall(std::span<const quint8> data) const
     {
-        const NBlockEncoderPtr encoder = MakeEncoder();
+        const NBlockEncoderPtr encoder = MakeEncoder(false);
         encoder->SetMonitor(this->input.GetMonitor());
         NVectorSink sink;
         encoder->Begin(sink);
@@ -137,8 +156,16 @@ private:
                            {
                                this->input.Open(*record.item)->ReadExact(data.data(), data.size());
                                record.crc = NCrc32::Update(0, data.data(), data.size());
-                               std::vector<quint8> packed = PackSmall(data);
-                               if(packed.size() < data.size())
+                               std::vector<quint8> packed;
+                               if(record.isStored)
+                               {
+                                   this->input.GetMonitor().Advance(data.size());
+                               }
+                               else
+                               {
+                                   packed = PackSmall(data);
+                               }
+                               if(!packed.empty() && packed.size() < data.size())
                                {
                                    data = std::move(packed);
                                    record.method = this->method;
@@ -155,7 +182,7 @@ private:
                            record.packedSize = data.size();
                            return [this, &record, data = std::move(data)]
                            {
-                               record.offset = this->out.GetPos();
+                               record.offset = this->out.GetPos() - this->start;
                                this->out.Write(MakeLocalHeader(record));
                                this->out.Write(data);
                            };
@@ -165,7 +192,7 @@ private:
     // Several threads work on one file. Its header is completed at the end.
     void AddBig(NZipRecord& record)
     {
-        record.method = this->method;
+        record.method = record.isStored ? METHOD_STORED : this->method;
         struct NChain
         {
             NChain(NByteSink& sink, NBlockEncoderPtr encoder, const NPackMonitor& monitor)
@@ -178,10 +205,10 @@ private:
             NCrcEncoder encoder;
             std::optional<NSaltedSink> salted;
         };
-        const auto chain = std::make_shared<NChain>(this->out, MakeEncoder(), this->input.GetMonitor());
+        const auto chain = std::make_shared<NChain>(this->out, MakeEncoder(record.isStored), this->input.GetMonitor());
         this->pool.AddStep([this, &record]
                            {
-                               record.offset = this->out.GetPos();
+                               record.offset = this->out.GetPos() - this->start;
                                this->out.Write(MakeLocalHeader(record));
                            });
         if(record.isEncrypted)
@@ -201,7 +228,7 @@ private:
                                }
                                record.crc = chain->encoder.GetCrc();
                                record.packedSize = chain->counter.GetCount();
-                               this->out.WriteAt(record.offset, MakeLocalHeader(record));
+                               this->out.WriteAt(this->start + record.offset, MakeLocalHeader(record));
                            });
     }
 
@@ -232,7 +259,7 @@ private:
     static void AddCommonExtra(NByteBuilder& extra, const NZipRecord& record)
     {
         const qint64 modified = NTimeEncoder::ToUnix(record.item->modified);
-        if(record.item->modified.isValid() && modified >= std::numeric_limits<qint32>::min() && modified <= std::numeric_limits<qint32>::max())
+        if(record.hasTime && record.item->modified.isValid() && modified >= std::numeric_limits<qint32>::min() && modified <= std::numeric_limits<qint32>::max())
         {
             constexpr quint8 HAS_MODIFIED = 1;
             extra.AddLe(EXTRA_TIME);
@@ -264,6 +291,19 @@ private:
             extra.AddLe(record.packedSize);
         }
         AddCommonExtra(extra, record);
+        if(record.alignment > 1)
+        {
+            constexpr size_t HEADER_SIZE = 30;
+            constexpr size_t FIELD_SIZE = 4;
+            const size_t end = static_cast<size_t>(record.offset % record.alignment) + HEADER_SIZE + static_cast<size_t>(record.name.size()) + extra.GetBytes().size();
+            if(end % record.alignment != 0)
+            {
+                const size_t padding = (0 - end - FIELD_SIZE) % record.alignment;
+                extra.AddLe(record.paddingId);
+                extra.AddLe(static_cast<quint16>(padding));
+                extra.AddBytes(std::vector<quint8>(padding));
+            }
+        }
 
         NByteBuilder header;
         header.AddLe(LOCAL_MAGIC);
@@ -324,15 +364,15 @@ private:
 
     void WriteDirectory()
     {
-        const quint64 start = this->out.GetPos();
+        const quint64 directoryPos = this->out.GetPos() - this->start;
         for(const NZipRecord& record : this->records)
         {
             this->out.Write(MakeCentralHeader(record));
         }
-        const quint64 end = this->out.GetPos();
-        const quint64 size = end - start;
+        const quint64 end = this->out.GetPos() - this->start;
+        const quint64 size = end - directoryPos;
         const quint64 count = this->records.size();
-        const bool is64 = count >= MAX_16 || size >= MAX_32 || start >= MAX_32;
+        const bool is64 = count >= MAX_16 || size >= MAX_32 || directoryPos >= MAX_32;
 
         NByteBuilder trailer;
         if(is64)
@@ -347,7 +387,7 @@ private:
             trailer.AddLe(count);
             trailer.AddLe(count);
             trailer.AddLe(size);
-            trailer.AddLe(start);
+            trailer.AddLe(directoryPos);
             trailer.AddLe(END_64_LOCATOR_MAGIC);
             trailer.AddLe(quint32{ 0 });
             trailer.AddLe(end);
@@ -358,7 +398,7 @@ private:
         trailer.AddLe(is64 ? MAX_16 : static_cast<quint16>(count));
         trailer.AddLe(is64 ? MAX_16 : static_cast<quint16>(count));
         trailer.AddLe(is64 ? MAX_32 : static_cast<quint32>(size));
-        trailer.AddLe(is64 ? MAX_32 : static_cast<quint32>(start));
+        trailer.AddLe(is64 ? MAX_32 : static_cast<quint32>(directoryPos));
         trailer.AddLe(quint16{ 0 }); // comment
         this->out.Write(trailer.GetBytes());
     }
@@ -366,6 +406,8 @@ private:
     const NPackJob& job;
     const NPackInput& input;
     NFileWriter& out;
+    const NZipOptions& options;
+    quint64 start; // where the zip file is in the whole file
     QByteArray password;
     quint16 method; // of files that get smaller
     std::vector<NZipRecord> records;
@@ -391,7 +433,12 @@ bool NZipWriter::CanEncrypt() const
 
 void NZipWriter::Write(const NPackJob& job, const NPackInput& input, NFileWriter& out) const
 {
-    NZipBuilder(job, input, out).Run();
+    Write(job, input, out, NZipOptions());
+}
+
+void NZipWriter::Write(const NPackJob& job, const NPackInput& input, NFileWriter& out, const NZipOptions& options)
+{
+    NZipBuilder(job, input, out, options).Run();
 }
 
 }

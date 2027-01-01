@@ -5,6 +5,7 @@
 
 #include "NDataManager.h"
 #include "NPackCollector.h"
+#include "NSlotFiller.h"
 
 namespace NoAdZip
 {
@@ -82,6 +83,19 @@ QStringList NArchiveHub::GetPackSuffixes() const
     return suffixes;
 }
 
+QList<NPackSlot> NArchiveHub::GetSlots(const QString& archivePath) const
+{
+    const NWriterChoice choice = FindWriter(archivePath);
+    const QList<NPackSlot> places = choice.writer ? choice.writer->GetSlots(choice.suffix) : QList<NPackSlot>();
+    return places;
+}
+
+bool NArchiveHub::CanEncrypt(const QString& archivePath) const
+{
+    const NWriterChoice choice = FindWriter(archivePath);
+    return choice.writer && choice.writer->CanEncrypt();
+}
+
 NJobState NArchiveHub::GetState() const
 {
     return this->state;
@@ -141,18 +155,23 @@ void NArchiveHub::Extract(const QString& archivePath, const QString& targetDir)
 
 void NArchiveHub::Pack(const QStringList& paths, const QString& archivePath, NPackLevel level, const QString& newPassword)
 {
-    if(this->state != NJobState::IDLE || paths.isEmpty())
+    Pack(NPackRequest{ archivePath, paths, {}, {}, level, newPassword });
+}
+
+void NArchiveHub::Pack(const NPackRequest& request)
+{
+    if(this->state != NJobState::IDLE)
     {
         return;
     }
     this->isCancelRequested = false;
     this->openArchive.reset(); // it may be the file that is replaced
     SetState(NJobState::PACKING);
-    this->workerPool.start([this, paths, archivePath, level, newPassword]
+    this->workerPool.start([this, request]
                            {
-                               const QString error = RunPack(paths, archivePath, level, newPassword);
+                               const QString error = RunPack(request);
                                QMetaObject::invokeMethod(
-                                   this, [this, archivePath, error]
+                                   this, [this, archivePath = request.archivePath, error]
                                    {
                                        OnPacked(archivePath, error);
                                    },
@@ -296,21 +315,53 @@ NArchiveHub::NWriterChoice NArchiveHub::FindWriter(const QString& archivePath) c
     return choice;
 }
 
-QString NArchiveHub::RunPack(const QStringList& paths, const QString& archivePath, NPackLevel level, const QString& archivePassword)
+NPackJob NArchiveHub::MakeJob(const NPackRequest& request, const NWriterChoice& choice) const
+{
+    const QList<NPackSlot> places = choice.writer->GetSlots(choice.suffix);
+    const bool isRoot = choice.writer->IsFolderRoot(choice.suffix);
+    NPackJob job;
+    job.suffix = choice.suffix;
+    job.level = request.level;
+    job.password = request.password;
+    for(const NPackSlot& place : places)
+    {
+        if(!place.IsForFiles())
+        {
+            job.values.insert(place.key, request.values.value(place.key, place.value));
+            continue;
+        }
+        QList<NPackItem> items = NPackCollector::Collect(request.slotPaths.value(place.key), isRoot, request.archivePath, this->isCancelRequested);
+        for(NPackItem& item : items)
+        {
+            item.slot = place.key;
+        }
+        job.items << items;
+    }
+    job.items << NPackCollector::Collect(request.paths, isRoot, request.archivePath, this->isCancelRequested);
+    const QStringList left = NSlotFiller::Fill(places, job.items);
+    if(!left.isEmpty())
+    {
+        throw NArchiveError(NArchiveErrorKind::NO_SLOT, left.first());
+    }
+    NSlotFiller::CheckRequired(places, job);
+    return job;
+}
+
+QString NArchiveHub::RunPack(const NPackRequest& request)
 {
     QString error;
     try
     {
-        const NWriterChoice choice = FindWriter(archivePath);
-        if(!choice.writer || (!archivePassword.isEmpty() && !choice.writer->CanEncrypt()))
+        const NWriterChoice choice = FindWriter(request.archivePath);
+        if(!choice.writer)
         {
-            ThrowUnsupported(QFileInfo(archivePath).fileName());
+            throw NArchiveError(NArchiveErrorKind::UNKNOWN_FORMAT, QFileInfo(request.archivePath).fileName());
         }
-        NPackJob job;
-        job.items = NPackCollector::Collect(paths, archivePath, this->isCancelRequested);
-        job.suffix = choice.suffix;
-        job.level = level;
-        job.password = archivePassword;
+        if(!request.password.isEmpty() && !choice.writer->CanEncrypt())
+        {
+            ThrowUnsupported(QFileInfo(request.archivePath).fileName());
+        }
+        const NPackJob job = MakeJob(request, choice);
         const bool isSingleFile = job.items.size() == 1 && !job.items.first().isDirectory && !job.items.first().IsLink();
         if(!choice.writer->CanPackMany() && !isSingleFile)
         {
@@ -331,7 +382,7 @@ QString NArchiveHub::RunPack(const QStringList& paths, const QString& archivePat
                                        return !this->isCancelRequested;
                                    });
         const NPackInput input(monitor);
-        NFileWriter out(archivePath);
+        NFileWriter out(request.archivePath);
         choice.writer->Write(job, input, out);
         if(this->isCancelRequested)
         {

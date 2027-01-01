@@ -581,7 +581,7 @@ private:
 
 QStringList N7zWriter::GetSuffixes() const
 {
-    return { QStringLiteral("7z") };
+    return { QStringLiteral("7z"), QStringLiteral("cb7") };
 }
 
 bool N7zWriter::CanPackMany() const

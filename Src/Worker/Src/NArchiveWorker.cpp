@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
+#include <QFileInfo>
 #include <QtEndian>
 
 #include "NDataManager.h"
@@ -101,11 +102,12 @@ std::optional<NWorkerRequest> NArchiveWorker::ReadRequest()
 int NArchiveWorker::RunJob(const NWorkerRequest& request)
 {
     // The sandbox opens the target folder, so it has to exist. If this fails, NExtractor reports it.
+    const QString writableDir = request.pack ? QFileInfo(request.pack->archivePath).absolutePath() : request.targetDir;
     if(!request.targetDir.isEmpty())
     {
         QDir().mkpath(request.targetDir);
     }
-    const QStringList missing = NWorkerSandbox::Enter(request.targetDir);
+    const QStringList missing = NWorkerSandbox::Enter(writableDir);
     if(!missing.isEmpty())
     {
         qWarning().noquote() << "not restricted:" << missing.join(QStringLiteral(", "));
@@ -129,6 +131,11 @@ int NArchiveWorker::RunJob(const NWorkerRequest& request)
     QMetaObject::invokeMethod(
         &this->hub, [this, &request]
         {
+            if(request.pack)
+            {
+                this->hub.Pack(*request.pack);
+                return;
+            }
             this->hub.SetPassword(request.archivePath, request.password);
             if(request.targetDir.isEmpty())
             {
@@ -166,6 +173,10 @@ void NArchiveWorker::ConnectHub()
                          finish(NWorkerMessageKind::FINISHED);
                      });
     QObject::connect(&this->hub, &NArchiveHub::extractFinished, &this->hub, [finish]
+                     {
+                         finish(NWorkerMessageKind::FINISHED);
+                     });
+    QObject::connect(&this->hub, &NArchiveHub::packFinished, &this->hub, [finish]
                      {
                          finish(NWorkerMessageKind::FINISHED);
                      });

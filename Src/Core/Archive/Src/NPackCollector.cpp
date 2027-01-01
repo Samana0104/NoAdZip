@@ -13,7 +13,7 @@ NPackCollector::NPackCollector(const QString& excludedFile, const std::atomic_bo
 {
 }
 
-QList<NPackItem> NPackCollector::Collect(const QStringList& paths, const QString& excludedFile, const std::atomic_bool& isCanceled)
+QList<NPackItem> NPackCollector::Collect(const QStringList& paths, bool isRoot, const QString& excludedFile, const std::atomic_bool& isCanceled)
 {
     NPackCollector collector(excludedFile, isCanceled);
     for(const QString& path : paths)
@@ -24,7 +24,7 @@ QList<NPackItem> NPackCollector::Collect(const QStringList& paths, const QString
             throw NArchiveError(NArchiveErrorKind::READ_FAILED, QDir::toNativeSeparators(path));
         }
         // A whole drive has no name.
-        if(info.isRoot())
+        if(info.isRoot() || (isRoot && paths.size() == 1 && info.isDir() && !info.isSymbolicLink()))
         {
             collector.AddFolder(info.absoluteFilePath(), {});
         }

@@ -6,6 +6,7 @@
 #include "NArchiveFormat.h"
 #include "NArchiveWriter.h"
 #include "NExtractor.h"
+#include "NPackRequest.h"
 
 namespace NoAdZip
 {
@@ -32,12 +33,15 @@ public:
     [[nodiscard]] QStringList GetSuffixes() const;
     // The extensions of archives that Pack can write
     [[nodiscard]] QStringList GetPackSuffixes() const;
+    // The places in a new archive that the user can fill. Empty if the extension of the path is not known.
+    [[nodiscard]] QList<NPackSlot> GetSlots(const QString& archivePath) const;
+    [[nodiscard]] bool CanEncrypt(const QString& archivePath) const;
     [[nodiscard]] NJobState GetState() const;
 
     void OpenArchive(const QString& archivePath);
     void Extract(const QString& archivePath, const QString& targetDir);
-    // Makes a new archive from files and folders. The extension of archivePath decides the format.
-    // An empty password means no encryption.
+    // Makes a new archive from files and folders.
+    void Pack(const NoAdZip::NPackRequest& request);
     void Pack(const QStringList& paths, const QString& archivePath, NoAdZip::NPackLevel level, const QString& newPassword);
     void Cancel();
     // The password for the next job, if that is about this archive
@@ -84,7 +88,8 @@ private:
     };
     [[nodiscard]] NWriterChoice FindWriter(const QString& archivePath) const;
     // Returns an error message, or an empty string.
-    [[nodiscard]] QString RunPack(const QStringList& paths, const QString& archivePath, NPackLevel level, const QString& archivePassword);
+    [[nodiscard]] QString RunPack(const NPackRequest& request);
+    [[nodiscard]] NPackJob MakeJob(const NPackRequest& request, const NWriterChoice& choice) const;
     // Reports the progress if it has changed. Called from several threads.
     void ReportProgress(std::atomic_int& lastPercent, quint64 doneSize, quint64 totalSize);
 

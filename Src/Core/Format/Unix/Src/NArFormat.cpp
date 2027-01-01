@@ -90,6 +90,7 @@ NArchiveReaderPtr NArFormat::Open(const NFileReaderPtr& file) const
                 ThrowDamaged();
             }
             name = longNames.mid(static_cast<qsizetype>(position));
+            name = name.first(static_cast<qsizetype>(qstrnlen(name.constData(), static_cast<size_t>(name.size())))); // as on Windows
             name.truncate(name.indexOf('\n') < 0 ? name.size() : name.indexOf('\n'));
         }
         if(name.size() > 1 && name.endsWith('/') && name != "//" && name != "/SYM64/")

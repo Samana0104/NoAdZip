@@ -120,12 +120,8 @@ enum NTextKind
     return text;
 }
 
-[[nodiscard]] QString GetPictureName(quint32 kind)
-{
-    static constexpr std::array NAMES{ "picture", "icon", "icon", "cover", "back", "booklet", "disc", "artist", "artist", "conductor", "band", "composer", "lyricist", "location", "recording", "performance", "video", "fish", "illustration", "logo", "publisher" };
-    const QString name = QString::fromLatin1(kind < NAMES.size() ? NAMES[kind] : NAMES[0]);
-    return name;
-}
+// Their places are the numbers for the use of a picture.
+constexpr std::array PICTURE_NAMES{ "picture", "icon", "icon", "cover", "back", "booklet", "disc", "artist", "artist", "conductor", "band", "composer", "lyricist", "location", "recording", "performance", "video", "fish", "illustration", "logo", "publisher" };
 
 // A FLAC picture block as text, which Ogg files use
 [[nodiscard]] bool IsPictureName(const QString& name)
@@ -169,6 +165,17 @@ void NSoundTags::Add(const QString& name, const QString& value)
     {
         this->texts.push_back({ upper, clean });
     }
+}
+
+void NSoundTags::Set(const QString& name, const QString& value)
+{
+    const QString upper = name.toUpper();
+    this->texts.removeIf([&upper](const std::pair<QString, QString>& text)
+                         {
+                             return text.first == upper;
+                         });
+    this->lyrics = upper == QLatin1StringView("LYRICS") ? QString() : this->lyrics;
+    Add(name, value);
 }
 
 void NSoundTags::AddPicture(const QByteArray& data, quint32 kind)
@@ -529,6 +536,41 @@ const QString& NSoundTags::GetCue() const
 const std::vector<NSoundTags::NChapter>& NSoundTags::GetChapters() const
 {
     return this->chapters;
+}
+
+const QList<std::pair<QString, QString>>& NSoundTags::GetTexts() const
+{
+    return this->texts;
+}
+
+const std::vector<NSoundTags::NPicture>& NSoundTags::GetPictures() const
+{
+    return this->pictures;
+}
+
+const QString& NSoundTags::GetLyrics() const
+{
+    return this->lyrics;
+}
+
+void NSoundTags::ClearPictures()
+{
+    this->pictures.clear();
+}
+
+QString NSoundTags::GetPictureName(quint32 kind)
+{
+    const QString name = QString::fromLatin1(kind < PICTURE_NAMES.size() ? PICTURE_NAMES[kind] : PICTURE_NAMES[0]);
+    return name;
+}
+
+quint32 NSoundTags::GetPictureKind(const QString& name)
+{
+    const auto found = std::ranges::find(PICTURE_NAMES, name.toLower().toLatin1(), [](const char* known)
+                                         {
+                                             return QByteArray(known);
+                                         });
+    return found == PICTURE_NAMES.end() ? 0 : static_cast<quint32>(found - PICTURE_NAMES.begin());
 }
 
 void NSoundTags::AddFiles(NPackedReader& reader, const NFileReaderPtr& file, const QString& name) const

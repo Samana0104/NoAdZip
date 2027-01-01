@@ -513,7 +513,7 @@ private:
 
 QStringList NWimWriter::GetSuffixes() const
 {
-    return { QStringLiteral("wim") };
+    return { QStringLiteral("wim"), QStringLiteral("swm"), QStringLiteral("esd") };
 }
 
 bool NWimWriter::CanPackMany() const

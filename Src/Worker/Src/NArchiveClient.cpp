@@ -24,9 +24,7 @@ NArchiveClient::NArchiveClient(const QString& program, QObject* parent)
     : QObject(parent)
     , program(program)
 {
-    NArchiveHub hub;
-    NFormatRegistry::Register(hub);
-    this->suffixes = hub.GetSuffixes();
+    NFormatRegistry::Register(this->hub);
 }
 
 NArchiveClient::~NArchiveClient()
@@ -45,7 +43,26 @@ NArchiveClient::~NArchiveClient()
 
 QStringList NArchiveClient::GetSuffixes() const
 {
-    return this->suffixes;
+    const QStringList suffixes = this->hub.GetSuffixes();
+    return suffixes;
+}
+
+QStringList NArchiveClient::GetPackSuffixes() const
+{
+    const QStringList suffixes = this->hub.GetPackSuffixes();
+    return suffixes;
+}
+
+QList<NPackSlot> NArchiveClient::GetSlots(const QString& archivePath) const
+{
+    const QList<NPackSlot> places = this->hub.GetSlots(archivePath);
+    return places;
+}
+
+bool NArchiveClient::CanEncrypt(const QString& archivePath) const
+{
+    const bool canEncrypt = this->hub.CanEncrypt(archivePath);
+    return canEncrypt;
 }
 
 NJobState NArchiveClient::GetState() const
@@ -61,6 +78,36 @@ void NArchiveClient::OpenArchive(const QString& archivePath)
 void NArchiveClient::Extract(const QString& archivePath, const QString& targetDir)
 {
     StartJob(archivePath, targetDir);
+}
+
+void NArchiveClient::Pack(const NPackRequest& request)
+{
+    if(this->state != NJobState::IDLE)
+    {
+        return;
+    }
+    // Absolute paths, because the worker may not have the same current folder.
+    const auto toAbsolute = [](const QStringList& paths)
+    {
+        QStringList absolutePaths;
+        for(const QString& path : paths)
+        {
+            absolutePaths.push_back(QFileInfo(path).absoluteFilePath());
+        }
+        return absolutePaths;
+    };
+    NPackRequest pack = request;
+    pack.archivePath = QFileInfo(request.archivePath).absoluteFilePath();
+    pack.paths = toAbsolute(request.paths);
+    for(QStringList& paths : pack.slotPaths)
+    {
+        paths = toAbsolute(paths);
+    }
+    this->packedArchive = request.archivePath;
+    NWorkerRequest workerRequest;
+    workerRequest.language = NDataManager::GetInstance().GetLanguage();
+    workerRequest.pack = std::move(pack);
+    StartWorker(workerRequest, NJobState::PACKING);
 }
 
 void NArchiveClient::EnterPassword(const QString& newPassword)
@@ -104,6 +151,14 @@ void NArchiveClient::StartJob(const QString& archivePath, const QString& targetD
         this->password.clear();
     }
     this->lastTargetDir = targetDir;
+    // Absolute paths, because the worker may not have the same current folder.
+    const NWorkerRequest request{ QFileInfo(archivePath).absoluteFilePath(), targetDir.isEmpty() ? QString() : QFileInfo(targetDir).absoluteFilePath(), this->password,
+                                  NDataManager::GetInstance().GetLanguage(), std::nullopt };
+    StartWorker(request, targetDir.isEmpty() ? NJobState::LISTING : NJobState::EXTRACTING);
+}
+
+void NArchiveClient::StartWorker(const NWorkerRequest& request, NJobState newState)
+{
     this->isCancelRequested = false;
     this->received.clear();
     this->receivedSize = 0;
@@ -122,11 +177,8 @@ void NArchiveClient::StartJob(const QString& archivePath, const QString& targetD
                 }
             },
             Qt::QueuedConnection);
-    SetState(targetDir.isEmpty() ? NJobState::LISTING : NJobState::EXTRACTING);
+    SetState(newState);
     this->worker->start(this->program, { QString::fromLatin1(NArchiveWorker::ARGUMENT) });
-    // Absolute paths, because the worker may not have the same current folder.
-    const NWorkerRequest request{ QFileInfo(archivePath).absoluteFilePath(), targetDir.isEmpty() ? QString() : QFileInfo(targetDir).absoluteFilePath(), this->password,
-                                  NDataManager::GetInstance().GetLanguage() };
     this->worker->write(NWorkerMessage::PackRequest(request));
 }
 
@@ -190,17 +242,7 @@ bool NArchiveClient::HandleMessage(const QByteArray& message)
         break;
     }
     case NWorkerMessageKind::FINISHED:
-        FinishJob([this, isListing = this->state == NJobState::LISTING]
-                  {
-                      if(isListing)
-                      {
-                          emit archiveOpened(this->lastArchive, this->entries);
-                      }
-                      else
-                      {
-                          emit extractFinished(this->lastTargetDir);
-                      }
-                  });
+        ReportFinished();
         break;
     case NWorkerMessageKind::CANCELED:
         isValid = this->isCancelRequested;
@@ -216,7 +258,7 @@ bool NArchiveClient::HandleMessage(const QByteArray& message)
     {
         bool isWrong = false;
         stream >> isWrong;
-        isValid = stream.status() == QDataStream::Ok;
+        isValid = stream.status() == QDataStream::Ok && this->state != NJobState::PACKING;
         if(isValid)
         {
             FinishJob([this, isWrong]
@@ -247,6 +289,25 @@ bool NArchiveClient::HandleMessage(const QByteArray& message)
     return isValid;
 }
 
+void NArchiveClient::ReportFinished()
+{
+    FinishJob([this, finishedState = this->state]
+              {
+                  switch(finishedState)
+                  {
+                  case NJobState::LISTING:
+                      emit archiveOpened(this->lastArchive, this->entries);
+                      break;
+                  case NJobState::PACKING:
+                      emit packFinished(this->packedArchive);
+                      break;
+                  default:
+                      emit extractFinished(this->lastTargetDir);
+                      break;
+                  }
+              });
+}
+
 void NArchiveClient::OnWorkerLost()
 {
     if(!this->worker)
@@ -254,7 +315,16 @@ void NArchiveClient::OnWorkerLost()
         return;
     }
     this->worker->kill();
-    FinishJob([this, wasExtracting = this->state == NJobState::EXTRACTING]
+    const char* error = "error.workerLost";
+    if(this->state == NJobState::EXTRACTING)
+    {
+        error = "error.workerLostExtracting";
+    }
+    else if(this->state == NJobState::PACKING)
+    {
+        error = "error.workerLostPacking";
+    }
+    FinishJob([this, error]
               {
                   if(this->isCancelRequested)
                   {
@@ -262,7 +332,7 @@ void NArchiveClient::OnWorkerLost()
                   }
                   else
                   {
-                      emit failed(Text(wasExtracting ? "error.workerLostExtracting" : "error.workerLost"));
+                      emit failed(Text(error));
                   }
               });
 }

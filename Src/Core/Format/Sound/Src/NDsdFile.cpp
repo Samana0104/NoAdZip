@@ -109,7 +109,7 @@ quint8 NDsdFile::Reverse(quint8 byte)
     return REVERSED[byte];
 }
 
-void NDsdFile::Add(NPackedReader& reader, const QString& name, const NDsdSound& sound, const std::vector<NSoundTrack>& tracks)
+NDsdFile::NFile NDsdFile::Make(const NDsdSound& sound, quint64 start, quint64 end)
 {
     constexpr quint64 MAX_COUNT = 1ULL << 48;
     if(sound.channels == 0 || sound.channels > MAX_CHANNELS)
@@ -120,21 +120,26 @@ void NDsdFile::Add(NPackedReader& reader, const QString& name, const NDsdSound& 
     {
         ThrowDamaged();
     }
+    NDsdSound part = sound;
+    part.count = end - start;
+    const quint64 dataSize = (part.count + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE * part.channels;
+    const QByteArray head = MakeHead(part, dataSize);
+    return { dataSize + static_cast<quint64>(head.size()), [part, start, head]
+             {
+                 NSourcePtr source = std::make_unique<NBlockSplitter>(head, part.open(start), part.channels, part.count);
+                 return source;
+             } };
+}
+
+void NDsdFile::Add(NPackedReader& reader, const QString& name, const NDsdSound& sound, const std::vector<NSoundTrack>& tracks)
+{
     const auto addFile = [&reader, &sound](const QString& path, quint64 start, quint64 end)
     {
-        NDsdSound part = sound;
-        part.count = end - start;
-        const quint64 dataSize = (part.count + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE * part.channels;
-        const QByteArray head = MakeHead(part, dataSize);
+        const NFile file = Make(sound, start, end);
         NArchiveEntry entry;
         entry.path = path + QStringLiteral(".dsf");
-        entry.size = static_cast<qint64>(dataSize) + head.size();
-        const quint64 size = static_cast<quint64>(entry.size);
-        reader.AddFile(std::move(entry), size, std::nullopt, [part, start, head]
-                       {
-                           NSourcePtr source = std::make_unique<NBlockSplitter>(head, part.open(start), part.channels, part.count);
-                           return source;
-                       });
+        entry.size = static_cast<qint64>(file.size);
+        reader.AddFile(std::move(entry), file.size, std::nullopt, file.open);
     };
     std::vector<NSoundTrack> used;
     for(const NSoundTrack& track : tracks)

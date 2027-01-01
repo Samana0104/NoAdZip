@@ -51,6 +51,7 @@ Docs/                  README 번역본, 지원 형식과 빌드 설명, README 
 | Disk, FileSystem | iso, dmg, 가상 디스크, 파티션 / NTFS, APFS, ext 등 |
 | Program, Database, Document | 실행 파일과 asar, hex, 펌웨어 / SQLite / 오피스 문서와 hwp |
 | Model, Sound, Cd | 3D 모델 / 음악 파일 / CD와 음반 이미지 |
+| Video | 영상 파일. 코덱은 풀지 않고 트랙으로 나누며, `NVideoParts`가 원본대로 되돌릴 배치표(`layout.nazv`)를 만든다 |
 | Game, Console | PC 게임 / 게임기 |
 
 - `Core/Archive`에는 작업 실행(`NArchiveHub`), 디스크에 쓰기(`NExtractor`), 압축할 파일 모으기(`NPackCollector`), 형식 목록(`NFormatRegistry`)을 둔다.

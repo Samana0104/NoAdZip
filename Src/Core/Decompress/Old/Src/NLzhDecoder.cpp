@@ -131,7 +131,7 @@ void NLzhDecoder::Decode()
         }
 
         const quint32 offsetBits = this->offsetTable.Decode(this->bits);
-        if(offsetBits > MAX_WINDOW_BITS)
+        if(offsetBits >= MAX_OFFSET_SYMBOLS)
         {
             ThrowDamaged();
         }

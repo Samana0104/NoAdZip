@@ -73,7 +73,7 @@ std::vector<quint64> NSquashMetadata::Finish(NByteSink& sink)
     return this->starts;
 }
 
-NSquashTables::NSquashTables(const NPackTree& tree, const std::vector<NSquashFile>& files, NSquashMetadata& inodes, NSquashMetadata& folders)
+NSquashTables::NSquashTables(const NPackTree& tree, const std::vector<NSquashPackedFile>& files, NSquashMetadata& inodes, NSquashMetadata& folders)
     : files(files)
     , inodes(inodes)
     , folders(folders)
@@ -154,7 +154,7 @@ void NSquashTables::AddNode(const NPackNode& node)
 void NSquashTables::AddFile(const NPackNode& node, NByteBuilder& inode)
 {
     constexpr quint32 NO_ATTRIBUTES = 0xFFFFFFFF;
-    const NSquashFile& file = this->files[node.index];
+    const NSquashPackedFile& file = this->files[node.index];
     inode.AddLe(file.start);
     inode.AddLe(node.item->size);
     inode.AddLe(file.sparseSize);

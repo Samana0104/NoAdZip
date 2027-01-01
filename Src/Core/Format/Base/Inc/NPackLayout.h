@@ -13,6 +13,8 @@ public:
     void AddData(const std::vector<quint8>& data);
     void AddData(const QByteArray& data);
     void AddFile(const NPackItem& item);
+    // For files that are not in one piece. All parts have to come in their order, and the parts of other files not between them.
+    void AddPart(const NPackItem& item, quint64 offset, quint64 partSize);
     void AddLayout(const NPackLayout& layout);
     void AddZeros(quint64 size);
     // Adds zeros until the size is a multiple of alignment.
@@ -36,6 +38,7 @@ private:
         std::optional<NPackItem> item; // if there is none, the data or zeros
         QByteArray data;
         quint64 size = 0;
+        bool isContinued = false; // the file is open already
     };
 
     std::vector<NPart> parts;

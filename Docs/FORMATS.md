@@ -10,8 +10,8 @@
 | Windows | cab, msu, msi, msp, wim, esd, swm, chm, setup programs made with NSIS (exe) |
 | Linux and macOS | deb, rpm, cpio, ar, squashfs, snap, AppImage, xar, pkg, xip, dmg |
 | Disk images | iso, udf, FAT images (img, ima, vfd, st) |
-| Apps and firmware | Electron ASAR, Intel HEX (hex, ihex, ihx) |
-| File systems | ext2, ext3, ext4, CramFS, NTFS, HFS+, APFS |
+| Apps and firmware | Electron ASAR, Intel HEX (hex, ihex, ihx), UEFI firmware (fd, fv, cap, rom) |
+| File systems | ext2, ext3, ext4, XFS, Btrfs, ZFS, F2FS, UFS, EROFS, CramFS, JFFS2, UBIFS (also in UBI), NTFS, ReFS, exFAT, HFS+, APFS |
 | Backup | zpaq |
 | Databases | SQLite (db, db3, sqlite, sqlite3) |
 | Documents | hwp, hwpx, doc, xls, ppt (also dot, xlt, pps, pot), docx, xlsx, pptx, rtf |
@@ -23,7 +23,7 @@
 | Partitions | MBR, GPT, WIC images using these partition tables |
 | Virtual disks | Android Sparse, VHD, VDI, QCOW2, VMDK |
 | PC games | pak (Quake, Unreal Engine), wad (Doom, Quake, Half-Life), pk3, vpk, gma, bsa, ba2, mpq (also w3x, scx and so on), Unity (assets, bundle, unity3d), pck (Godot), rpa (Ren'Py), xp3 (KiriKiri), rgssad, rgss2a, rgss3a (RPG Maker) |
-| Consoles | nds, dsi, narc, 3ds (cci), cia, cxi, 3dsx, GameCube (gcm, iso, rvz, wia, gcz, ciso), PlayStation and Dreamcast (bin/cue, gdi, chd), PSP (cso, zso, pbp), Xbox and Xbox 360 (xiso) |
+| Consoles | nds, dsi, narc, 3ds (cci), cia, cxi, 3dsx, GameCube (gcm, iso, rvz, wia, gcz, ciso), PlayStation and Dreamcast (bin/cue, gdi, chd), PSP (cso, zso, pbp), PlayStation 3 and 4 (psarc), PS Vita (vpk), param.sfo, Xbox and Xbox 360 (xiso) |
 | Older | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx (Amiga), uue |
 
 Also supported: self-extracting archives (zip, 7z, rar and others), split archives, and passwords (AES and ZipCrypto in zip, 7z, rar, alz, egg, ace, arj, arc, dmg, APFS, zpaq, pak of Unreal Engine, documents of Word, Excel and PowerPoint).
@@ -41,13 +41,13 @@ The extension decides the format. Each format has places for files, and files fi
 | Based on zip | jar, war, ear, apk, aar, ipa, xpi, crx, nupkg, whl, vsix, appx, msix, the docx, xlsx, and pptx families, odt, ods, odp, odg, hwpx, epub, cbz, kmz, pk3, pk4, xps |
 | Windows | cab, msu, msi, chm, wim, swm, esd, lib |
 | Linux and macOS | deb, rpm, cpio, ar, a, squashfs, snap, AppImage, CramFS, xar, pkg, dmg |
-| Disks and file systems | iso, udf, FAT images (img, ima, vfd, st), ext2 (also mounts as ext3 and ext4), HFSX, NTFS, APFS, MBR, GPT, wic, VHD, VDI, QCOW2, VMDK, Android Sparse |
-| Documents and data | doc, xls, ppt, hwp, max (from the folder "streams" of an unpacked one), rtf (texts and pictures), SQLite (from CSV), Electron ASAR, Intel HEX, uue |
+| Disks and file systems | iso, udf, FAT images (img, ima, vfd, st), ext2 (also mounts as ext3 and ext4), XFS, Btrfs, ZFS, F2FS, UFS, EROFS, JFFS2, UBIFS, UBI, exFAT, HFSX, NTFS, APFS, MBR, GPT, wic, VHD, VDI, QCOW2, VMDK, Android Sparse |
+| Documents and data | doc, xls, ppt, hwp, max (from the folder "streams" of an unpacked one), rtf (texts and pictures), SQLite (from CSV), Electron ASAR, Intel HEX, UEFI firmware (fd, fv, cap), uue |
 | 3D models (from OBJ and textures) | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, abc, dae, zae, 3ds, prj, stl, ply, 3mf, amf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl, md2, md3, off, x3d, x3dv, wrl, ac, ase, b3d, smd, iqm, dxf, mesh, mesh.xml, irrmesh, ogex |
 | Music (not packed) | wav, rf64, w64, aiff, aifc, au, caf, dsf, dff |
 | Disc images | cue, toc, nrg, ccd, mds, cdi, gdi, chd |
 | PC games | pak (Quake, Unreal Engine), wad, vpk, gma, bsa, ba2, mpq (w3x, scx, and others), pck, rpa, rgssad, rgss2a, rgss3a, xp3, Unity (assets, bundle, unity3d) |
-| Consoles | nds, dsi, narc, cci, cia, cxi, cfa, 3dsx, gcm, rvz, wia, gcz, ciso, cso, zso, pbp, xiso |
+| Consoles | nds, dsi, narc, cci, cia, cxi, cfa, 3dsx, gcm, rvz, wia, gcz, ciso, cso, zso, pbp, psarc, vpk for the PS Vita, param.sfo (from CSV), xiso |
 | Old formats | lzh, arj, zoo, arc, ark, sq, ace, sqz, lzx (Amiga) |
 
 Passwords work for zip, zipx, 7z, egg, zpaq (AES-256), and alz (ZipCrypto).
@@ -58,6 +58,7 @@ What cannot be made yet:
 - These only store files without packing them: ace, sqz, lzx (Amiga). cab and msi are packed only with MSZIP, and esd with LZX like wim, not with LZMS.
 - These are impossible: rar (its license forbids it) and xip (needs a signature from Apple)
 - These make no sense: programs (exe, dll, ELF, Mach-O) come from compilers. An msp is the difference between two installers, so there are no files to put in.
+- ReFS can only be read. Its structure is not public, and there is no way to check whether a new one is right.
 
 Limits:
 
@@ -71,6 +72,10 @@ Limits:
 - Disc images take songs in CD quality (44.1 kHz, 16 bits, stereo) and data tracks.
 - Files for consoles are neither signed nor encrypted, so they do not run on consoles that are not modified.
 - mdf and bin files are made together with mds and cue.
+- Images of file systems are as large as their files need. With a disk size, the rest is free space. Btrfs, ZFS, UBIFS, JFFS2, and EROFS offer several ways to compress.
+- JFFS2, UBIFS, and UBI only mount if the sizes of the erase blocks and pages are those of the flash memory.
+- exFAT has no links. Names in one folder that differ only in upper and lower case are refused.
+- UEFI firmware is made again from the folders of an unpacked one, or as a new volume from efi files. With volume.csv, everything keeps its order and place. The code that runs first is bound to its address, so it no longer starts if something before it changes its size. Signatures of the maker cannot be made again. Do not write such a file to a real mainboard without care.
 
 ## Image and package reader limits
 
@@ -111,5 +116,9 @@ Limits:
   - CDs: if the list of the tracks (cue, gdi, ccd, mds) is next to a bin, img or mdf, opening that file also gives the separate tracks. Music tracks become wav files, with their titles as names if the image has them (CD-TEXT). The pause before a track is left out. Encrypted mdx files are not supported. XA sound and video files of the PlayStation come out as whole sectors of 2352 bytes.
   - Only version 5 of chd is supported, without parent files.
 - EXT supports volumes with direct and indirect blocks or extents. If a volume was not shut down cleanly, the changes in its journal are included, and the file itself stays as it is. Encryption, inline data, bigalloc and fast commit journals are unsupported. CramFS supports little-endian images with 4 KiB pages and standard block pointers.
+- Btrfs includes subvolumes and compression (zlib, lzo, zstd). ZFS includes all datasets and compression (lz4, gzip, zstd, lzjb, zle). Both work from a single disk or one side of a mirror, but not if the data is spread over several disks (RAID) or encrypted. Changes that are only in the journal of XFS are missing.
+- EROFS can be compressed (lz4, lzma, deflate, zstd). Encrypted files of F2FS and UBIFS are unsupported. ReFS works in the versions 3.x (Windows 10 and later).
+- UEFI firmware gives the drivers and programs in its volumes with their names, also from compressed parts (LZMA, Tiano, EFI, Brotli, gzip). A dump of a whole Intel chip is split into its areas (BIOS, ME, and others). The ME area stays as it is.
+- psarc works with zlib and lzma, but not if it is encrypted.
 - Images with partitions (MBR with logical partitions, GPT, 512-byte sectors) show the files of each partition in partition-N. A partition with an unknown file system comes out as partition-N.img.
 - Virtual disks and Android Sparse v1 show the files inside. If the file system is unknown, they produce one .raw file, which needs free space for the full virtual disk. Supported layouts include fixed and dynamic VHD, VDI 1.1, QCOW2 v2/v3 and monolithicSparse VMDK. No backing files, encryption, compressed clusters or VHDX. The size limit is 2 TiB with additional block and fragmentation limits.

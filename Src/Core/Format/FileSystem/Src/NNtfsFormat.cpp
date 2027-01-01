@@ -7,6 +7,7 @@
 #include "NLznt1Block.h"
 #include "NMemorySource.h"
 #include "NNameDecoder.h"
+#include "NReparsePoint.h"
 #include "NRunSource.h"
 #include "NTimeDecoder.h"
 #include "NVolumeTree.h"
@@ -35,11 +36,6 @@ constexpr quint16 RECORD_IN_USE = 1;
 constexpr quint16 RECORD_DIRECTORY = 2;
 constexpr quint16 DATA_PACKED = 0x0001;
 constexpr quint16 DATA_ENCRYPTED = 0x4000;
-
-constexpr quint32 TAG_JUNCTION = 0xA0000003;
-constexpr quint32 TAG_SYMLINK = 0xA000000C;
-constexpr quint32 TAG_UNIX_SYMLINK = 0xA000001D;
-constexpr quint32 TAG_PACKED = 0x80000017; // packed by "compact /exe", the data is in another stream
 
 // The data of a file or of one of its named streams. Large ones are described by several records.
 struct NStream
@@ -76,7 +72,7 @@ struct NRecord
     };
     std::vector<NName> names;
     NStream content;
-    NStream packedContent; // for TAG_PACKED
+    NStream packedContent; // for files that Windows has packed
     QByteArray reparse;
 };
 
@@ -435,11 +431,11 @@ private:
             }
         }
         const QByteArray interixLink("IntxLNK\1", 8); // how ntfs-3g and old Unix tools of Windows store links
-        const quint32 tag = record.reparse.size() >= 4 ? qFromLittleEndian<quint32>(record.reparse.constData()) : 0;
-        if(tag == TAG_SYMLINK || tag == TAG_JUNCTION || tag == TAG_UNIX_SYMLINK)
+        const quint32 tag = NReparsePoint::GetTag(record.reparse);
+        if(NReparsePoint::IsLink(tag))
         {
             node.entry.isDirectory = false;
-            node.entry.linkTarget = ReadLinkTarget(record.reparse, tag);
+            node.entry.linkTarget = NReparsePoint::ReadTarget(record.reparse);
         }
         else if(record.content.data.startsWith(interixLink))
         {
@@ -448,29 +444,8 @@ private:
         else if(!record.isDirectory && record.content.size > 0)
         {
             node.entry.size = static_cast<qint64>(record.content.size);
-            node.open = tag == TAG_PACKED ? MakePackedOpener(record) : MakeOpener(std::move(record.content));
+            node.open = tag == NReparsePoint::PACKED ? MakePackedOpener(record) : MakeOpener(std::move(record.content));
         }
-    }
-
-    static QString ReadLinkTarget(const QByteArray& reparse, quint32 tag)
-    {
-        constexpr quint64 HEADER_SIZE = 8;
-        NByteParser parser(reparse);
-        parser.Skip(HEADER_SIZE);
-        if(tag == TAG_UNIX_SYMLINK)
-        {
-            parser.Skip(sizeof(quint32)); // version
-            return QString::fromUtf8(parser.ReadBytes(parser.GetLeft()));
-        }
-        const quint16 fullOffset = parser.ReadLe16();
-        const quint16 fullSize = parser.ReadLe16();
-        const quint16 shownOffset = parser.ReadLe16();
-        const quint16 shownSize = parser.ReadLe16();
-        const quint64 textStart = parser.GetPos() + (tag == TAG_SYMLINK ? sizeof(quint32) : 0);
-        parser.Seek(textStart + (shownSize > 0 ? shownOffset : fullOffset));
-        QString target = NNameDecoder::DecodeUtf16(parser.ReadBytes(shownSize > 0 ? shownSize : fullSize));
-        target.replace(QLatin1Char('\\'), QLatin1Char('/'));
-        return target;
     }
 
     NPackedReader::NOpenStream MakeOpener(NStream stream) const

@@ -90,7 +90,6 @@ NNtfsLayout::NNtfsLayout(const QList<NPackItem>& items, const QString& volumeNam
     , volumeName(volumeName.left(128))
     , wantedSize(size)
     , now(NTimeEncoder::ToFileTime(QDateTime::currentDateTimeUtc()))
-    , letters(MakeLetters())
 {
     AddSystemFiles();
     AddFiles();
@@ -170,16 +169,6 @@ void NNtfsLayout::AddFiles()
     }
 }
 
-QString NNtfsLayout::ToUpper(const QString& name) const
-{
-    QString upper = name;
-    for(QChar& letter : upper)
-    {
-        letter = QChar(qFromLittleEndian<quint16>(this->letters.data() + letter.unicode() * sizeof(quint16)));
-    }
-    return upper;
-}
-
 void NNtfsLayout::MakeIndex(quint32 folder)
 {
     struct NKey
@@ -190,7 +179,7 @@ void NNtfsLayout::MakeIndex(quint32 folder)
     std::vector<NKey> keys;
     for(const quint32 child : this->files[folder].children)
     {
-        keys.push_back({ ToUpper(this->files[child].name), child });
+        keys.push_back({ this->letters.Convert(this->files[child].name), child });
     }
     std::ranges::sort(keys, [this](const NKey& first, const NKey& second)
                       {
@@ -272,7 +261,7 @@ void NNtfsLayout::PlaceFiles()
     this->files[TABLE_COPY].data = Allocate(COPY_SIZE);
     this->files[LOG].data = Allocate(std::clamp(total / LOG_SHARE / CLUSTER_SIZE * CLUSTER_SIZE, MIN_LOG_SIZE, MAX_LOG_SIZE));
     this->files[KINDS].data = Allocate(MakeKinds().size());
-    this->files[LETTERS].data = Allocate(this->letters.size());
+    this->files[LETTERS].data = Allocate(this->letters.GetTable().size());
     this->files[SECURITY].data = Allocate(MakeSecurity().size());
     this->tableBitmap = Allocate(GetBitmapSize(this->recordCount));
     this->files[TABLE].data = Allocate(this->recordCount * NNtfsRecord::SIZE);
@@ -650,21 +639,6 @@ NNtfsLayout::NBytes NNtfsLayout::MakeKinds()
     return out.GetBytes();
 }
 
-NNtfsLayout::NBytes NNtfsLayout::MakeLetters()
-{
-    constexpr uint COUNT = 0x10000;
-    constexpr uint ASCII_END = 0x80;
-    NByteBuilder out;
-    for(uint code = 0; code < COUNT; code++)
-    {
-        const char32_t upper = QChar::toUpper(static_cast<char32_t>(code));
-        // Letters that only become an English one this way would make different names equal.
-        const bool isUsed = upper < COUNT && (upper >= ASCII_END || code < ASCII_END);
-        out.AddLe(static_cast<quint16>(isUsed ? upper : code));
-    }
-    return out.GetBytes();
-}
-
 void NNtfsLayout::MakeLayout()
 {
     constexpr quint8 EMPTY_LOG = 0xFF;
@@ -680,7 +654,7 @@ void NNtfsLayout::MakeLayout()
     add(this->files[TABLE_COPY].data, { table.begin(), table.begin() + static_cast<ptrdiff_t>(COPY_SIZE) });
     add(this->files[LOG].data, NBytes(static_cast<size_t>(this->files[LOG].data.size), EMPTY_LOG));
     add(this->files[KINDS].data, MakeKinds());
-    add(this->files[LETTERS].data, this->letters);
+    add(this->files[LETTERS].data, this->letters.GetTable());
     add(this->files[SECURITY].data, MakeSecurity());
     add(this->tableBitmap, MakeTableBitmap());
     add(this->files[TABLE].data, table);

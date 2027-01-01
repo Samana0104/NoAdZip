@@ -17,7 +17,7 @@ public:
     explicit NLz4Decoder(NInputPtr input);
 
     // Unpacks a single block without a frame. Throws DAMAGED if there are more than maxSize bytes.
-    // hasPadding: packed has other bytes at its end, which start when maxSize bytes are unpacked
+    // hasPadding: packed has other bytes at its end, or is cut, so it stops after maxSize bytes
     [[nodiscard]] static std::vector<quint8> UnpackBlock(std::span<const quint8> packed, size_t maxSize, bool hasPadding = false);
 
 protected:

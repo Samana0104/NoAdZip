@@ -31,6 +31,12 @@ public:
         return low | (static_cast<quint32>(ReadU8()) << 8);
     }
 
+    // Returns 0 if there are not enough bytes.
+    [[nodiscard]] quint32 PeekLe16() const
+    {
+        return this->data.size() - this->pos < 2 ? 0U : this->data[this->pos] | (static_cast<quint32>(this->data[this->pos + 1]) << 8);
+    }
+
     // The rest of a length whose bits in the instruction are all zero: each zero byte adds 255.
     [[nodiscard]] size_t ReadLongLength()
     {
@@ -63,7 +69,7 @@ private:
 
 }
 
-size_t NLzoBlock::Unpack(std::span<const quint8> packed, std::span<quint8> out)
+size_t NLzoBlock::Unpack(std::span<const quint8> packed, std::span<quint8> out, bool hasRuns)
 {
     constexpr quint8 FIRST_LITERALS = 17;
     constexpr size_t LONG_LITERALS = 4; // a state: more than three literals came before
@@ -83,6 +89,15 @@ size_t NLzoBlock::Unpack(std::span<const quint8> packed, std::span<quint8> out)
     // The number of literals before an instruction changes what small instructions mean.
     size_t state = 0;
     quint8 code = reader.ReadU8();
+    if(hasRuns && code == FIRST_LITERALS)
+    {
+        hasRuns = reader.ReadU8() != 0; // the version
+        code = reader.ReadU8();
+    }
+    else
+    {
+        hasRuns = false;
+    }
     if(code > FIRST_LITERALS)
     {
         const size_t size = code - size_t{ FIRST_LITERALS };
@@ -112,6 +127,23 @@ size_t NLzoBlock::Unpack(std::span<const quint8> packed, std::span<quint8> out)
         {
             constexpr size_t MAX_SHORT = 7;
             constexpr size_t FAR_DISTANCE = 16384;
+            constexpr quint32 RUN_VALUE = 0xFFFC;
+            if(hasRuns && (code & 0xF8) == 0x18 && (reader.PeekLe16() & RUN_VALUE) == RUN_VALUE)
+            {
+                constexpr size_t MIN_RUN = 4;
+                nextLiterals = reader.ReadLe16() & 3;
+                const size_t size = (code & MAX_SHORT) + (size_t{ reader.ReadU8() } << 3) + MIN_RUN;
+                if(size > out.size() - pos)
+                {
+                    ThrowDamaged();
+                }
+                std::ranges::fill(out.subspan(pos, size), quint8{ 0 });
+                pos += size;
+                copyLiterals(nextLiterals);
+                state = nextLiterals;
+                code = reader.ReadU8();
+                continue;
+            }
             length = 2 + ((code & MAX_SHORT) != 0 ? code & MAX_SHORT : MAX_SHORT + reader.ReadLongLength());
             const quint32 value = reader.ReadLe16();
             distance = FAR_DISTANCE + (static_cast<size_t>(code & 8) << 11) + (value >> 2);

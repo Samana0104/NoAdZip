@@ -23,12 +23,11 @@ public:
             {
                 this->index++;
                 this->pos = 0;
-                this->current.reset();
                 continue;
             }
             if(part.item)
             {
-                if(!this->current)
+                if(this->pos == 0 && !part.isContinued)
                 {
                     this->current = this->input.Open(*part.item);
                 }
@@ -55,7 +54,6 @@ public:
         {
             this->index++;
             this->pos = 0;
-            this->current.reset();
         }
         const bool isZero = this->index < this->parts.size() && !this->parts[this->index].item && this->parts[this->index].data.isEmpty();
         const quint64 count = isZero ? (this->parts[this->index].size - this->pos) / blockSize : 0;
@@ -67,8 +65,8 @@ private:
     const std::vector<NPart>& parts;
     const NPackInput& input;
     size_t index = 0;
-    quint64 pos = 0; // in the part
-    NSourcePtr current;
+    quint64 pos = 0;    // in the part
+    NSourcePtr current; // the newest file
 };
 
 void NPackLayout::ReadBlocks(const NPackInput& input, size_t blockSize, const NUseBlock& use) const
@@ -118,6 +116,15 @@ void NPackLayout::AddFile(const NPackItem& item)
     {
         this->parts.push_back({ item, {}, itemSize });
         this->size += itemSize;
+    }
+}
+
+void NPackLayout::AddPart(const NPackItem& item, quint64 offset, quint64 partSize)
+{
+    if(partSize > 0)
+    {
+        this->parts.push_back({ item, {}, partSize, offset > 0 });
+        this->size += partSize;
     }
 }
 

@@ -12,9 +12,14 @@
 #include "NBzip2Encoder.h"
 #include "NDeflateEncoder.h"
 #include "NEggWriter.h"
+#include "NFirmwareWriter.h"
 #include "NFuzzArchive.h"
 #include "NLzmaPacker.h"
+#include "NParamWriter.h"
+#include "NPsarcWriter.h"
+#include "NUbiWriter.h"
 #include "NVectorSink.h"
+#include "NVolumeWriter.h"
 #include "NZipWriter.h"
 #include "NZstdEncoder.h"
 
@@ -140,6 +145,75 @@ void MakeArchives(const QString& root, const std::vector<quint8>& text, const st
     write(N7zWriter(), QStringLiteral("N7zFormatFuzz"));
     write(NAlzWriter(), QStringLiteral("NAlzFormatFuzz"));
     write(NEggWriter(), QStringLiteral("NEggFormatFuzz"));
+}
+
+// Each way to pack that the writers offer, with a few small files
+void MakeImages(const QString& root, const std::vector<quint8>& text)
+{
+    const QByteArray content(reinterpret_cast<const char*>(text.data()), static_cast<qsizetype>(text.size()));
+    NPackItem link = NPackItem::Make(QStringLiteral("folder/link"), QByteArrayLiteral("a.txt"));
+    link.linkTarget = QStringLiteral("a.txt");
+    link.slot = NPackSlot::MAIN;
+    const NPackMonitor monitor([](quint64)
+                               {
+                                   return true;
+                               });
+    const NPackInput input(monitor);
+    const QTemporaryDir temp;
+    const auto write = [&](const NArchiveWriter& writer, const QString& fuzzer, const QList<NPackItem>& items, bool hasBlocks)
+    {
+        NPackJob job;
+        job.suffix = writer.GetSuffixes().first();
+        job.items = items;
+        QString choice;
+        QStringList values{ QString() };
+        const QList<NPackSlot> places = writer.GetSlots(job.suffix);
+        for(const NPackSlot& place : places)
+        {
+            if(place.kind == NSlotKind::CHOICE)
+            {
+                choice = place.key;
+                values = place.choices;
+            }
+        }
+        for(const QString& value : values)
+        {
+            job.values = { { choice, value } };
+            const QString path = temp.filePath(QStringLiteral("image"));
+            {
+                NFileWriter out(path);
+                writer.Write(job, input, out);
+                out.Commit();
+            }
+            QFile file(path);
+            if(file.open(QIODevice::ReadOnly))
+            {
+                const QByteArray image = file.readAll();
+                WriteBytes(root + QLatin1Char('/') + fuzzer, QStringLiteral("made") + value, hasBlocks ? NFuzzArchive::PackBlocks(image) : image);
+            }
+        }
+    };
+    QList<NPackItem> files{ NPackItem::Make(QStringLiteral("a.txt"), content), NPackItem::Make(QStringLiteral("folder/b"), QByteArrayLiteral("small")), NPackItem::Make(QStringLiteral("folder/empty"), QByteArray()) };
+    for(NPackItem& file : files)
+    {
+        file.slot = NPackSlot::MAIN;
+    }
+    const QList<NPackItem> filesAndLink = files + QList<NPackItem>{ link };
+    for(const auto& [kind, fuzzer] : { std::pair(NVolumeKind::XFS, "NXfsVolumeFuzz"), std::pair(NVolumeKind::BTRFS, "NBtrfsVolumeFuzz"), std::pair(NVolumeKind::ANDROID_EROFS, "NErofsVolumeFuzz"), std::pair(NVolumeKind::F2FS, "NF2fsVolumeFuzz"), std::pair(NVolumeKind::JFFS2, "NJffs2VolumeFuzz"), std::pair(NVolumeKind::UBIFS, "NUbifsVolumeFuzz"), std::pair(NVolumeKind::UFS, "NUfsVolumeFuzz"), std::pair(NVolumeKind::ZFS, "NZfsVolumeFuzz") })
+    {
+        write(NVolumeWriter(kind), QString::fromLatin1(fuzzer), filesAndLink, true);
+    }
+    write(NVolumeWriter(NVolumeKind::EXFAT), QStringLiteral("NExfatVolumeFuzz"), files, true);
+    write(NUbiWriter(), QStringLiteral("NUbiFormatFuzz"), filesAndLink, true);
+    write(NPsarcWriter(), QStringLiteral("NPsarcFormatFuzz"), files, false);
+    write(NFirmwareWriter(), QStringLiteral("NFirmwareFormatFuzz"), files, false);
+    NPackItem table = NPackItem::Make(QStringLiteral("param.csv"), QByteArrayLiteral("key,value,type,size\nTITLE,Game,text,128\nPARENTAL_LEVEL,5,number,4\n"));
+    table.slot = QStringLiteral("tables");
+    write(NParamWriter(), QStringLiteral("NParamFormatFuzz"), { table }, false);
+
+    // Nothing here can make ReFS. This is only a boot sector.
+    QByteArray boot = QByteArrayLiteral("\0\0\0ReFS\0\0\0\0\0\0\0\0\0FSRS").leftJustified(64 * 1024, '\0');
+    WriteBytes(root + QStringLiteral("/NRefsVolumeFuzz"), QStringLiteral("boot"), NFuzzArchive::PackBlocks(boot));
 }
 
 // Nothing here can make RAR files. These have headers written by hand and one stored and one packed file with noise.
@@ -719,6 +793,7 @@ int main(int argc, char* argv[])
 
     MakeArchives(root, samples[2], samples[4]);
     MakeRarArchives(root, samples[3]);
+    MakeImages(root, samples[2]);
     MakeNtfsImage(root, samples[2]);
     MakeDocuments(root);
     MakeModels(root);

@@ -3,6 +3,7 @@
 #include "NByteBuilder.h"
 #include "NCrc32.h"
 #include "NPackField.h"
+#include "NVitaPackage.h"
 #include "NWatchSink.h"
 
 namespace NoAdZip
@@ -14,6 +15,10 @@ namespace
 constexpr QLatin1StringView TITLE{ "title" };
 constexpr QLatin1StringView AUTHOR{ "author" };
 constexpr QLatin1StringView DESCRIPTION{ "description" };
+constexpr QLatin1StringView KIND{ "kind" };
+constexpr QLatin1StringView CODE{ "gameCode" };
+constexpr QLatin1StringView SOURCE_ENGINE{ "Source engine" };
+constexpr QLatin1StringView VITA{ "PS Vita" };
 constexpr QLatin1StringView ADDON_INFO{ "addon-info.txt" }; // what our reader makes from the start of a pack
 
 [[nodiscard]] quint32 CopyWithCrc(const NPackItem& file, const NPackInput& input, NByteSink& out)
@@ -173,6 +178,12 @@ QList<NPackSlot> NSourceWriter::GetSlots(const QString& suffix) const
         places.push_back({ AUTHOR, NSlotKind::ONE_TEXT, {}, false, {}, {} });
         places.push_back({ DESCRIPTION, NSlotKind::ONE_TEXT, {}, false, {}, {} });
     }
+    else
+    {
+        places.push_back({ KIND, NSlotKind::CHOICE, {}, false, { SOURCE_ENGINE, VITA }, SOURCE_ENGINE });
+        places.push_back({ TITLE, NSlotKind::ONE_TEXT, {}, false, {}, {} }); // these two are only for the console
+        places.push_back({ CODE, NSlotKind::ONE_TEXT, {}, false, {}, {} });
+    }
     return places;
 }
 
@@ -183,7 +194,12 @@ bool NSourceWriter::IsFolderRoot([[maybe_unused]] const QString& suffix) const
 
 void NSourceWriter::Write(const NPackJob& job, const NPackInput& input, NFileWriter& out) const
 {
-    if(job.suffix == QLatin1StringView("vpk"))
+    const bool isPack = job.suffix == QLatin1StringView("vpk");
+    if(isPack && (job.values.value(KIND) == VITA || NVitaPackage::IsPackage(job.items)))
+    {
+        NVitaPackage::Write(job, job.values.value(TITLE), job.values.value(CODE), input, out);
+    }
+    else if(isPack)
     {
         WriteVpk(job, input, out);
     }

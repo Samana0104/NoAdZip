@@ -70,31 +70,54 @@ void StopSpareThreads()
     }();
 }
 
-NFileReaderPtr MakeFile(std::span<const quint8> data)
+}
+
+NFileReaderPtr NFuzzArchive::MakeFile(quint64 size, const NReadAt& read)
 {
-    static const NFileReaderPtr EMPTY = std::make_shared<NFileReader>(QStringLiteral("/dev/null"));
-    NFileReaderPtr file = std::make_shared<NFileReader>(EMPTY, data.size(), [data](quint64 offset, quint8* out, size_t size)
-                                                        {
-                                                            const size_t start = static_cast<size_t>(std::min<quint64>(offset, data.size()));
-                                                            const size_t count = std::min(size, data.size() - start);
-                                                            std::memcpy(out, data.data() + start, count);
-                                                            return count;
-                                                        });
+    StopSpareThreads();
+    // The callback supplies all bytes. Use a linked resource for the parent on every OS.
+    // Do not let a missing backing file turn every test into a silently rejected input.
+    static const NFileReaderPtr EMPTY = []
+    {
+        try
+        {
+            auto parent = std::make_shared<NFileReader>(QStringLiteral(":/Res/Locale/en-us.csv"));
+            parent->Clear();
+            return parent;
+        }
+        catch(const NArchiveError&)
+        {
+            qFatal("Cannot initialize the in-memory archive reader");
+        }
+    }();
+    NFileReaderPtr file = std::make_shared<NFileReader>(EMPTY, size, read);
     return file;
 }
 
+NFileReaderPtr NFuzzArchive::MakeFile(std::span<const quint8> data)
+{
+    NFileReaderPtr file = MakeFile(data.size(), [data](quint64 offset, quint8* out, size_t size)
+                                   {
+                                       const size_t start = static_cast<size_t>(std::min<quint64>(offset, data.size()));
+                                       const size_t count = std::min(size, data.size() - start);
+                                       std::memcpy(out, data.data() + start, count);
+                                       return count;
+                                   });
+    return file;
 }
 
 void NFuzzArchive::Run(const NArchiveFormat& format, std::span<const quint8> data)
 {
-    StopSpareThreads();
-    if(data.empty())
+    if(!data.empty())
     {
-        return;
+        Run(format, MakeFile(data));
     }
+}
+
+void NFuzzArchive::Run(const NArchiveFormat& format, const NFileReaderPtr& file)
+{
     try
     {
-        const NFileReaderPtr file = MakeFile(data);
         if(!format.IsMatch(*file))
         {
             return;
@@ -133,6 +156,71 @@ void NFuzzArchive::RunImage(const NArchiveFormat& format, std::span<const quint8
         sectors = sectors.subspan(count);
     }
     Run(format, image);
+}
+
+void NFuzzArchive::RunBlocks(const NArchiveFormat& format, std::span<const quint8> blocks, quint64 maxSize)
+{
+    if(blocks.size() <= sizeof(quint32) + 1)
+    {
+        return;
+    }
+    const quint64 size = std::min<quint64>(qFromLittleEndian<quint32>(blocks.data()), maxSize);
+    const quint8 fill = blocks[sizeof(quint32)];
+    blocks = blocks.subspan(sizeof(quint32) + 1);
+    std::unordered_map<quint64, std::span<const quint8>> parts;
+    while(blocks.size() > sizeof(quint32))
+    {
+        const quint64 number = qFromLittleEndian<quint32>(blocks.data());
+        blocks = blocks.subspan(sizeof(quint32));
+        const size_t count = std::min(blocks.size(), BLOCK_SIZE);
+        parts.insert_or_assign(number, blocks.first(count));
+        blocks = blocks.subspan(count);
+    }
+    const auto read = [&parts, size, fill](quint64 offset, quint8* out, size_t length)
+    {
+        const size_t count = static_cast<size_t>(std::min<quint64>(length, size - std::min(offset, size)));
+        std::memset(out, fill, count);
+        for(size_t done = 0; done < count;)
+        {
+            const quint64 number = (offset + done) / BLOCK_SIZE;
+            const size_t start = static_cast<size_t>((offset + done) % BLOCK_SIZE);
+            const size_t piece = std::min(BLOCK_SIZE - start, count - done);
+            const auto part = parts.find(number);
+            if(part != parts.end() && start < part->second.size())
+            {
+                std::memcpy(out + done, part->second.data() + start, std::min(piece, part->second.size() - start));
+            }
+            done += piece;
+        }
+        return count;
+    };
+    Run(format, MakeFile(size, read));
+}
+
+QByteArray NFuzzArchive::PackBlocks(const QByteArray& image)
+{
+    constexpr qsizetype SIZE = static_cast<qsizetype>(BLOCK_SIZE);
+    const auto addNumber = [](QByteArray& data, qsizetype number)
+    {
+        std::array<char, sizeof(quint32)> bytes;
+        qToLittleEndian(static_cast<quint32>(number), bytes.data());
+        data.append(bytes.data(), bytes.size());
+    };
+    const char fill = image.endsWith('\xFF') ? '\xFF' : '\0'; // flash memory is full of ones
+    const QByteArray empty(SIZE, fill);
+    QByteArray packed;
+    addNumber(packed, image.size());
+    packed += fill;
+    for(qsizetype offset = 0; offset < image.size(); offset += SIZE)
+    {
+        const QByteArray block = image.mid(offset, SIZE);
+        if(!empty.startsWith(block))
+        {
+            addNumber(packed, offset / SIZE);
+            packed += block;
+        }
+    }
+    return packed;
 }
 
 QByteArray NFuzzArchive::PackImage(const QByteArray& image)

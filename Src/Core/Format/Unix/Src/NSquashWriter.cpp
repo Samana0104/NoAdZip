@@ -4,6 +4,7 @@
 #include "NByteBuilder.h"
 #include "NChunkPacker.h"
 #include "NLz4Encoder.h"
+#include "NLzoEncoder.h"
 #include "NPackTree.h"
 #include "NParallelEncoder.h"
 #include "NSquashTables.h"
@@ -27,17 +28,30 @@ constexpr QLatin1StringView APP_IMAGE{ "appimage" };
 enum class NSquashMethod : quint16
 {
     GZIP = 1,
+    LZO = 3,
     XZ = 4,
     LZ4 = 5,
     ZSTD = 6
 };
 
+struct NMethodName
+{
+    QLatin1String name;
+    NSquashMethod method;
+};
+
+constexpr std::array METHODS{
+    NMethodName{ QLatin1String("gzip"), NSquashMethod::GZIP },
+    NMethodName{ QLatin1String("xz"), NSquashMethod::XZ },
+    NMethodName{ QLatin1String("zstd"), NSquashMethod::ZSTD },
+    NMethodName{ QLatin1String("lz4"), NSquashMethod::LZ4 },
+    NMethodName{ QLatin1String("lzo"), NSquashMethod::LZO },
+};
+
 NSquashMethod GetMethod(const QString& name)
 {
-    const NSquashMethod method = name == QLatin1StringView("zstd") ? NSquashMethod::ZSTD : name == QLatin1StringView("xz") ? NSquashMethod::XZ
-                                                                                       : name == QLatin1StringView("lz4")  ? NSquashMethod::LZ4
-                                                                                                                           : NSquashMethod::GZIP;
-    return method;
+    const auto found = std::ranges::find(METHODS, name, &NMethodName::name);
+    return found != METHODS.end() ? found->method : NSquashMethod::GZIP;
 }
 
 NChunkPacker::NPack MakePacker(NSquashMethod method, NPackLevel level)
@@ -56,6 +70,9 @@ NChunkPacker::NPack MakePacker(NSquashMethod method, NPackLevel level)
             packed = NParallelEncoder::Pack(data, encoder);
             break;
         }
+        case NSquashMethod::LZO:
+            packed = NLzoEncoder::PackBlock(data, level);
+            break;
         case NSquashMethod::LZ4:
             packed = NLz4Encoder::PackBlock(data, level);
             break;
@@ -93,7 +110,7 @@ public:
         this->pool.Finish();
     }
 
-    [[nodiscard]] const std::vector<NSquashFile>& GetFiles() const
+    [[nodiscard]] const std::vector<NSquashPackedFile>& GetFiles() const
     {
         return this->files;
     }
@@ -107,7 +124,7 @@ public:
 private:
     void AddFile(const NPackNode& node)
     {
-        NSquashFile& file = this->files[node.index];
+        NSquashPackedFile& file = this->files[node.index];
         const size_t size = static_cast<size_t>(node.item->size);
         const NSourcePtr source = this->input.Open(*node.item);
         if(node.item->size < BLOCK_SIZE)
@@ -180,7 +197,7 @@ private:
     NChunkPacker::NPack pack;
     NFileWriter& out;
     quint64 imageStart;
-    std::vector<NSquashFile> files;
+    std::vector<NSquashPackedFile> files;
     std::vector<std::pair<quint64, quint32>> fragments;
     quint32 fragmentCount = 0; // that are full
     std::vector<quint8> pending;
@@ -201,7 +218,7 @@ QList<NPackSlot> NSquashWriter::GetSlots(const QString& suffix) const
     {
         places.push_back({ RUNTIME, NSlotKind::ONE_FILE, { QStringLiteral("runtime"), QStringLiteral("runtime-*") }, true, {}, {} });
     }
-    places.push_back({ METHOD, NSlotKind::CHOICE, {}, false, { QStringLiteral("gzip"), QStringLiteral("xz"), QStringLiteral("zstd"), QStringLiteral("lz4") }, suffix == QLatin1StringView("snap") ? QStringLiteral("xz") : QStringLiteral("gzip") });
+    places.push_back({ METHOD, NSlotKind::CHOICE, {}, false, { QStringLiteral("gzip"), QStringLiteral("xz"), QStringLiteral("zstd"), QStringLiteral("lz4"), QStringLiteral("lzo") }, suffix == QLatin1StringView("snap") ? QStringLiteral("xz") : QStringLiteral("gzip") });
     return places;
 }
 

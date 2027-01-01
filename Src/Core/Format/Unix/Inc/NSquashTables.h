@@ -7,7 +7,7 @@ namespace NoAdZip
 {
 
 // Where the data of a file is in a squashfs image
-struct NSquashFile
+struct NSquashPackedFile
 {
     static constexpr quint32 NO_FRAGMENT = 0xFFFFFFFF;
 
@@ -49,7 +49,7 @@ class NSquashTables final
 {
 public:
     // files: by the index of the node
-    NSquashTables(const NPackTree& tree, const std::vector<NSquashFile>& files, NSquashMetadata& inodes, NSquashMetadata& folders);
+    NSquashTables(const NPackTree& tree, const std::vector<NSquashPackedFile>& files, NSquashMetadata& inodes, NSquashMetadata& folders);
 
     [[nodiscard]] quint64 GetRootInode() const;
 
@@ -68,7 +68,7 @@ private:
     void AddFolder(const NPackNode& node, class NByteBuilder& inode);
     [[nodiscard]] static quint16 GetType(const NPackNode& node);
 
-    const std::vector<NSquashFile>& files;
+    const std::vector<NSquashPackedFile>& files;
     NSquashMetadata& inodes;
     NSquashMetadata& folders;
     std::vector<quint32> numbers;

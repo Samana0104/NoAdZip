@@ -25,6 +25,8 @@ public:
     [[nodiscard]] static QString CleanName(QString name);
     // Many kinds of files start with bytes of their own. Returns "bin" for others.
     [[nodiscard]] static QString GuessSuffix(const NFileReader& file, const NExtent& data);
+    // The same with the first 16 bytes
+    [[nodiscard]] static QString GuessSuffix(const QByteArray& head);
 };
 
 }

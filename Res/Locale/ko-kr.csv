@@ -60,6 +60,7 @@ slot.discHeader,디스크 헤더
 slot.discImage,디스크 이미지
 slot.discSettings,디스크 설정
 slot.diskSize,디스크 크기
+slot.eraseSize,지우기 블록 크기
 slot.extendedHeader,확장 헤더 (extheader.bin)
 slot.files,파일
 slot.game,게임
@@ -84,6 +85,7 @@ slot.music,배경 음악
 slot.overlayImage,겹치는 그림
 slot.overlays,오버레이
 slot.packageName,패키지 이름
+slot.pageSize,페이지 크기
 slot.pictures,그림
 slot.players,플레이어 수
 slot.program,프로그램

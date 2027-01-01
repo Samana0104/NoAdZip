@@ -60,6 +60,7 @@ slot.discHeader,Disc header
 slot.discImage,Disc image
 slot.discSettings,Disc settings
 slot.diskSize,Disk size
+slot.eraseSize,Erase block size
 slot.extendedHeader,Extended header (extheader.bin)
 slot.files,Files
 slot.game,Game
@@ -84,6 +85,7 @@ slot.music,Background music
 slot.overlayImage,Overlay picture
 slot.overlays,Overlays
 slot.packageName,Package name
+slot.pageSize,Page size
 slot.pictures,Pictures
 slot.players,Players
 slot.program,Program

@@ -12,7 +12,8 @@ public:
     NLzoBlock() = delete;
 
     // Returns the size of the unpacked data. Throws DAMAGED if it does not fit in out.
-    [[nodiscard]] static size_t Unpack(std::span<const quint8> packed, std::span<quint8> out);
+    // hasRuns: allows the code for long runs of zeros that the Linux kernel added
+    [[nodiscard]] static size_t Unpack(std::span<const quint8> packed, std::span<quint8> out, bool hasRuns = false);
 };
 
 }

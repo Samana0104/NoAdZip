@@ -12,7 +12,7 @@ class NLzhDecoder final : public NWindowDecoder
 public:
     // windowBits: 12 to 16. size: of the unpacked data
     NLzhDecoder(NInputPtr input, unsigned windowBits, quint64 size);
-    // For ARJ, whose window is not a power of two
+    // For ARJ, whose window is not a power of two, and for firmware
     NLzhDecoder(NInputPtr input, size_t windowSize, size_t offsetSymbols, unsigned offsetCountBits, quint64 size);
 
 protected:
@@ -21,7 +21,7 @@ protected:
 private:
     static constexpr size_t CODE_SYMBOLS = 510;  // 256 bytes and the match lengths 3 to 256
     static constexpr size_t LENGTH_SYMBOLS = 19; // for packing the lengths of the codes
-    static constexpr size_t MAX_OFFSET_SYMBOLS = 17;
+    static constexpr size_t MAX_OFFSET_SYMBOLS = 20;
 
     void ReadBlockHeader();
     void ReadCodeTable();

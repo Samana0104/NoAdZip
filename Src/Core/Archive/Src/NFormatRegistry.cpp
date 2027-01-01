@@ -85,6 +85,8 @@
 #include "NFatWriter.h"
 #include "NFbxFormat.h"
 #include "NFbxWriter.h"
+#include "NFirmwareFormat.h"
+#include "NFirmwareWriter.h"
 #include "NFlacFormat.h"
 #include "NGameCubeFormat.h"
 #include "NGameCubeWriter.h"
@@ -140,12 +142,16 @@
 #include "NOpenGexFormat.h"
 #include "NOpenGexWriter.h"
 #include "NPackageWriter.h"
+#include "NParamFormat.h"
+#include "NParamWriter.h"
 #include "NPartitionFormat.h"
 #include "NPbpFormat.h"
 #include "NPbpWriter.h"
 #include "NPeFormat.h"
 #include "NPlyFormat.h"
 #include "NPlyWriter.h"
+#include "NPsarcFormat.h"
+#include "NPsarcWriter.h"
 #include "NQuakeFormat.h"
 #include "NQuakeModelFormat.h"
 #include "NQuakeModelWriter.h"
@@ -180,6 +186,8 @@
 #include "NTarFormat.h"
 #include "NTarWriter.h"
 #include "NTtaFormat.h"
+#include "NUbiFormat.h"
+#include "NUbiWriter.h"
 #include "NUdfWriter.h"
 #include "NUnityAssetsWriter.h"
 #include "NUnityFormat.h"
@@ -194,6 +202,8 @@
 #include "NValveTextWriter.h"
 #include "NVirtualDiskFormat.h"
 #include "NVirtualDiskWriter.h"
+#include "NVolumeFormat.h"
+#include "NVolumeWriter.h"
 #include "NVoxelFormat.h"
 #include "NVoxelWriter.h"
 #include "NVrmWriter.h"
@@ -247,6 +257,8 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NMediaDescriptorFormat>());
     hub.AddFormat(std::make_unique<NCsoFormat>());
     hub.AddFormat(std::make_unique<NPbpFormat>());
+    hub.AddFormat(std::make_unique<NPsarcFormat>());
+    hub.AddFormat(std::make_unique<NParamFormat>());
     hub.AddFormat(std::make_unique<NXboxDiscFormat>());
     hub.AddFormat(std::make_unique<NCdFormat>());
     hub.AddFormat(std::make_unique<NCdrdaoFormat>());
@@ -330,6 +342,11 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NUueFormat>());
     hub.AddFormat(std::make_unique<NExtFormat>());
     hub.AddFormat(std::make_unique<NCramfsFormat>());
+    hub.AddFormat(std::make_unique<NUbiFormat>());
+    for(const NVolumeKind kind : NVolumeFormat::GetKinds())
+    {
+        hub.AddFormat(std::make_unique<NVolumeFormat>(kind));
+    }
     hub.AddFormat(std::make_unique<NNtfsFormat>());
     hub.AddFormat(std::make_unique<NHfsFormat>());
     hub.AddFormat(std::make_unique<NApfsFormat>());
@@ -340,6 +357,7 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NPeFormat>());
     hub.AddFormat(std::make_unique<NElfFormat>());
     hub.AddFormat(std::make_unique<NMachFormat>());
+    hub.AddFormat(std::make_unique<NFirmwareFormat>()); // looks for its volumes in the whole file
 
     hub.AddWriter(std::make_unique<NZipWriter>());
     hub.AddWriter(std::make_unique<N7zWriter>());
@@ -360,6 +378,7 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NAsarWriter>());
     hub.AddWriter(std::make_unique<NUueWriter>());
     hub.AddWriter(std::make_unique<NIntelHexWriter>());
+    hub.AddWriter(std::make_unique<NFirmwareWriter>());
     hub.AddWriter(std::make_unique<NPackageWriter>());
     hub.AddWriter(std::make_unique<NCrxWriter>());
     hub.AddWriter(std::make_unique<NCompoundWriter>());
@@ -380,6 +399,8 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NMpqWriter>());
     hub.AddWriter(std::make_unique<NNarcWriter>());
     hub.AddWriter(std::make_unique<NPbpWriter>());
+    hub.AddWriter(std::make_unique<NPsarcWriter>());
+    hub.AddWriter(std::make_unique<NParamWriter>());
     hub.AddWriter(std::make_unique<NXboxDiscWriter>());
     hub.AddWriter(std::make_unique<NGameCubeWriter>());
     hub.AddWriter(std::make_unique<NNintendoDsWriter>());
@@ -433,6 +454,11 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NUnityWriter>());
     hub.AddWriter(std::make_unique<NUnityAssetsWriter>());
     hub.AddWriter(std::make_unique<NExtWriter>());
+    hub.AddWriter(std::make_unique<NUbiWriter>());
+    for(const NVolumeKind kind : NVolumeWriter::GetKinds())
+    {
+        hub.AddWriter(std::make_unique<NVolumeWriter>(kind));
+    }
     hub.AddWriter(std::make_unique<NHfsWriter>());
     hub.AddWriter(std::make_unique<NAlembicWriter>());
     hub.AddWriter(std::make_unique<NRhinoWriter>());

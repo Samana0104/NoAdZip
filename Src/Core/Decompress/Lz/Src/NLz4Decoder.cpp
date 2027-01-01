@@ -236,6 +236,10 @@ quint8* NLz4Decoder::DecodeBlock(const quint8* start, quint8* out, const quint8*
         {
             literalCount = readLength(literalCount);
         }
+        if(hasPadding)
+        {
+            literalCount = std::min(literalCount, static_cast<size_t>(outEnd - out));
+        }
         if(literalCount > static_cast<size_t>(dataEnd - data) || literalCount > static_cast<size_t>(outEnd - out))
         {
             ThrowDamaged();
@@ -267,6 +271,10 @@ quint8* NLz4Decoder::DecodeBlock(const quint8* start, quint8* out, const quint8*
             length = readLength(length);
         }
         length += MIN_MATCH;
+        if(hasPadding)
+        {
+            length = std::min(length, static_cast<size_t>(outEnd - out));
+        }
         if(distance == 0 || distance > static_cast<size_t>(out - start) || length > static_cast<size_t>(outEnd - out))
         {
             ThrowDamaged();

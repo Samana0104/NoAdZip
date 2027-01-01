@@ -68,6 +68,13 @@ QString NProgramFile::CleanName(QString name)
 
 QString NProgramFile::GuessSuffix(const NFileReader& file, const NExtent& data)
 {
+    constexpr quint64 HEAD_SIZE = 16;
+    const QString suffix = GuessSuffix(file.Peek(data.offset, std::min(data.size, HEAD_SIZE)));
+    return suffix;
+}
+
+QString NProgramFile::GuessSuffix(const QByteArray& head)
+{
     struct NMagic
     {
         qsizetype offset;
@@ -106,8 +113,6 @@ QString NProgramFile::GuessSuffix(const NFileReader& file, const NExtent& data)
         NMagic{ 0, QByteArrayView("MM\0*", 4), QLatin1StringView("tif") },
         NMagic{ 0, "MZ", QLatin1StringView("exe") },
     };
-    constexpr quint64 HEAD_SIZE = 16;
-    const QByteArray head = file.Peek(data.offset, std::min(data.size, HEAD_SIZE));
     const auto magic = std::ranges::find_if(MAGICS, [&head](const NMagic& candidate)
                                             {
                                                 return head.size() >= candidate.offset && QByteArrayView(head).sliced(candidate.offset).startsWith(candidate.bytes);

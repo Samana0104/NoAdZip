@@ -14,6 +14,7 @@
 #include "NPackedReader.h"
 #include "NPartitionFormat.h"
 #include "NSquashFormat.h"
+#include "NVolumeFormat.h"
 
 namespace NoAdZip
 {
@@ -33,6 +34,12 @@ namespace
     const NPartitionFormat partitions;
     const NFatFormat fat;
     std::vector<const NArchiveFormat*> formats{ &apfs, &hfs, &ntfs, &ext, &squash, &iso };
+    std::vector<std::unique_ptr<NVolumeFormat>> others;
+    for(const NVolumeKind kind : NVolumeFormat::GetKinds())
+    {
+        others.push_back(std::make_unique<NVolumeFormat>(kind));
+        formats.push_back(others.back().get());
+    }
     if(canHavePartitions)
     {
         formats.push_back(&partitions);
@@ -79,21 +86,31 @@ namespace
 
 NArchiveReaderPtr NDiskVolumes::OpenPartitions(const NFileReaderPtr& disk, const std::vector<NPartition>& partitions)
 {
-    auto result = std::make_unique<NNestedReader>();
+    std::vector<NNamedVolume> volumes;
     for(const NPartition& partition : partitions)
     {
         const auto view = std::make_shared<NFileReader>(disk, std::vector<NExtent>{ { partition.offset, partition.size } });
-        const QString name = QStringLiteral("partition-%1").arg(partition.number);
-        NArchiveReaderPtr volume = OpenKnown(view, false);
+        volumes.push_back({ QStringLiteral("partition-%1").arg(partition.number), view });
+    }
+    NArchiveReaderPtr reader = OpenVolumes(volumes);
+    return reader;
+}
+
+NArchiveReaderPtr NDiskVolumes::OpenVolumes(const std::vector<NNamedVolume>& volumes)
+{
+    auto result = std::make_unique<NNestedReader>();
+    for(const NNamedVolume& item : volumes)
+    {
+        NArchiveReaderPtr volume = OpenKnown(item.data, false);
         if(!volume)
         {
-            result->Add(OpenAsFile(view, name + QStringLiteral(".img"), std::nullopt), [](const QString& path)
+            result->Add(OpenAsFile(item.data, item.name + QStringLiteral(".img"), std::nullopt), [](const QString& path)
                         {
                             return path;
                         });
             continue;
         }
-        const QString prefix = partitions.size() > 1 ? name + QLatin1Char('/') : QString();
+        const QString prefix = volumes.size() > 1 ? item.name + QLatin1Char('/') : QString();
         result->Add(std::move(volume), [prefix](const QString& path)
                     {
                         const QString newPath = prefix % path;

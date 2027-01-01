@@ -158,7 +158,7 @@ NArchiveReaderPtr NCramfsFormat::Open(const NFileReaderPtr& file) const
             {
                 name.chop(1);
             }
-            if(name.isEmpty() || name.contains('\0') || name.contains('/') || name.contains('\\') || name == "." || name == ".." ||
+            if(name.isEmpty() || name.contains('\0') || name.contains('/') || name == "." || name == ".." ||
                (length && (pos < start + ROOT_OFFSET + INODE_SIZE || pos >= file->GetSize())))
             {
                 ThrowDamaged();

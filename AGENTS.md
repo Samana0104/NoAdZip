@@ -49,7 +49,7 @@ Docs/                  README 번역본, 지원 형식과 빌드 설명, README 
 | Old | ace, arj, lzh, arc, zoo 등 옛 형식 |
 | Windows, Unix | cab, msi, nsis, wim, chm / ar, cpio, rpm, squashfs, xar |
 | Disk, FileSystem | iso, dmg, 가상 디스크, 파티션 / NTFS, APFS, ext 등 |
-| Program, Database, Document | 실행 파일과 asar, hex / SQLite / 오피스 문서와 hwp |
+| Program, Database, Document | 실행 파일과 asar, hex, 펌웨어 / SQLite / 오피스 문서와 hwp |
 | Model, Sound, Cd | 3D 모델 / 음악 파일 / CD와 음반 이미지 |
 | Game, Console | PC 게임 / 게임기 |
 

@@ -4,6 +4,7 @@
 #include "NNtfsRecord.h"
 #include "NPackLayout.h"
 #include "NPackTree.h"
+#include "NUpperCase.h"
 
 namespace NoAdZip
 {
@@ -75,7 +76,6 @@ private:
     [[nodiscard]] static NBytes MakeLink(const QString& target);
     [[nodiscard]] NBytes MakeName(quint32 number) const;
     [[nodiscard]] NBytes MakeStandard(const NFile& file) const;
-    [[nodiscard]] QString ToUpper(const QString& name) const;
     static void AddIndex(NNtfsRecord& record, const NFile& file, const QString& name);
     void AddSpecialParts(NNtfsRecord& record, quint32 number) const;
     [[nodiscard]] NBytes MakeRecord(quint32 number) const;
@@ -85,13 +85,12 @@ private:
     [[nodiscard]] NBytes MakeBoot() const;
     [[nodiscard]] NBytes MakeSecurity() const;
     [[nodiscard]] static NBytes MakeKinds();
-    [[nodiscard]] static NBytes MakeLetters();
 
     NPackTree tree;
     QString volumeName;
     quint64 wantedSize; // of the volume
     quint64 now;
-    NBytes letters;           // the capital letter of each letter
+    NUpperCase letters;
     std::vector<NFile> files; // by their numbers
     NPlace tableBitmap;
     quint64 recordCount = 0;

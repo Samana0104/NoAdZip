@@ -10,8 +10,8 @@
 | Windows | cab, msu, msi, msp, wim, esd, swm, chm, NSIS 설치 파일(exe) |
 | 리눅스와 맥 | deb, rpm, cpio, ar, squashfs, snap, AppImage, xar, pkg, xip, dmg |
 | 디스크 이미지 | iso, udf, FAT 이미지(img, ima, vfd, st) |
-| 앱과 펌웨어 | Electron ASAR, Intel HEX (hex, ihex, ihx) |
-| 파일 시스템 | ext2, ext3, ext4, CramFS, NTFS, HFS+, APFS |
+| 앱과 펌웨어 | Electron ASAR, Intel HEX (hex, ihex, ihx), UEFI 펌웨어(fd, fv, cap, rom) |
+| 파일 시스템 | ext2, ext3, ext4, XFS, Btrfs, ZFS, F2FS, UFS, EROFS, CramFS, JFFS2, UBIFS(UBI 포함), NTFS, ReFS, exFAT, HFS+, APFS |
 | 백업 | zpaq |
 | 데이터베이스 | SQLite(db, db3, sqlite, sqlite3) |
 | 문서 | hwp, hwpx, doc, xls, ppt(와 dot, xlt, pps, pot), docx, xlsx, pptx, rtf |
@@ -23,7 +23,7 @@
 | 파티션 | MBR, GPT, 위 파티션 표를 쓰는 WIC 이미지 |
 | 가상 디스크 | Android Sparse, VHD, VDI, QCOW2, VMDK |
 | PC 게임 | pak(Quake, Unreal Engine), wad(Doom, Quake, Half-Life), pk3, vpk, gma, bsa, ba2, mpq(w3x, scx 등), Unity(assets, bundle, unity3d), pck(Godot), rpa(Ren'Py), xp3(KiriKiri), rgssad, rgss2a, rgss3a(RPG Maker) |
-| 게임기 | nds, dsi, narc, 3ds(cci), cia, cxi, 3dsx, GameCube(gcm, iso, rvz, wia, gcz, ciso), PlayStation과 Dreamcast(bin/cue, gdi, chd), PSP(cso, zso, pbp), Xbox와 Xbox 360(xiso) |
+| 게임기 | nds, dsi, narc, 3ds(cci), cia, cxi, 3dsx, GameCube(gcm, iso, rvz, wia, gcz, ciso), PlayStation과 Dreamcast(bin/cue, gdi, chd), PSP(cso, zso, pbp), PlayStation 3와 4(psarc), PS Vita(vpk), param.sfo, Xbox와 Xbox 360(xiso) |
 | 옛 형식 | ace, arj, lzh, arc, pak, zoo, sqz, sq, lzx(아미가), uue |
 
 자동 풀림 파일(zip, 7z, rar 등), 분할 압축, 암호(zip의 AES와 ZipCrypto, 7z, rar, alz, egg, ace, arj, arc, dmg, APFS, zpaq, Unreal Engine의 pak, 워드·엑셀·파워포인트 문서)도 지원한다.
@@ -41,13 +41,13 @@
 | zip으로 된 것 | jar, war, ear, apk, aar, ipa, xpi, crx, nupkg, whl, vsix, appx, msix, docx, xlsx, pptx 계열, odt, ods, odp, odg, hwpx, epub, cbz, kmz, pk3, pk4, xps |
 | Windows | cab, msu, msi, chm, wim, swm, esd, lib |
 | 리눅스와 맥 | deb, rpm, cpio, ar, a, squashfs, snap, AppImage, CramFS, xar, pkg, dmg |
-| 디스크와 파일 시스템 | iso, udf, FAT 이미지(img, ima, vfd, st), ext2(ext3, ext4로도 연결됨), HFSX, NTFS, APFS, MBR, GPT, wic, VHD, VDI, QCOW2, VMDK, Android Sparse |
-| 문서와 데이터 | doc, xls, ppt, hwp, max(푼 streams 폴더로 다시 만들기), rtf(글과 그림), SQLite(CSV로), Electron ASAR, Intel HEX, uue |
+| 디스크와 파일 시스템 | iso, udf, FAT 이미지(img, ima, vfd, st), ext2(ext3, ext4로도 연결됨), XFS, Btrfs, ZFS, F2FS, UFS, EROFS, JFFS2, UBIFS, UBI, exFAT, HFSX, NTFS, APFS, MBR, GPT, wic, VHD, VDI, QCOW2, VMDK, Android Sparse |
+| 문서와 데이터 | doc, xls, ppt, hwp, max(푼 streams 폴더로 다시 만들기), rtf(글과 그림), SQLite(CSV로), Electron ASAR, Intel HEX, UEFI 펌웨어(fd, fv, cap), uue |
 | 3D 모델(OBJ와 텍스처로) | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, abc, dae, zae, 3ds, prj, stl, ply, 3mf, amf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl, md2, md3, off, x3d, x3dv, wrl, ac, ase, b3d, smd, iqm, dxf, mesh, mesh.xml, irrmesh, ogex |
 | 음악(압축하지 않음) | wav, rf64, w64, aiff, aifc, au, caf, dsf, dff |
 | 음반 이미지 | cue, toc, nrg, ccd, mds, cdi, gdi, chd |
 | PC 게임 | pak(Quake, Unreal Engine), wad, vpk, gma, bsa, ba2, mpq(w3x, scx 등), pck, rpa, rgssad, rgss2a, rgss3a, xp3, Unity(assets, bundle, unity3d) |
-| 게임기 | nds, dsi, narc, cci, cia, cxi, cfa, 3dsx, gcm, rvz, wia, gcz, ciso, cso, zso, pbp, xiso |
+| 게임기 | nds, dsi, narc, cci, cia, cxi, cfa, 3dsx, gcm, rvz, wia, gcz, ciso, cso, zso, pbp, psarc, PS Vita의 vpk, param.sfo(CSV로), xiso |
 | 옛 형식 | lzh, arj, zoo, arc, ark, sq, ace, sqz, lzx(아미가) |
 
 암호는 zip, zipx, 7z, egg, zpaq(AES-256)와 alz(ZipCrypto)에 걸 수 있다.
@@ -58,6 +58,7 @@
 - 압축하지 않고 저장만 하는 것: ace, sqz, lzx(아미가). cab과 msi는 MSZIP으로만, esd는 LZMS가 아니라 wim과 같은 LZX로 압축한다.
 - 만들 수 없는 것: rar(라이선스가 허락하지 않음), xip(애플의 서명이 필요함)
 - 만들 이유가 없는 것: 실행 파일(exe, dll, ELF, Mach-O)은 컴파일러가 만든다. msp는 두 설치 파일의 차이라서 넣을 파일이 없다.
+- ReFS는 구조가 공개되지 않아서 읽기만 한다. 만든 것이 맞는지 확인할 방법이 없다.
 
 만들 때의 제한:
 
@@ -71,6 +72,10 @@
 - 음반 이미지는 CD 음질(44.1 kHz, 16비트, 스테레오)의 곡이나 데이터 트랙으로 만든다.
 - 게임기용 파일에는 서명과 암호화를 하지 않아서, 개조하지 않은 게임기에서는 실행되지 않는다.
 - mdf와 bin은 mds와 cue를 만들 때 함께 생긴다.
+- 파일 시스템의 이미지는 넣은 파일에 맞는 크기로 만든다. 디스크 크기를 정하면 나머지는 빈 공간이 된다. Btrfs, ZFS, UBIFS, JFFS2, EROFS는 압축 방식을 고를 수 있다.
+- JFFS2, UBIFS, UBI는 쓸 플래시 메모리의 지우기 블록과 페이지 크기를 맞춰야 연결된다.
+- exFAT에는 링크를 넣을 수 없고, 대소문자만 다른 이름이 한 폴더에 있으면 만들지 않는다.
+- UEFI 펌웨어는 푼 폴더를 고쳐서 다시 만들거나, efi 파일들로 새 볼륨을 만든다. volume.csv가 있으면 순서와 자리를 그대로 지킨다. 부팅 초기에 도는 코드는 주소가 정해져 있어서, 그 앞의 크기가 바뀌면 실행되지 않는다. 제조사의 서명도 다시 만들 수 없으니 실제 메인보드에 바로 쓰지 않는 것이 좋다.
 
 ## 이미지와 패키지 읽기 범위
 
@@ -111,5 +116,9 @@
   - CD: 목록 파일(cue, gdi, ccd, mds)이 옆에 있으면 bin, img, mdf만 열어도 트랙을 나눈다. 음악 트랙은 wav가 되고, 이미지에 곡 제목(CD-TEXT)이 있으면 파일 이름에 넣는다. 곡 앞의 쉬는 시간은 넣지 않는다. 암호화된 mdx는 지원하지 않는다. PlayStation의 XA 소리와 영상 파일은 2352바이트 섹터 그대로 꺼낸다.
   - chd는 버전 5만 지원하고, 부모 파일이 따로 있는 chd는 지원하지 않는다.
 - EXT 볼륨에서 직접·간접 블록과 extent를 읽는다. 정상 종료되지 않은 볼륨은 저널의 변경 내용까지 반영해서 읽고, 원본 파일은 바꾸지 않는다. 암호화, 인라인 데이터, bigalloc, 빠른 커밋(fast commit) 저널은 지원하지 않는다. CramFS는 리틀 엔디언, 4 KiB 페이지, 표준 블록 포인터만 지원한다.
+- Btrfs는 서브볼륨과 압축(zlib, lzo, zstd)을, ZFS는 모든 데이터세트와 압축(lz4, gzip, zstd, lzjb, zle)을 읽는다. 디스크 하나나 미러로 된 것만 지원하고, 여러 디스크에 나뉜 것(RAID)과 암호화된 것은 읽지 못한다. 저널에만 있는 XFS의 변경은 반영하지 않는다.
+- EROFS는 압축(lz4, lzma, deflate, zstd)된 것도 읽는다. F2FS와 UBIFS의 암호화된 파일은 읽지 못한다. ReFS는 3.x 버전(Windows 10 이후)을 읽는다.
+- UEFI 펌웨어는 볼륨 안의 드라이버와 프로그램을 이름대로 꺼낸다. 압축(LZMA, Tiano, EFI, Brotli, gzip)된 구역도 푼다. 인텔 메인보드의 전체 덤프는 영역(BIOS, ME 등)별로 나누고, ME 영역 안은 풀지 않는다.
+- psarc는 zlib과 lzma로 압축된 것을 읽는다. 암호화된 것은 읽지 못한다.
 - 파티션이 있는 이미지(512바이트 섹터의 MBR과 GPT, 논리 파티션 포함)는 partition-번호 폴더에 파티션별 파일을 보여준다. 모르는 파일 시스템은 partition-번호.img로 꺼낸다.
 - 가상 디스크와 Android Sparse v1은 안의 파일을 보여준다. 모르는 파일 시스템이면 .raw 한 개로 풀며, 이때 출력 폴더에 가상 용량만큼 여유 공간이 필요하다. VHD 고정·동적, VDI 1.1, QCOW2 v2·v3, VMDK monolithicSparse의 독립형 기본 이미지를 지원한다. 부모 이미지, 암호화, 압축 클러스터, VHDX는 지원하지 않는다. 최대 2 TiB이며 블록 수와 조각 수도 제한한다.

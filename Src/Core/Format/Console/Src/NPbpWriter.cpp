@@ -3,6 +3,7 @@
 #include "NByteBuilder.h"
 #include "NPackField.h"
 #include "NPackLayout.h"
+#include "NParamTable.h"
 
 namespace NoAdZip
 {
@@ -26,64 +27,19 @@ constexpr std::array PARTS{
 // What the menu of the console shows, as programs that are not from the shop have it
 [[nodiscard]] NPackItem MakeInfo(const QString& title)
 {
-    constexpr quint32 MAGIC = 0x46535000;
-    constexpr quint32 VERSION = 0x101;
-    constexpr quint32 HEADER_SIZE = 20;
-    constexpr quint32 ITEM_SIZE = 16;
-    constexpr quint16 IS_TEXT = 0x0204;
-    constexpr quint16 IS_NUMBER = 0x0404;
-    constexpr size_t ALIGNMENT = 4;
     constexpr qsizetype MAX_TITLE_SIZE = 127;
     constexpr quint32 ALL_REGIONS = 0x8000;
-    struct NField
-    {
-        QByteArray name;
-        QByteArray text;
-        quint32 number;
-    };
-    const std::array fields{
-        NField{ "BOOTABLE", {}, 1 }, NField{ "CATEGORY", "MG", 0 }, NField{ "DISC_ID", "UCJS10041", 0 }, NField{ "DISC_VERSION", "1.00", 0 },
-        NField{ "PARENTAL_LEVEL", {}, 1 }, NField{ "PSP_SYSTEM_VER", "1.00", 0 }, NField{ "REGION", {}, ALL_REGIONS }, NField{ "TITLE", title.toUtf8().left(MAX_TITLE_SIZE), 0 }
-    };
-    NByteBuilder items;
-    NByteBuilder names;
-    NByteBuilder values;
-    for(const NField& field : fields)
-    {
-        const bool isText = !field.text.isEmpty();
-        const quint32 size = isText ? static_cast<quint32>(field.text.size() + 1) : static_cast<quint32>(sizeof(quint32));
-        const quint32 start = static_cast<quint32>(values.GetBytes().size());
-        items.AddLe(static_cast<quint16>(names.GetBytes().size()));
-        items.AddLe(isText ? IS_TEXT : IS_NUMBER);
-        names.AddBytes(field.name);
-        names.AddU8(0);
-        if(isText)
-        {
-            values.AddBytes(field.text);
-            values.AddU8(0);
-        }
-        else
-        {
-            values.AddLe(field.number);
-        }
-        values.Pad(ALIGNMENT);
-        items.AddLe(size);
-        items.AddLe(static_cast<quint32>(values.GetBytes().size()) - start);
-        items.AddLe(start);
-    }
-    names.Pad(ALIGNMENT);
-    const quint32 namesStart = HEADER_SIZE + static_cast<quint32>(fields.size()) * ITEM_SIZE;
-    NByteBuilder info;
-    info.AddLe(MAGIC);
-    info.AddLe(VERSION);
-    info.AddLe(namesStart);
-    info.AddLe(namesStart + static_cast<quint32>(names.GetBytes().size()));
-    info.AddLe(static_cast<quint32>(fields.size()));
-    info.AddBytes(items.GetBytes());
-    info.AddBytes(names.GetBytes());
-    info.AddBytes(values.GetBytes());
-    const std::vector<quint8>& bytes = info.GetBytes();
-    return NPackItem::Make(QStringLiteral("PARAM.SFO"), QByteArray(reinterpret_cast<const char*>(bytes.data()), static_cast<qsizetype>(bytes.size())));
+    using NKind = NParamTable::NKind;
+    const NParamTable table({ { "BOOTABLE", NKind::NUMBER, {}, 1, 0 },
+                              { "CATEGORY", NKind::TEXT, "MG", 0, 0 },
+                              { "DISC_ID", NKind::TEXT, "UCJS10041", 0, 0 },
+                              { "DISC_VERSION", NKind::TEXT, "1.00", 0, 0 },
+                              { "PARENTAL_LEVEL", NKind::NUMBER, {}, 1, 0 },
+                              { "PSP_SYSTEM_VER", NKind::TEXT, "1.00", 0, 0 },
+                              { "REGION", NKind::NUMBER, {}, ALL_REGIONS, 0 },
+                              { "TITLE", NKind::TEXT, title.toUtf8().left(MAX_TITLE_SIZE), 0, 0 } });
+    const NPackItem info = NPackItem::Make(QStringLiteral("PARAM.SFO"), table.MakeFile());
+    return info;
 }
 
 }

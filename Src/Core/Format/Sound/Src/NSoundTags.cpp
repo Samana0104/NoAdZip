@@ -101,17 +101,6 @@ enum NTextKind
     return name;
 }
 
-[[nodiscard]] QString FormatTime(double seconds)
-{
-    constexpr qint64 SECOND = 1000;
-    constexpr qint64 MINUTE = 60 * SECOND;
-    constexpr qint64 HOUR = 60 * MINUTE;
-    constexpr double MAX_SECONDS = 1e9;
-    const qint64 time = static_cast<qint64>(std::clamp(seconds, 0.0, MAX_SECONDS) * SECOND);
-    const QString text = QStringLiteral("%1:%2:%3.%4").arg(time / HOUR, 2, 10, QLatin1Char('0')).arg(time % HOUR / MINUTE, 2, 10, QLatin1Char('0')).arg(time % MINUTE / SECOND, 2, 10, QLatin1Char('0')).arg(time % SECOND, 3, 10, QLatin1Char('0'));
-    return text;
-}
-
 // The usual form of words with times: [01:23.45]
 [[nodiscard]] QString FormatLyricsTime(quint32 milliseconds)
 {
@@ -291,8 +280,9 @@ void NSoundTags::ReadApe(const QByteArray& data)
             if(name.startsWith(QLatin1StringView("COVER ART")))
             {
                 constexpr quint32 FRONT = 3;
-                constexpr quint32 BACK = 4;
-                AddPicture(value.mid(end + 1), name.contains(QLatin1StringView("BACK")) ? BACK : FRONT);
+                static const QRegularExpression KIND(QStringLiteral("\\((\\w+)"));
+                const quint32 kind = GetPictureKind(KIND.match(name).captured(1));
+                AddPicture(value.mid(end + 1), kind == 0 ? FRONT : kind);
             }
             continue;
         }
@@ -556,6 +546,17 @@ const QString& NSoundTags::GetLyrics() const
 void NSoundTags::ClearPictures()
 {
     this->pictures.clear();
+}
+
+QString NSoundTags::FormatTime(double seconds)
+{
+    constexpr qint64 SECOND = 1000;
+    constexpr qint64 MINUTE = 60 * SECOND;
+    constexpr qint64 HOUR = 60 * MINUTE;
+    constexpr double MAX_SECONDS = 1e9;
+    const qint64 time = static_cast<qint64>(std::clamp(seconds, 0.0, MAX_SECONDS) * SECOND);
+    const QString text = QStringLiteral("%1:%2:%3.%4").arg(time / HOUR, 2, 10, QLatin1Char('0')).arg(time % HOUR / MINUTE, 2, 10, QLatin1Char('0')).arg(time % MINUTE / SECOND, 2, 10, QLatin1Char('0')).arg(time % SECOND, 3, 10, QLatin1Char('0'));
+    return text;
 }
 
 QString NSoundTags::GetPictureName(quint32 kind)

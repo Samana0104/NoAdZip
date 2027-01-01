@@ -277,10 +277,15 @@ NAlacBlock::NConfig NAlacBlock::ReadConfig(QByteArrayView data)
     return config;
 }
 
+std::span<const quint8> NAlacBlock::GetOrder(unsigned channels)
+{
+    // For each number of channels: where a channel of the packet goes
+    static constexpr std::array<std::array<quint8, MAX_CHANNELS>, MAX_CHANNELS> ORDERS{ { { 0 }, { 0, 1 }, { 2, 0, 1 }, { 2, 0, 1, 3 }, { 2, 0, 1, 3, 4 }, { 2, 0, 1, 4, 5, 3 }, { 2, 0, 1, 4, 5, 6, 3 }, { 2, 6, 7, 0, 1, 4, 5, 3 } } };
+    return std::span(ORDERS[channels - 1]).first(channels);
+}
+
 void NAlacBlock::Unpack(const QByteArray& packet, const NConfig& config, NSampleSource::NSamples& out)
 {
-    // The elements start with the center. For each number of channels: where a channel of the packet goes
-    static constexpr std::array<std::array<quint8, MAX_CHANNELS>, MAX_CHANNELS> ORDERS{ { { 0 }, { 0, 1 }, { 2, 0, 1 }, { 2, 0, 1, 3 }, { 2, 0, 1, 3, 4 }, { 2, 0, 1, 4, 5, 3 }, { 2, 0, 1, 4, 5, 6, 3 }, { 2, 6, 7, 0, 1, 4, 5, 3 } } };
     enum NElement
     {
         SINGLE = 0,
@@ -319,6 +324,7 @@ void NAlacBlock::Unpack(const QByteArray& packet, const NConfig& config, NSample
             ThrowDamaged();
         }
     }
+    const std::span<const quint8> order = GetOrder(config.channels);
     const size_t count = channels[0].size();
     const size_t start = out.size();
     out.resize(start + count * config.channels);
@@ -328,7 +334,7 @@ void NAlacBlock::Unpack(const QByteArray& packet, const NConfig& config, NSample
         {
             ThrowDamaged();
         }
-        const size_t place = ORDERS[config.channels - 1][channel];
+        const size_t place = order[channel];
         for(size_t index = 0; index < count; index++)
         {
             out[start + index * config.channels + place] = channels[channel][index];

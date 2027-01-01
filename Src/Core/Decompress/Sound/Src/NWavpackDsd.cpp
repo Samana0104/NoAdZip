@@ -2,6 +2,7 @@
 
 #include "NArchiveError.h"
 #include "NByteParser.h"
+#include "NWavpackBitFilter.h"
 
 namespace NoAdZip
 {
@@ -155,130 +156,31 @@ void UnpackBytes(NByteParser& parser, size_t channelCount, NSamples& samples)
     }
 }
 
-// Single bits. Filters guess the next one.
-class NBitFilter final
-{
-public:
-    static constexpr int PRECISION = 20;
-
-    explicit NBitFilter(NByteParser& parser)
-    {
-        for(qint32* const filter : { &this->fast, &this->first, &this->second, &this->third, &this->slow })
-        {
-            *filter = static_cast<qint32>(parser.ReadU8()) << (PRECISION - 8);
-        }
-        this->factor = static_cast<qint16>(parser.ReadLe16());
-        UpdateGuess();
-    }
-
-    [[nodiscard]] size_t GetIndex() const
-    {
-        constexpr int INDEX_SHIFT = 8;
-        return static_cast<size_t>(this->guess >> INDEX_SHIFT) & 0xFF;
-    }
-
-    void Add(bool isOne)
-    {
-        constexpr qint32 ONE = 1 << PRECISION;
-        const qint32 mask = isOne ? -1 : 0;
-        const qint32 target = isOne ? ONE : 0;
-        this->byte = this->byte << 1 | (isOne ? 1 : 0);
-        // The factor changes if the slope would have changed the guess.
-        const qint32 after = this->guess + this->slope * 8;
-        const bool isChanged = ((after ^ (after - this->slope * 16)) < 0);
-        if(isChanged)
-        {
-            this->factor += (after ^ mask) < 0 ? -1 : 1;
-        }
-        this->fast += (target - this->fast) >> 6;
-        this->first += (target - this->first) >> 4;
-        this->second += (this->first - this->second) >> 4;
-        this->third += (this->second - this->third) >> 4;
-        const qint32 step = (this->third - this->slow) >> 4;
-        this->slow += step;
-        this->slope += (step - this->slope) >> 3;
-        UpdateGuess();
-    }
-
-    // Returns the last 8 bits.
-    [[nodiscard]] qint32 TakeByte()
-    {
-        this->factor -= (this->factor + 512) >> 10;
-        UpdateGuess();
-        return static_cast<qint32>(this->byte & 0xFF);
-    }
-
-private:
-    void UpdateGuess()
-    {
-        this->guess = this->fast - this->slow + static_cast<qint32>((qint64{ this->slope } * this->factor) >> 2);
-    }
-
-    qint32 fast = 0;
-    qint32 first = 0;
-    qint32 second = 0;
-    qint32 third = 0;
-    qint32 slow = 0;
-    qint32 slope = 0;
-    qint32 factor = 0;
-    qint32 guess = 0;
-    quint32 byte = 0;
-};
-
-// How likely a one is, for each guess of the filters
-[[nodiscard]] std::array<qint32, 256> MakeChances(quint8 startRate, quint8 rateStep)
-{
-    constexpr qint32 START = 0x808000;
-    constexpr qint32 DOWN = 0x00010000;
-    constexpr qint32 WHOLE = 0x100FFFF;
-    std::array<qint32, 256> chances{};
-    qint32 value = START;
-    int rate = startRate << 8;
-    const auto lower = [&value](int count)
-    {
-        for(; count > 0; count--)
-        {
-            value += (DOWN - value) >> 8;
-        }
-    };
-    lower((rate + 128) >> 8);
-    for(size_t index = 0; index < chances.size() / 2; index++)
-    {
-        chances[index] = value;
-        chances[chances.size() - 1 - index] = WHOLE - value;
-        if(value > DOWN)
-        {
-            constexpr int MAX_RATE = 1 << 20; // the value does not change any more
-            rate = std::min(rate + ((rate * rateStep + 128) >> 8), MAX_RATE);
-            lower((rate + 64) >> 7);
-        }
-    }
-    return chances;
-}
-
 void UnpackBits(NByteParser& parser, size_t channelCount, NSamples& samples)
 {
-    constexpr qint32 UP = 0x010000FE;
-    constexpr qint32 DOWN = 0x00010000;
-    constexpr quint8 KNOWN_STEP = 20;
     const quint8 startRate = parser.ReadU8();
-    const quint8 rateStep = parser.ReadU8();
-    if(rateStep != KNOWN_STEP)
+    if(parser.ReadU8() != NWavpackBitChances::RATE_STEP)
     {
         ThrowDamaged();
     }
-    std::array<qint32, 256> chances = MakeChances(startRate, rateStep);
-    std::vector<NBitFilter> filters;
+    std::array<qint32, 256> chances = NWavpackBitChances::Make(startRate);
+    std::vector<NWavpackBitFilter> filters;
     for(size_t channel = 0; channel < channelCount; channel++)
     {
-        filters.emplace_back(parser);
+        std::array<quint8, 5> start{};
+        std::ranges::generate(start, [&parser]
+                              {
+                                  const quint8 level = parser.ReadU8();
+                                  return level;
+                              });
+        filters.emplace_back(start, static_cast<qint16>(parser.ReadLe16()));
     }
     NRange range(parser);
     for(size_t index = 0; index < samples.size(); index += channelCount)
     {
         for(int bit = 0; bit < 8; bit++)
         {
-            for(NBitFilter& filter : filters)
+            for(NWavpackBitFilter& filter : filters)
             {
                 qint32& chance = chances[filter.GetIndex()];
                 const quint32 split = (range.GetSize() >> 8) * static_cast<quint32>(chance >> 16);
@@ -291,7 +193,7 @@ void UnpackBits(NByteParser& parser, size_t channelCount, NSamples& samples)
                 {
                     range.Narrow(split + 1, range.GetSize());
                 }
-                chance += ((isOne ? UP : DOWN) - chance) >> 8;
+                NWavpackBitChances::Update(chance, isOne);
                 filter.Add(isOne);
             }
         }

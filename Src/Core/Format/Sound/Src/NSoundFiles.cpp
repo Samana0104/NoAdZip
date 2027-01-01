@@ -4,6 +4,7 @@
 #include "NByteBuilder.h"
 #include "NCueSheet.h"
 #include "NProgramFile.h"
+#include "NSoundSpeakers.h"
 
 namespace NoAdZip
 {
@@ -65,16 +66,9 @@ private:
     quint64 position = 0; // in the text and the piece of the current part
 };
 
-[[nodiscard]] quint32 GetSpeakers(const NSoundFormat& format)
-{
-    static constexpr std::array<quint32, 9> USUAL{ 0, 0x4, 0x3, 0x7, 0x33, 0x37, 0x3F, 0x13F, 0x63F };
-    const quint32 usual = format.channels < USUAL.size() ? USUAL[format.channels] : 0;
-    return format.speakers == 0 ? usual : format.speakers;
 }
 
-}
-
-QByteArray NSoundFiles::MakeWavHead(const NSoundFormat& format, quint64 size)
+QByteArray NSoundFiles::MakeWavHead(const NSoundFormat& format, quint64 size, bool isOld)
 {
     constexpr quint16 WHOLE_NUMBERS = 1;
     constexpr quint16 FLOATS = 3;
@@ -88,7 +82,7 @@ QByteArray NSoundFiles::MakeWavHead(const NSoundFormat& format, quint64 size)
     constexpr quint32 CHUNK_HEAD_SIZE = 8;
     const unsigned storedBits = format.GetSampleSize() * 8;
     const quint16 kind = format.isFloat ? FLOATS : WHOLE_NUMBERS;
-    const bool isLong = format.channels > 2 || (!format.isFloat && format.bits > MAX_OLD_BITS) || storedBits != format.bits;
+    const bool isLong = !isOld && (format.channels > 2 || (!format.isFloat && format.bits > MAX_OLD_BITS) || storedBits != format.bits);
     const quint32 formatSize = isLong ? LONG_SIZE : SHORT_SIZE;
     const quint64 padding = size % 2;
     const quint64 restSize = 4 + CHUNK_HEAD_SIZE + formatSize + CHUNK_HEAD_SIZE + size + padding;
@@ -118,7 +112,7 @@ QByteArray NSoundFiles::MakeWavHead(const NSoundFormat& format, quint64 size)
     {
         head.AddLe(EXTRA_SIZE);
         head.AddLe(static_cast<quint16>(format.bits));
-        head.AddLe(GetSpeakers(format));
+        head.AddLe(NSoundSpeakers::Get(format));
         head.AddLe(kind);
         head.AddBytes(QByteArray::fromHex("000000001000800000aa00389b71"));
     }

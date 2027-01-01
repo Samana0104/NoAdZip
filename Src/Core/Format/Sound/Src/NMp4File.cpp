@@ -13,6 +13,13 @@ namespace
 constexpr quint64 BOX_HEAD_SIZE = 8;
 constexpr quint64 FLAGS_SIZE = 4; // version and flags at the start of most boxes
 
+// Skips the flags, and when something was made and changed.
+void SkipDates(NByteParser& parser)
+{
+    const bool isLong = parser.ReadU8() != 0;
+    parser.Skip(FLAGS_SIZE - 1 + (isLong ? 2 * sizeof(quint64) : 2 * sizeof(quint32)));
+}
+
 }
 
 std::vector<NMp4File::NBox> NMp4File::ReadBoxes(const QByteArray& data)
@@ -79,7 +86,15 @@ NMp4File::NMp4File(const NFileReader& file)
         }
         pos += size;
     }
-    for(const NBox& box : ReadBoxes(table))
+    const std::vector<NBox> boxes = ReadBoxes(table);
+    const QByteArray movieHead = Find(boxes, "mvhd");
+    if(!movieHead.isEmpty())
+    {
+        NByteParser parser(movieHead);
+        SkipDates(parser);
+        this->timeScale = std::max(parser.ReadBe32(), 1U);
+    }
+    for(const NBox& box : boxes)
     {
         if(box.kind == "trak")
         {
@@ -115,13 +130,8 @@ void NMp4File::ReadTrack(const QByteArray& data)
 {
     NTrack track;
     const std::vector<NBox> boxes = ReadBoxes(data);
-    const auto skipDates = [](NByteParser& parser)
-    {
-        const bool isLong = parser.ReadU8() != 0;
-        parser.Skip(FLAGS_SIZE - 1 + (isLong ? 2 * sizeof(quint64) : 2 * sizeof(quint32)));
-    };
     NByteParser head(Find(boxes, "tkhd"));
-    skipDates(head);
+    SkipDates(head);
     track.number = head.ReadBe32();
     NByteParser links(Find(ReadBoxes(Find(boxes, "tref")), "chap"));
     while(links.GetLeft() >= sizeof(quint32))
@@ -130,7 +140,7 @@ void NMp4File::ReadTrack(const QByteArray& data)
     }
     const std::vector<NBox> media = ReadBoxes(Find(boxes, "mdia"));
     NByteParser mediaHead(Find(media, "mdhd"));
-    skipDates(mediaHead);
+    SkipDates(mediaHead);
     track.timeScale = std::max(mediaHead.ReadBe32(), 1U);
     track.kind = Find(media, "hdlr").mid(8, 4);
     const std::vector<NBox> tables = ReadBoxes(Find(ReadBoxes(Find(media, "minf")), "stbl"));
@@ -138,8 +148,36 @@ void NMp4File::ReadTrack(const QByteArray& data)
     if(track.kind == "soun" || track.kind == "text")
     {
         ReadSamples(tables, track);
+        ReadEdits(Find(ReadBoxes(Find(boxes, "edts")), "elst"), track);
     }
     this->tracks.push_back(std::move(track));
+}
+
+// Only understands a single piece, which cuts off what encoders add at both ends.
+void NMp4File::ReadEdits(const QByteArray& data, NTrack& track) const
+{
+    constexpr quint64 ITEM_SIZE = 12;
+    constexpr quint64 LONG_ITEM_SIZE = 20;
+    NByteParser parser(data);
+    if(data.isEmpty())
+    {
+        return;
+    }
+    const bool isLong = parser.ReadU8() != 0;
+    parser.Skip(FLAGS_SIZE - 1);
+    const quint32 count = parser.ReadBe32();
+    if(count != 1 || parser.GetLeft() < (isLong ? LONG_ITEM_SIZE : ITEM_SIZE))
+    {
+        return;
+    }
+    const quint64 length = isLong ? parser.ReadBe64() : parser.ReadBe32();
+    const qint64 start = isLong ? static_cast<qint64>(parser.ReadBe64()) : static_cast<qint32>(parser.ReadBe32());
+    if(start >= 0)
+    {
+        track.skip = static_cast<quint64>(start);
+        // Files that are made for streaming do not know how long they are.
+        track.length = length == 0 ? std::nullopt : std::optional(static_cast<quint64>(std::llround(static_cast<double>(length) * track.timeScale / this->timeScale)));
+    }
 }
 
 void NMp4File::ReadCodec(const QByteArray& data, NTrack& track)

@@ -26,6 +26,8 @@ public:
 
     // Reads the settings that the file stores. Throws DAMAGED.
     [[nodiscard]] static NConfig ReadConfig(QByteArrayView data);
+    // The places of the channels in a WAV file, in the order in which packets store them. Packets start with the center.
+    [[nodiscard]] static std::span<const quint8> GetOrder(unsigned channels);
     // Appends the samples of one packet, in the order of the channels that WAV files use. Throws DAMAGED.
     static void Unpack(const QByteArray& packet, const NConfig& config, NSampleSource::NSamples& out);
 };

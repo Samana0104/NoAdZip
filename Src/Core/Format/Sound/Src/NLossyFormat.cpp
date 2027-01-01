@@ -191,7 +191,7 @@ private:
 
 QStringList NLossyFormat::GetSuffixes() const
 {
-    return { QStringLiteral("mp3"), QStringLiteral("aac"), QStringLiteral("mpc"), QStringLiteral("wma"), QStringLiteral("tak"), QStringLiteral("ofr") };
+    return { QStringLiteral("mpc"), QStringLiteral("wma"), QStringLiteral("tak"), QStringLiteral("ofr") };
 }
 
 bool NLossyFormat::IsMatch(const NFileReader& file) const

@@ -141,7 +141,7 @@ QList<NPackSlot> NSoundInput::GetSlots()
 QStringList NSoundInput::GetPatterns()
 {
     QStringList patterns;
-    for(const char* const suffix : { "wav", "rf64", "w64", "aiff", "aif", "aifc", "au", "snd", "caf", "flac", "ape", "wv", "tta", "m4a", "shn", "dsf", "dff" })
+    for(const char* const suffix : { "wav", "rf64", "w64", "aiff", "aif", "aifc", "au", "snd", "caf", "flac", "ape", "wv", "tta", "m4a", "shn", "dsf", "dff", "mp3", "mp2", "mp1", "aac", "ogg", "oga", "opus" })
     {
         patterns.push_back(QStringLiteral("*.") + QLatin1StringView(suffix));
     }
@@ -371,6 +371,11 @@ NSourcePtr NSoundInput::Open() const
     }
     NSourcePtr source = std::make_unique<NJoinedSound>(std::move(joined), this->input.GetMonitor());
     return source;
+}
+
+bool NSoundInput::HasDsd() const
+{
+    return this->dsd.has_value();
 }
 
 const NDsdSound& NSoundInput::GetDsd() const

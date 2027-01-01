@@ -5,6 +5,7 @@
 #include "NArchiveError.h"
 #include "NCrc32.h"
 #include "NFuzzMode.h"
+#include "NMonkeyFilters.h"
 #include "NMonkeyNumbers.h"
 
 namespace NoAdZip
@@ -13,7 +14,6 @@ namespace NoAdZip
 namespace
 {
 
-constexpr int LEVEL_STEP = 1000;
 constexpr int FAST = 1000;
 constexpr int HIGH = 3000;
 constexpr int EXTRA_HIGH = 4000;
@@ -51,208 +51,11 @@ using NNumbers = std::vector<qint32>;
     return Multiply(number, 31) >> 5;
 }
 
-[[nodiscard]] int GetSign(qint64 number)
-{
-    return (number > 0) - (number < 0);
-}
-
 // Zero counts as positive.
 [[nodiscard]] int GetSide(qint64 number)
 {
     return number < 0 ? -1 : 1;
 }
-
-// A long filter whose factors move by small steps. The slow levels use up to three of them.
-class NLongFilter final
-{
-public:
-    NLongFilter(size_t order, unsigned shift, bool isNew, bool hasWideRounding)
-        : order(order)
-        , shift(shift)
-        , isNew(isNew)
-        , hasWideRounding(hasWideRounding)
-        , factors(order)
-        , past(order + BUFFER_SIZE)
-        , steps(order + BUFFER_SIZE)
-        , position(order)
-    {
-    }
-
-    void Process(NNumbers& numbers)
-    {
-        for(qint32& number : numbers)
-        {
-            number = ProcessOne(number);
-        }
-    }
-
-private:
-    static constexpr size_t BUFFER_SIZE = 4096;
-
-    [[nodiscard]] qint32 ProcessOne(qint32 number)
-    {
-        const qint16* const samples = this->past.data() + this->position - this->order;
-        const qint16* const changes = this->steps.data() + this->position - this->order;
-        qint16* const used = this->factors.data();
-        quint32 sum = 0;
-        for(size_t index = 0; index < this->order; index++)
-        {
-            sum += static_cast<quint32>(samples[index] * used[index]);
-        }
-        const int sign = GetSign(number);
-        if(sign > 0)
-        {
-            for(size_t index = 0; index < this->order; index++)
-            {
-                used[index] = static_cast<qint16>(used[index] + changes[index]);
-            }
-        }
-        else if(sign < 0)
-        {
-            for(size_t index = 0; index < this->order; index++)
-            {
-                used[index] = static_cast<qint16>(used[index] - changes[index]);
-            }
-        }
-        const quint32 half = 1U << (this->shift - 1);
-        const qint64 rounded = this->hasWideRounding ? qint64{ static_cast<qint32>(sum) } + half : static_cast<qint32>(sum + half);
-        const qint32 result = Add(number, static_cast<qint32>(rounded >> this->shift));
-        Remember(result);
-        return result;
-    }
-
-    void Remember(qint32 result)
-    {
-        qint16* const step = this->steps.data() + this->position;
-        this->past[this->position] = static_cast<qint16>(std::clamp<qint32>(result, std::numeric_limits<qint16>::min(), std::numeric_limits<qint16>::max()));
-        // Older steps count less.
-        if(this->isNew)
-        {
-            const qint64 size = std::abs(qint64{ result });
-            const int more = (size > this->average * 3 ? 1 : 0) + (size > this->average + this->average / 3 ? 1 : 0);
-            *step = static_cast<qint16>(GetSign(result) * (8 << more));
-            this->average += (size - this->average) / 16;
-            for(const size_t back : { 1, 2, 8 })
-            {
-                step[-static_cast<ptrdiff_t>(back)] >>= 1;
-            }
-        }
-        else
-        {
-            *step = static_cast<qint16>(GetSign(result) * 4);
-            step[-4] >>= 1;
-            step[-8] >>= 1;
-        }
-        this->position++;
-        if(this->position == this->past.size())
-        {
-            std::ranges::copy(std::span(this->past).last(this->order), this->past.begin());
-            std::ranges::copy(std::span(this->steps).last(this->order), this->steps.begin());
-            this->position = this->order;
-        }
-    }
-
-    size_t order;
-    unsigned shift;
-    bool isNew;
-    bool hasWideRounding;
-    std::vector<qint16> factors;
-    std::vector<qint16> past;
-    std::vector<qint16> steps;
-    size_t position;
-    qint64 average = 0;
-};
-
-// The last step of the newest versions. Each channel also looks at the other one.
-class NNewFilter final
-{
-public:
-    explicit NNewFilter(bool isWide)
-        : isWide(isWide)
-    {
-    }
-
-    // other: the last result of the other channel, or nullopt for one channel
-    [[nodiscard]] qint64 Process(qint32 number, std::optional<qint64> other)
-    {
-        Push(this->own, this->last);
-        qint64 sum = Predict(this->own);
-        if(other)
-        {
-            Push(this->cross, *other - ((this->lastOther * 31) >> 5));
-            this->lastOther = *other;
-            const qint64 crossSum = Predict(this->cross);
-            sum = this->isWide ? sum + (crossSum >> 1) : qint64{ static_cast<qint32>(sum) } + (static_cast<qint32>(crossSum) >> 1);
-        }
-        this->last = this->isWide ? number + (sum >> SHIFT) : Add(number, static_cast<qint32>(sum) >> SHIFT);
-        this->result = Limit(this->last + (Limit(this->result * 31) >> 5));
-        const int sign = GetSign(number);
-        Adapt(this->own, sign);
-        if(other)
-        {
-            Adapt(this->cross, sign);
-        }
-        return this->result;
-    }
-
-    [[nodiscard]] qint64 GetResult() const
-    {
-        return this->result;
-    }
-
-private:
-    static constexpr int SHIFT = 10;
-
-    template <size_t SIZE>
-    struct NPart
-    {
-        std::array<qint64, SIZE> past{}; // the newest one first. The others are differences.
-        std::array<qint64, SIZE> factors{};
-    };
-
-    // Early programs used 32 bits, and damaged files would need more than 64.
-    [[nodiscard]] qint64 Limit(qint64 number) const
-    {
-        constexpr qint64 MAX = 1LL << 40;
-        return this->isWide ? std::clamp(number, -MAX, MAX) : static_cast<qint32>(number);
-    }
-
-    template <size_t SIZE>
-    void Push(NPart<SIZE>& part, qint64 number)
-    {
-        const qint64 newest = Limit(number);
-        std::shift_right(part.past.begin(), part.past.end(), 1);
-        part.past[0] = newest;
-        part.past[1] = Limit(newest - part.past[1]);
-    }
-
-    template <size_t SIZE>
-    [[nodiscard]] static qint64 Predict(const NPart<SIZE>& part)
-    {
-        qint64 sum = 0;
-        for(size_t index = 0; index < SIZE; index++)
-        {
-            sum += part.past[index] * part.factors[index];
-        }
-        return sum;
-    }
-
-    template <size_t SIZE>
-    static void Adapt(NPart<SIZE>& part, int sign)
-    {
-        for(size_t index = 0; index < SIZE; index++)
-        {
-            part.factors[index] += GetSign(part.past[index]) * sign;
-        }
-    }
-
-    bool isWide;
-    NPart<4> own{ {}, { 360, 317, -109, 98 } };
-    NPart<5> cross;
-    qint64 last = 0;
-    qint64 lastOther = 0;
-    qint64 result = 0;
-};
 
 // The last step of version 3.93
 class NMiddleFilter final
@@ -269,7 +72,7 @@ public:
         for(size_t index = 0; index < parts.size(); index++)
         {
             sum = Add(sum, Multiply(parts[index], this->factors[index]));
-            this->factors[index] += GetSide(parts[index]) * GetSign(number);
+            this->factors[index] += GetSide(parts[index]) * NMonkeySign::Get(number);
         }
         const qint32 sample = Add(number, sum >> 9);
         std::shift_right(this->past.begin(), this->past.end(), 1);
@@ -335,14 +138,14 @@ private:
             for(size_t place = 0; place < parts.size(); place++)
             {
                 sum = Add(sum, Multiply(parts[place], this->factors[place]));
-                this->factors[place] += GetSide(parts[place]) * SPEEDS[place] * GetSign(number);
+                this->factors[place] += GetSide(parts[place]) * SPEEDS[place] * NMonkeySign::Get(number);
             }
             const qint32 line = Subtract(Multiply(this->pastSecond[0], 2), this->pastSecond[1]);
             const qint32 level = this->pastSecond[0];
             const qint32 secondSum = Subtract(Multiply(line, this->lineFactor), Multiply(level, this->levelFactor));
             sample = Add(number, sum >> 11);
-            this->lineFactor += GetSide(line) * 2 * GetSign(sample);
-            this->levelFactor -= GetSide(level) * GetSign(sample);
+            this->lineFactor += GetSide(line) * 2 * NMonkeySign::Get(sample);
+            this->levelFactor -= GetSide(level) * NMonkeySign::Get(sample);
             second = Add(sample, secondSum >> this->shift);
             this->result = Add(second, Lessen(this->result));
         }
@@ -381,7 +184,7 @@ void ProcessOldLong(std::span<qint32> numbers, size_t order, int shift)
     for(size_t index = order; index < numbers.size(); index++)
     {
         const std::span<const qint32> past = numbers.subspan(index - order, order);
-        const int sign = GetSign(numbers[index]);
+        const int sign = NMonkeySign::Get(numbers[index]);
         quint32 sum = 0;
         for(size_t place = 0; place < order; place++)
         {
@@ -399,7 +202,7 @@ void ProcessOldShort(std::span<qint32> numbers)
     std::array<qint32, 8> factors{};
     for(qint32& number : numbers)
     {
-        const int sign = GetSign(number);
+        const int sign = NMonkeySign::Get(number);
         qint32 sum = 0;
         for(size_t place = 0; place < past.size(); place++)
         {
@@ -457,17 +260,11 @@ void PredictNew(std::span<NNumbers> channels, const NMonkeyFrame::NSettings& set
 {
     constexpr int CROSS_VERSION = 3950;
     constexpr int STEP_VERSION = 3980;
-    struct NLong
-    {
-        size_t order;
-        unsigned shift;
-    };
-    static const std::array<std::vector<NLong>, 5> LONG_FILTERS{ { {}, { { 16, 11 } }, { { 64, 11 } }, { { 32, 10 }, { 256, 13 } }, { { 16, 11 }, { 256, 13 }, { 1280, 15 } } } };
     for(NNumbers& numbers : channels)
     {
-        for(const NLong& filter : LONG_FILTERS[static_cast<size_t>(settings.level / LEVEL_STEP - 1)])
+        for(const NMonkeyLongFilter::NSettings& filter : NMonkeyLongFilter::GetSettings(settings.level))
         {
-            NLongFilter(filter.order, filter.shift, settings.version >= STEP_VERSION, width.hasWideRounding).Process(numbers);
+            NMonkeyLongFilter(filter, settings.version >= STEP_VERSION, width.hasWideRounding).Unpack(numbers);
         }
     }
     if(settings.version < CROSS_VERSION)
@@ -486,13 +283,13 @@ void PredictNew(std::span<NNumbers> channels, const NMonkeyFrame::NSettings& set
         }
         return;
     }
-    std::array<NNewFilter, MAX_CHANNELS> filters{ NNewFilter(width.hasWideEnd), NNewFilter(width.hasWideEnd) };
+    std::array<NMonkeyLastFilter, MAX_CHANNELS> filters{ NMonkeyLastFilter(width.hasWideEnd), NMonkeyLastFilter(width.hasWideEnd) };
     for(size_t index = 0; index < channels.front().size(); index++)
     {
         for(size_t channel = 0; channel < channels.size(); channel++)
         {
             const std::optional<qint64> other = channels.size() == 1 ? std::nullopt : std::optional(filters[1 - channel].GetResult());
-            channels[channel][index] = static_cast<qint32>(filters[channel].Process(channels[channel][index], other));
+            channels[channel][index] = static_cast<qint32>(filters[channel].Unpack(channels[channel][index], other));
         }
     }
 }

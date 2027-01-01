@@ -22,6 +22,9 @@ public:
         quint32 layout = 0;      // how two channels depend on each other
     };
 
+    // The checksums of the head, and of the whole frame
+    [[nodiscard]] static quint8 GetHeadCrc(std::span<const quint8> data);
+    [[nodiscard]] static quint16 GetCrc(std::span<const quint8> data);
     // Reads the start of a frame, with its checksum. Returns nullopt if there is none.
     [[nodiscard]] static std::optional<NHead> ReadHead(NMsbBitReader& bits);
     // Reads what comes after the head, up to the checksum at the end. Appends the samples to out. Throws DAMAGED.

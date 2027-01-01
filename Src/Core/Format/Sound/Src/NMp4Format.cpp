@@ -2,6 +2,7 @@
 
 #include <QHash>
 
+#include "NAacSound.h"
 #include "NAlacSound.h"
 #include "NByteParser.h"
 #include "NFileSource.h"
@@ -130,6 +131,89 @@ void ReadChapters(const NFileReader& file, const NTrack& track, NSoundTags& tags
     return sound;
 }
 
+// Finds the setup of the codec, which is a list of parts in a form of its own.
+[[nodiscard]] QByteArray FindSetup(const NTrack& track)
+{
+    constexpr quint8 STREAM = 3;
+    constexpr quint8 DECODER = 4;
+    constexpr quint8 SETUP = 5;
+    constexpr quint8 MORE_FLAG = 0x80;
+    const std::vector<NMp4File::NBox> boxes = NMp4File::ReadBoxes(track.setup);
+    const QByteArray stored = NMp4File::Find(boxes, "esds");
+    NByteParser parser((stored.isEmpty() ? NMp4File::Find(NMp4File::ReadBoxes(NMp4File::Find(boxes, "wave")), "esds") : stored).mid(4));
+    while(parser.GetLeft() > 2)
+    {
+        const quint8 kind = parser.ReadU8();
+        quint32 size = 0;
+        quint8 part = MORE_FLAG;
+        while((part & MORE_FLAG) != 0)
+        {
+            part = parser.ReadU8();
+            size = size << 7 | (part & ~MORE_FLAG);
+        }
+        if(kind == SETUP)
+        {
+            return parser.ReadBytes(std::min<quint64>(size, parser.GetLeft()));
+        }
+        if(kind == STREAM)
+        {
+            constexpr quint8 LINKED = 0x80;
+            constexpr quint8 NAMED = 0x40;
+            constexpr quint8 TIMED = 0x20;
+            parser.Skip(2);
+            const quint8 flags = parser.ReadU8();
+            parser.Skip((flags & LINKED) != 0 ? 2 : 0);
+            parser.Skip((flags & NAMED) != 0 ? parser.ReadU8() : 0);
+            parser.Skip((flags & TIMED) != 0 ? 2 : 0);
+        }
+        else
+        {
+            constexpr quint32 DECODER_SIZE = 13;
+            parser.Skip(kind == DECODER ? DECODER_SIZE : size);
+        }
+    }
+    return QByteArray();
+}
+
+// What iTunes says about the samples that are not a part of the sound
+[[nodiscard]] std::optional<NAacSound::NRange> FindRange(const QByteArray& userData)
+{
+    const QByteArray meta = NMp4File::Find(NMp4File::ReadBoxes(userData), "meta");
+    for(const NMp4File::NBox& item : NMp4File::ReadBoxes(NMp4File::Find(NMp4File::ReadBoxes(meta.mid(4)), "ilst")))
+    {
+        const std::vector<NMp4File::NBox> parts = NMp4File::ReadBoxes(item.data);
+        if(item.kind == "----" && NMp4File::Find(parts, "name").mid(4) == "iTunSMPB")
+        {
+            constexpr qsizetype SKIP_PLACE = 1;
+            constexpr qsizetype COUNT_PLACE = 3;
+            constexpr int HEXADECIMAL = 16;
+            const QList<QByteArray> numbers = NMp4File::Find(parts, "data").mid(8).simplified().split(' ');
+            NAacSound::NRange range;
+            range.skip = numbers.value(SKIP_PLACE).toULongLong(nullptr, HEXADECIMAL);
+            const quint64 count = numbers.value(COUNT_PLACE).toULongLong(nullptr, HEXADECIMAL);
+            range.count = count == 0 ? std::nullopt : std::optional(count);
+            return range;
+        }
+    }
+    return std::nullopt;
+}
+
+[[nodiscard]] std::optional<NSound> OpenAac(const NFileReaderPtr& file, const NTrack& track, const QByteArray& userData)
+{
+    const QByteArray setup = FindSetup(track);
+    if(setup.isEmpty())
+    {
+        return std::nullopt; // MP3 can be here too
+    }
+    NAacSound::NRange range{ track.timeScale, track.skip, track.length };
+    if(track.skip == 0)
+    {
+        range = FindRange(userData).value_or(range);
+    }
+    NSound sound = NAacSound::Make(file, NAacSetup::Read({ reinterpret_cast<const quint8*>(setup.constData()), static_cast<size_t>(setup.size()) }), track.samples, range);
+    return sound;
+}
+
 [[nodiscard]] std::optional<NSound> OpenFlac(const NFileReaderPtr& file, const NTrack& track, NAudioContent& content)
 {
     constexpr quint8 LAST_FLAG = 0x80;
@@ -202,6 +286,10 @@ NAudioContent NMp4Format::ReadContent(const NFileReaderPtr& file) const
     if(track->codec == "alac")
     {
         content.sound = OpenAlac(file, *track);
+    }
+    else if(track->codec == "mp4a")
+    {
+        content.sound = OpenAac(file, *track, container.GetUserData());
     }
     else if(track->codec == "fLaC")
     {

@@ -7,6 +7,8 @@
 #include "N3mfWriter.h"
 #include "N7zFormat.h"
 #include "N7zWriter.h"
+#include "NAacFormat.h"
+#include "NAacWriter.h"
 #include "NAc3dFormat.h"
 #include "NAc3dWriter.h"
 #include "NAceFormat.h"
@@ -90,6 +92,7 @@
 #include "NFirmwareFormat.h"
 #include "NFirmwareWriter.h"
 #include "NFlacFormat.h"
+#include "NFlacWriter.h"
 #include "NGameCubeFormat.h"
 #include "NGameCubeWriter.h"
 #include "NGameDiscWriter.h"
@@ -123,7 +126,11 @@
 #include "NMilkshapeFormat.h"
 #include "NMilkshapeWriter.h"
 #include "NMonkeyFormat.h"
+#include "NMonkeyWriter.h"
 #include "NMp4Format.h"
+#include "NMp4Writer.h"
+#include "NMpegFormat.h"
+#include "NMpegWriter.h"
 #include "NMpqFormat.h"
 #include "NMpqWriter.h"
 #include "NMsiWriter.h"
@@ -139,6 +146,7 @@
 #include "NOffFormat.h"
 #include "NOffWriter.h"
 #include "NOggFormat.h"
+#include "NOggWriter.h"
 #include "NOgreFormat.h"
 #include "NOgreWriter.h"
 #include "NOpenGexFormat.h"
@@ -171,6 +179,7 @@
 #include "NRtfWriter.h"
 #include "NSacdFormat.h"
 #include "NShortenFormat.h"
+#include "NShortenWriter.h"
 #include "NSourceFormat.h"
 #include "NSourceWriter.h"
 #include "NSqliteFormat.h"
@@ -188,6 +197,7 @@
 #include "NTarFormat.h"
 #include "NTarWriter.h"
 #include "NTtaFormat.h"
+#include "NTtaWriter.h"
 #include "NUbiFormat.h"
 #include "NUbiWriter.h"
 #include "NUdfWriter.h"
@@ -202,6 +212,8 @@
 #include "NUueWriter.h"
 #include "NValveTextFormat.h"
 #include "NValveTextWriter.h"
+#include "NVideoFormat.h"
+#include "NVideoWriter.h"
 #include "NVirtualDiskFormat.h"
 #include "NVirtualDiskWriter.h"
 #include "NVolumeFormat.h"
@@ -209,11 +221,10 @@
 #include "NVoxelFormat.h"
 #include "NVoxelWriter.h"
 #include "NVrmWriter.h"
-#include "NVideoFormat.h"
-#include "NVideoWriter.h"
 #include "NWaveFormat.h"
 #include "NWaveWriter.h"
 #include "NWavpackFormat.h"
+#include "NWavpackWriter.h"
 #include "NWimFormat.h"
 #include "NWimWriter.h"
 #include "NX3dFormat.h"
@@ -312,6 +323,8 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NMonkeyFormat>());
     hub.AddFormat(std::make_unique<NWavpackFormat>());
     hub.AddFormat(std::make_unique<NWaveFormat>());
+    hub.AddFormat(std::make_unique<NMpegFormat>());
+    hub.AddFormat(std::make_unique<NAacFormat>());
     hub.AddFormat(std::make_unique<NLossyFormat>());
     hub.AddFormat(std::make_unique<NVideoFormat>());
     hub.AddFormat(std::make_unique<NOggFormat>());
@@ -414,6 +427,15 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NAviWriter>());
     hub.AddWriter(std::make_unique<NVideoWriter>());
     hub.AddWriter(std::make_unique<NWaveWriter>());
+    hub.AddWriter(std::make_unique<NFlacWriter>());
+    hub.AddWriter(std::make_unique<NMp4Writer>());
+    hub.AddWriter(std::make_unique<NTtaWriter>());
+    hub.AddWriter(std::make_unique<NWavpackWriter>());
+    hub.AddWriter(std::make_unique<NShortenWriter>());
+    hub.AddWriter(std::make_unique<NMonkeyWriter>());
+    hub.AddWriter(std::make_unique<NMpegWriter>());
+    hub.AddWriter(std::make_unique<NAacWriter>());
+    hub.AddWriter(std::make_unique<NOggWriter>());
     hub.AddWriter(std::make_unique<NDsdWriter>());
     hub.AddWriter(std::make_unique<NCdWriter>());
     hub.AddWriter(std::make_unique<NNeroWriter>());

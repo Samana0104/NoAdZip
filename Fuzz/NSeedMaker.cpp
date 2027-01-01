@@ -8,18 +8,28 @@
 #include <QtEndian>
 
 #include "N7zWriter.h"
+#include "NAacWriter.h"
 #include "NAlzWriter.h"
 #include "NBzip2Encoder.h"
 #include "NDeflateEncoder.h"
 #include "NEggWriter.h"
 #include "NFirmwareWriter.h"
+#include "NFlacWriter.h"
 #include "NFuzzArchive.h"
 #include "NLzmaPacker.h"
+#include "NMonkeyWriter.h"
+#include "NMp4Writer.h"
+#include "NMpegWriter.h"
+#include "NOggWriter.h"
+#include "NOpusPacker.h"
 #include "NParamWriter.h"
 #include "NPsarcWriter.h"
+#include "NShortenWriter.h"
+#include "NTtaWriter.h"
 #include "NUbiWriter.h"
 #include "NVectorSink.h"
 #include "NVolumeWriter.h"
+#include "NWavpackWriter.h"
 #include "NZipWriter.h"
 #include "NZstdEncoder.h"
 
@@ -579,8 +589,7 @@ void MakeVideos(const QString& root, const std::vector<quint8>& noise)
     };
     const QByteArray zero(4, 0);
     const QByteArray one = ToBigBytes(1, 4);
-    const QByteArray tables = box("stsz", zero + zero + one + ToBigBytes(4, 4))
-                              + box("stco", zero + one + ToBigBytes(20, 4)) + box("stsc", zero + one + one + one + one);
+    const QByteArray tables = box("stsz", zero + zero + one + ToBigBytes(4, 4)) + box("stco", zero + one + ToBigBytes(20, 4)) + box("stsc", zero + one + one + one + one);
     const QByteArray media = box("hdlr", zero + zero + "vide") + box("minf", box("stbl", tables));
     const QByteArray video = box("trak", box("tkhd", zero + zero + zero + one) + box("mdia", media));
     write("NVideoFormatFuzz", "mp4", box("ftyp", "isom") + box("mdat", "data") + box("moov", video));
@@ -713,6 +722,92 @@ void MakeSounds(const QString& root, const std::vector<quint8>& noise)
     const QByteArray picture = QByteArray("\3\2\0\0\0\0\0\0\0ab", 11);
     const QByteArray asfTexts = wrapAsf("3326b2758e66cf11a6d900aa0062ce6c", ToBytes(4, 2) + QByteArray(8, '\0') + QByteArray("a\0\0\0", 4)) + wrapAsf("40a4d0d207e3d21197f000a0c95ea850", ToBytes(1, 2) + ToBytes(20, 2) + QByteArray("W\0M\0/\0P\0i\0c\0t\0u\0r\0e\0", 20) + ToBytes(1, 2) + ToBytes(11, 2) + picture);
     write("NLossyFormatFuzz", "wma", wrapAsf("3026b2758e66cf11a6d900aa0062ce6c", ToBytes(2, 4) + QByteArray("\1\2", 2) + asfTexts));
+}
+
+// A short sound with tones, noise and a sudden start, packed in each way that the writers offer
+void MakePackedSounds(const QString& root, const std::vector<quint8>& noise)
+{
+    constexpr quint32 RATE = 44100;
+    constexpr size_t COUNT = 4000;
+    constexpr size_t START = 1500;
+    std::vector<float> samples; // left, right, left, ...
+    QByteArray data;
+    for(size_t index = 0; index < COUNT; index++)
+    {
+        const double place = static_cast<double>(index);
+        const double tone = std::sin(place * 0.05) + std::sin(place * 0.31) / 2;
+        const double rest = index < START ? 0 : noise[index % noise.size()] / 255.0 - 0.5;
+        for(const double value : { 0.3 * tone + 0.2 * rest, 0.3 * tone - 0.1 * rest })
+        {
+            samples.push_back(static_cast<float>(value));
+            data += ToBytes(static_cast<quint32>(static_cast<int>(value * 32767)), 2);
+        }
+    }
+    const QTemporaryDir temp;
+    WriteBytes(temp.path(), QStringLiteral("a.wav"), QByteArrayLiteral("RIFF") + ToBytes(static_cast<quint32>(data.size()) + 36, 4) + QByteArrayLiteral("WAVEfmt ") + ToBytes(16, 4) + ToBytes(1, 2) + ToBytes(2, 2) + ToBytes(RATE, 4) + ToBytes(4 * RATE, 4) + ToBytes(4, 2) + ToBytes(16, 2) + QByteArrayLiteral("data") + ToBytes(static_cast<quint32>(data.size()), 4) + data);
+    NPackItem item;
+    item.source = temp.filePath(QStringLiteral("a.wav"));
+    item.path = QStringLiteral("a.wav");
+    item.slot = QStringLiteral("sound");
+    item.size = QFileInfo(item.source).size();
+    const NPackMonitor monitor([](quint64)
+                               {
+                                   return true;
+                               });
+    const NPackInput input(monitor);
+    const auto write = [&](const NArchiveWriter& writer, const QString& fuzzer, const QString& method = QString())
+    {
+        const QStringList suffixes = writer.GetSuffixes();
+        for(const QString& suffix : suffixes)
+        {
+            for(const NPackLevel level : LEVELS)
+            {
+                NPackJob job;
+                job.items = { item };
+                job.suffix = suffix;
+                job.level = level;
+                job.values.insert(QStringLiteral("method"), method);
+                const QString dir = root + QLatin1Char('/') + fuzzer;
+                QDir().mkpath(dir);
+                NFileWriter out(dir + QStringLiteral("/made-%1%2-%3").arg(suffix, method).arg(static_cast<int>(level)));
+                writer.Write(job, input, out);
+                out.Commit();
+            }
+        }
+    };
+    write(NAacWriter(), QStringLiteral("NAacFormatFuzz"));
+    write(NFlacWriter(), QStringLiteral("NFlacFormatFuzz"));
+    write(NMonkeyWriter(), QStringLiteral("NMonkeyFormatFuzz"));
+    write(NMp4Writer(), QStringLiteral("NMp4FormatFuzz"));
+    write(NMp4Writer(), QStringLiteral("NMp4FormatFuzz"), QStringLiteral("AAC"));
+    write(NMpegWriter(), QStringLiteral("NMpegFormatFuzz"));
+    write(NOggWriter(), QStringLiteral("NOggFormatFuzz"));
+    write(NShortenWriter(), QStringLiteral("NShortenFormatFuzz"));
+    write(NTtaWriter(), QStringLiteral("NTtaFormatFuzz"));
+    write(NWavpackWriter(), QStringLiteral("NWavpackFormatFuzz"));
+
+    // Packets with their sizes in front. Speech has no encoder, but any bytes mean something to it.
+    constexpr quint32 BITRATE = 64;
+    constexpr size_t FRAME_COUNT = 3;
+    std::vector<quint8> packets{ 1 };
+    const auto add = [&packets](std::span<const quint8> packet)
+    {
+        packets.push_back(static_cast<quint8>(packet.size()));
+        packets.insert(packets.end(), packet.begin(), packet.end());
+    };
+    const NOpusPacker packer({ 0, 1 }, NOpusPacker::RATE, BITRATE);
+    for(const std::vector<quint8>& packet : packer.Pack(samples, FRAME_COUNT))
+    {
+        add(std::span(packet).first(std::min<size_t>(packet.size(), 255)));
+    }
+    for(const quint8 kind : { 0x08, 0x2C, 0x4B, 0x68, 0x7C, 0x98, 0xD0 })
+    {
+        constexpr size_t SIZE = 60;
+        std::vector<quint8> packet(noise.begin(), noise.begin() + SIZE);
+        packet.front() = kind;
+        add(packet);
+    }
+    Write(root + QStringLiteral("/NOpusFuzz"), QStringLiteral("packets"), packets);
 }
 
 // Images of CDs. The fuzzers have only one file, so a list is its own image too.
@@ -849,6 +944,7 @@ int main(int argc, char* argv[])
     MakeModels(root);
     MakeVideos(root, samples[3]);
     MakeSounds(root, samples[3]);
+    MakePackedSounds(root, samples[3]);
     MakeDiscs(root, samples[3]);
     return 0;
 }

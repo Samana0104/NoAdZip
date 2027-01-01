@@ -2,6 +2,7 @@
 
 #include <QFileInfo>
 
+#include "NAacFormat.h"
 #include "NAlbumFiles.h"
 #include "NCafFormat.h"
 #include "NCueSheet.h"
@@ -9,6 +10,7 @@
 #include "NFlacFormat.h"
 #include "NMonkeyFormat.h"
 #include "NMp4Format.h"
+#include "NMpegFormat.h"
 #include "NOggFormat.h"
 #include "NShortenFormat.h"
 #include "NTtaFormat.h"
@@ -54,7 +56,7 @@ NArchiveReaderPtr NAudioFormat::Open(const NFileReaderPtr& file) const
 
 std::optional<NAudioContent> NAudioFormat::Find(const NFileReaderPtr& file)
 {
-    static const std::array<std::unique_ptr<const NAudioFormat>, 10> FORMATS{ std::make_unique<NCafFormat>(), std::make_unique<NDsdFormat>(), std::make_unique<NFlacFormat>(), std::make_unique<NMonkeyFormat>(), std::make_unique<NMp4Format>(), std::make_unique<NOggFormat>(), std::make_unique<NShortenFormat>(), std::make_unique<NTtaFormat>(), std::make_unique<NWaveFormat>(), std::make_unique<NWavpackFormat>() };
+    static const std::array<std::unique_ptr<const NAudioFormat>, 12> FORMATS{ std::make_unique<NCafFormat>(), std::make_unique<NDsdFormat>(), std::make_unique<NFlacFormat>(), std::make_unique<NMonkeyFormat>(), std::make_unique<NMp4Format>(), std::make_unique<NOggFormat>(), std::make_unique<NShortenFormat>(), std::make_unique<NTtaFormat>(), std::make_unique<NWaveFormat>(), std::make_unique<NWavpackFormat>(), std::make_unique<NMpegFormat>(), std::make_unique<NAacFormat>() };
     const auto found = std::ranges::find_if(FORMATS, [&file](const std::unique_ptr<const NAudioFormat>& format)
                                             {
                                                 return format->IsMatch(*file);

@@ -12,6 +12,8 @@ class NWavpackBlock final
 {
 public:
     static constexpr qsizetype HEAD_SIZE = 32;
+    // The flags hold the place in this list. Other rates need a part of their own.
+    static constexpr std::array<quint32, 15> RATES{ 6000, 8000, 9600, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000, 192000 };
 
     enum NFlag : quint32
     {

@@ -16,12 +16,7 @@ constexpr int BLOCK_VERSION = 3860; // older ones look at the last 64 numbers
 constexpr unsigned MAX_BITS = 24;
 constexpr unsigned EXTRA_BITS = 7; // of the range coder
 
-// How often the first symbols come, as sums out of 65536. The other symbols come once.
-constexpr size_t COMMON_COUNT = 21;
-using NSums = std::array<quint32, COMMON_COUNT + 1>;
-constexpr NSums OLD_SUMS{ 0, 14824, 28224, 39348, 47855, 53994, 58171, 60926, 62682, 63786, 64463, 64878, 65126, 65276, 65365, 65419, 65450, 65469, 65480, 65487, 65491, 65493 };
-constexpr NSums NEW_SUMS{ 0, 19578, 36160, 48417, 56323, 60899, 63265, 64435, 64971, 65232, 65351, 65416, 65447, 65466, 65476, 65482, 65485, 65488, 65490, 65491, 65492, 65493 };
-constexpr quint32 LAST_SYMBOL = 63; // the real number follows
+constexpr NMonkeyNumbers::NSums OLD_SUMS{ 0, 14824, 28224, 39348, 47855, 53994, 58171, 60926, 62682, 63786, 64463, 64878, 65126, 65276, 65365, 65419, 65450, 65469, 65480, 65487, 65491, 65493 };
 
 // The lowest bit is the sign.
 [[nodiscard]] qint32 ToSigned(quint32 number)

@@ -55,6 +55,8 @@ public:
     [[nodiscard]] const QString& GetLyrics() const;
     void ClearPictures();
 
+    // Such as 01:23:45.678
+    [[nodiscard]] static QString FormatTime(double seconds);
     // What a picture is called when it is a file, and the other way round: 0 if the name says nothing
     [[nodiscard]] static QString GetPictureName(quint32 kind);
     [[nodiscard]] static quint32 GetPictureKind(const QString& name);

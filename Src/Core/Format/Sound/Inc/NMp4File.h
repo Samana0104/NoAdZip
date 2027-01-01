@@ -21,6 +21,8 @@ public:
         std::vector<quint32> chapters;                  // numbers of the tracks that name parts of this one
         std::vector<NExtent> samples;                   // packets
         std::vector<std::pair<quint32, quint32>> times; // how many samples take how long
+        quint64 skip = 0;                               // units at the start that are not played
+        std::optional<quint64> length;                  // units that are played
     };
 
     // Reads only the table of contents. Throws DAMAGED, or UNSUPPORTED for files that are made for streaming.
@@ -40,11 +42,13 @@ public:
 
 private:
     void ReadTrack(const QByteArray& data);
+    void ReadEdits(const QByteArray& data, NTrack& track) const;
     static void ReadCodec(const QByteArray& data, NTrack& track);
     static void ReadSamples(const std::vector<NBox>& boxes, NTrack& track);
 
     std::vector<NTrack> tracks;
     QByteArray userData;
+    quint32 timeScale = 1; // of the whole file
 };
 
 }

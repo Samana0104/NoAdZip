@@ -1,5 +1,7 @@
 #include "NTagBuilder.h"
 
+#include <QHash>
+
 #include "NByteBuilder.h"
 
 namespace NoAdZip
@@ -172,6 +174,152 @@ QByteArray NTagBuilder::MakeId3(const NSoundTags& tags)
     tag.AddBe(MakeShortBytes(frames.size()));
     tag.AddBytes(frames);
     const QByteArray bytes = ToBytes(tag);
+    return bytes;
+}
+
+QByteArray NTagBuilder::MakeVorbis(const NSoundTags& tags, const QString& cue, bool hasPictures)
+{
+    NByteBuilder list;
+    quint32 count = 0;
+    const auto add = [&list, &count](const QString& name, const QByteArray& value)
+    {
+        QByteArray item = name.toLatin1();
+        item.removeIf([](char letter)
+                      {
+                          return letter < ' ' || letter > '}' || letter == '=';
+                      });
+        if(!item.isEmpty() && !value.isEmpty())
+        {
+            item += '=' + value;
+            list.AddLe(static_cast<quint32>(item.size()));
+            list.AddBytes(item);
+            count++;
+        }
+    };
+    for(const auto& [name, value] : tags.GetTexts())
+    {
+        add(name, value.toUtf8());
+    }
+    add(QStringLiteral("LYRICS"), tags.GetLyrics().toUtf8());
+    add(QStringLiteral("CUESHEET"), cue.toUtf8());
+    int number = 0;
+    for(const NSoundTags::NChapter& chapter : tags.GetChapters())
+    {
+        const QString name = QStringLiteral("CHAPTER%1").arg(++number, 3, 10, QLatin1Char('0'));
+        add(name, NSoundTags::FormatTime(chapter.seconds).toUtf8());
+        add(name + QStringLiteral("NAME"), chapter.title.toUtf8());
+    }
+    for(const NSoundTags::NPicture& picture : tags.GetPictures())
+    {
+        add(QStringLiteral("METADATA_BLOCK_PICTURE"), hasPictures ? MakeFlacPicture(picture).toBase64() : QByteArray());
+    }
+    const QByteArray program = QByteArrayLiteral("NoAdZip");
+    NByteBuilder block;
+    block.AddLe(static_cast<quint32>(program.size()));
+    block.AddBytes(program);
+    block.AddLe(count);
+    block.AddBytes(list.GetBytes());
+    const QByteArray bytes = ToBytes(block);
+    return bytes;
+}
+
+QByteArray NTagBuilder::MakeApe(const NSoundTags& tags, const QString& cue)
+{
+    constexpr quint32 VERSION = 2000;
+    constexpr quint32 HEAD_SIZE = 32;
+    constexpr quint32 HAS_HEAD = 0x80000000;
+    constexpr quint32 IS_HEAD = 0x20000000;
+    constexpr quint32 BINARY = 2;
+    constexpr qsizetype MIN_NAME_SIZE = 2;
+    static const QHash<QString, QString> NAMES{ { QStringLiteral("TRACKNUMBER"), QStringLiteral("Track") }, { QStringLiteral("DISCNUMBER"), QStringLiteral("Disc") }, { QStringLiteral("DATE"), QStringLiteral("Year") }, { QStringLiteral("ALBUMARTIST"), QStringLiteral("Album Artist") }, { QStringLiteral("ORGANIZATION"), QStringLiteral("Publisher") } };
+    NByteBuilder list;
+    quint32 count = 0;
+    QStringList used;
+    const auto add = [&list, &count, &used](const QString& name, const QByteArray& value, quint32 flags)
+    {
+        QByteArray key = name.toLatin1();
+        key.removeIf([](char letter)
+                     {
+                         return letter < ' ' || letter > '~';
+                     });
+        if(key.size() >= MIN_NAME_SIZE && !value.isEmpty() && !used.contains(name, Qt::CaseInsensitive))
+        {
+            list.AddLe(static_cast<quint32>(value.size()));
+            list.AddLe(flags);
+            list.AddBytes(key);
+            list.AddU8(0);
+            list.AddBytes(value);
+            used.push_back(name);
+            count++;
+        }
+    };
+    for(const auto& [name, unused] : tags.GetTexts())
+    {
+        QByteArrayList values; // each name can only come once
+        for(const auto& [other, value] : tags.GetTexts())
+        {
+            if(other == name)
+            {
+                values.push_back(value.toUtf8());
+            }
+        }
+        add(NAMES.value(name, name.left(1) + name.mid(1).toLower()), values.join('\0'), 0);
+    }
+    add(QStringLiteral("Lyrics"), tags.GetLyrics().toUtf8(), 0);
+    add(QStringLiteral("Cuesheet"), cue.toUtf8(), 0);
+    int number = 0;
+    for(const NSoundTags::NChapter& chapter : tags.GetChapters())
+    {
+        const QString name = QStringLiteral("CHAPTER%1").arg(++number, 3, 10, QLatin1Char('0'));
+        add(name, NSoundTags::FormatTime(chapter.seconds).toUtf8(), 0);
+        add(name + QStringLiteral("NAME"), chapter.title.toUtf8(), 0);
+    }
+    for(const NSoundTags::NPicture& picture : tags.GetPictures())
+    {
+        constexpr quint32 FRONT = 3;
+        const QString kind = picture.kind == FRONT ? QStringLiteral("front") : NSoundTags::GetPictureName(picture.kind);
+        const QString suffix = GetImageType(picture.data).section(QLatin1Char('/'), 1).replace(QStringLiteral("jpeg"), QStringLiteral("jpg"));
+        QString name = QStringLiteral("Cover Art (%1)").arg(kind.left(1).toUpper() + kind.mid(1));
+        for(int copy = 2; used.contains(name, Qt::CaseInsensitive); copy++)
+        {
+            name = QStringLiteral("Cover Art (%1 %2)").arg(kind.left(1).toUpper() + kind.mid(1)).arg(copy);
+        }
+        add(name, kind.toUtf8() + '.' + suffix.toUtf8() + '\0' + picture.data, BINARY);
+    }
+    if(count == 0)
+    {
+        return QByteArray();
+    }
+    NByteBuilder tag;
+    const auto addEdge = [&tag, &list, count](quint32 flags)
+    {
+        tag.AddBytes(QByteArrayLiteral("APETAGEX"));
+        tag.AddLe(VERSION);
+        tag.AddLe(static_cast<quint32>(list.GetBytes().size()) + HEAD_SIZE);
+        tag.AddLe(count);
+        tag.AddLe(flags);
+        tag.AddLe(quint64{ 0 });
+    };
+    addEdge(HAS_HEAD | IS_HEAD);
+    tag.AddBytes(list.GetBytes());
+    addEdge(HAS_HEAD);
+    const QByteArray bytes = ToBytes(tag);
+    return bytes;
+}
+
+QByteArray NTagBuilder::MakeFlacPicture(const NSoundTags::NPicture& picture)
+{
+    constexpr size_t DETAILS_SIZE = 16; // the size and the colors, which readers take from the picture
+    const QByteArray type = GetImageType(picture.data).toLatin1();
+    NByteBuilder block;
+    block.AddBe(picture.kind);
+    block.AddBe(static_cast<quint32>(type.size()));
+    block.AddBytes(type);
+    block.AddBe(quint32{ 0 }); // description
+    block.AddBytes(std::array<quint8, DETAILS_SIZE>{});
+    block.AddBe(static_cast<quint32>(picture.data.size()));
+    block.AddBytes(picture.data);
+    const QByteArray bytes = ToBytes(block);
     return bytes;
 }
 

@@ -47,6 +47,7 @@ slot.artist,Artist
 slot.author,Author
 slot.background,Background picture
 slot.banner,Banner
+slot.bitRate,Bit rate (kbps)
 slot.cartridgeHeader,Cartridge header
 slot.chapters,Chapters
 slot.character,Character (GLB)

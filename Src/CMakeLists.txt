@@ -23,6 +23,9 @@ target_compile_options(NoAdZipEngine PRIVATE -Wall -Wextra -ffp-contract=off)
 target_link_libraries(NoAdZipEngine PUBLIC Qt6::Core)
 if(WIN32)
     target_compile_definitions(NoAdZipEngine PUBLIC NOMINMAX)   # windows.h must not replace std::min and std::max
+    if(MINGW)
+        target_compile_options(NoAdZipEngine PRIVATE -Wa,-mbig-obj)   # NFormatRegistry has too many sections for the usual object files
+    endif()
 elseif(APPLE)
     target_link_libraries(NoAdZipEngine PRIVATE iconv)   # CP949 names; part of libc on Linux
 endif()
@@ -35,6 +38,7 @@ target_precompile_headers(NoAdZipEngine PRIVATE
     <charconv>
     <chrono>
     <cmath>
+    <complex>
     <condition_variable>
     <cstdlib>
     <cstring>

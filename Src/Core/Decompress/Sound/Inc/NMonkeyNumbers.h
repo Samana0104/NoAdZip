@@ -10,6 +10,12 @@ namespace NoAdZip
 class NMonkeyNumbers final
 {
 public:
+    // How often the first symbols come, as sums out of 65536. The other symbols come once.
+    static constexpr size_t COMMON_COUNT = 21;
+    using NSums = std::array<quint32, COMMON_COUNT + 1>;
+    static constexpr NSums NEW_SUMS{ 0, 19578, 36160, 48417, 56323, 60899, 63265, 64435, 64971, 65232, 65351, 65416, 65447, 65466, 65476, 65482, 65485, 65488, 65490, 65491, 65492, 65493 };
+    static constexpr quint32 LAST_SYMBOL = 63; // the real number follows
+
     // packed: with the bytes of each word in reading order
     NMonkeyNumbers(QByteArray packed, size_t skippedBits, int version);
 

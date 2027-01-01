@@ -35,8 +35,8 @@ class NSoundFiles final
 public:
     NSoundFiles() = delete;
 
-    // size: of the samples in bytes
-    [[nodiscard]] static QByteArray MakeWavHead(const NSoundFormat& format, quint64 size);
+    // size: of the samples in bytes. isOld: only uses what the oldest programs know
+    [[nodiscard]] static QByteArray MakeWavHead(const NSoundFormat& format, quint64 size, bool isOld = false);
     // The name of a track, without the suffix
     [[nodiscard]] static QString GetTrackName(int number, const QString& title);
     // Adds one file, or one for each track. name: of the whole sound, without the suffix

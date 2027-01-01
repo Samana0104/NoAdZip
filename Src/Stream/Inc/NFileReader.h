@@ -49,7 +49,7 @@ public:
     // Closes the files, so that other programs can move or delete them. The next read opens them again.
     void Release() const;
 
-    [[nodiscard]] QString GetPath() const; // path of the first part
+    [[nodiscard]] QString GetPath() const; // path of the first part, or empty for data that is only in memory
     [[nodiscard]] quint64 GetSize() const; // size of all parts
     [[nodiscard]] size_t GetPartCount() const;
     // Where a part starts in the joined file. Throws DAMAGED if there is no such part.

@@ -148,8 +148,12 @@ void NFileReader::Reopen(const NPart& part)
 
 QString NFileReader::GetPath() const
 {
-    const QString path = this->container ? this->container->GetPath() : this->parts.front().file->fileName();
-    return path;
+    if(this->container)
+    {
+        const QString path = this->container->GetPath();
+        return path;
+    }
+    return this->parts.empty() ? QString() : this->parts.front().file->fileName();
 }
 
 quint64 NFileReader::GetSize() const

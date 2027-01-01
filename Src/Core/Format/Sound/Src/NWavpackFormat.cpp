@@ -22,10 +22,9 @@ struct NGroup
 
 [[nodiscard]] quint32 GetRate(quint32 flags)
 {
-    static constexpr std::array<quint32, 15> RATES{ 6000, 8000, 9600, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000, 192000 };
     constexpr quint32 START = 23;
     const quint32 index = flags >> START & 0x0F;
-    return index < RATES.size() ? RATES[index] : 0; // another part has it
+    return index < NWavpackBlock::RATES.size() ? NWavpackBlock::RATES[index] : 0; // another part has it
 }
 
 // Finds all blocks. empty: the ones without samples, which hold texts
@@ -76,6 +75,10 @@ struct NGroup
 
 void Unpack(const NFileReader& file, const NGroup& group, NSampleSource::NSamples& out)
 {
+    if(group.count == 0)
+    {
+        return;
+    }
     const size_t start = out.size();
     out.resize(start + size_t{ group.count } * group.channels);
     size_t firstChannel = 0;
@@ -126,6 +129,16 @@ NAudioContent NWavpackFormat::ReadContent(const NFileReaderPtr& file) const
     const quint64 end = content.tags.ReadEnd(*file);
     std::vector<NExtent> empty;
     std::vector<NGroup> groups = ReadGroups(*file, 0, end, empty);
+    if(groups.empty() && !empty.empty())
+    {
+        constexpr size_t MAX_BLOCKS = 32;
+        NGroup& group = groups.emplace_back(); // no sound at all
+        for(const NExtent& block : std::span(empty).first(std::min(empty.size(), MAX_BLOCKS)))
+        {
+            group.blocks.push_back(block);
+            group.channels += NWavpackBlock::ReadHead(file->Peek(block.offset, static_cast<size_t>(NWavpackBlock::HEAD_SIZE))).value_or(NHead()).GetChannels();
+        }
+    }
     if(groups.empty())
     {
         ThrowDamaged();

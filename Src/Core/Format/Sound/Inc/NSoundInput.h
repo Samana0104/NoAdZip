@@ -34,6 +34,8 @@ public:
     [[nodiscard]] quint64 GetSize() const;  // of all samples in bytes
     // The samples as WAV files store them. Reports to the monitor.
     [[nodiscard]] NSourcePtr Open() const;
+    // True for the single bits of an SACD
+    [[nodiscard]] bool HasDsd() const;
     // The same for a sound that NeedDsd has allowed
     [[nodiscard]] const NDsdSound& GetDsd() const;
 

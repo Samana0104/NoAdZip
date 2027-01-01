@@ -47,6 +47,7 @@ slot.artist,아티스트
 slot.author,만든 사람
 slot.background,배경 그림
 slot.banner,배너
+slot.bitRate,비트레이트(kbps)
 slot.cartridgeHeader,카트리지 헤더
 slot.chapters,챕터 목록
 slot.character,캐릭터 (GLB)

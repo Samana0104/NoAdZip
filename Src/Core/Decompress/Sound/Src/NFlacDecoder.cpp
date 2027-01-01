@@ -6,38 +6,6 @@
 namespace NoAdZip
 {
 
-namespace
-{
-
-[[nodiscard]] consteval std::array<quint16, 256> MakeCrcTable()
-{
-    constexpr quint16 POLYNOMIAL = 0x8005;
-    std::array<quint16, 256> table{};
-    for(size_t index = 0; index < table.size(); index++)
-    {
-        quint16 crc = static_cast<quint16>(index << 8);
-        for(int bit = 0; bit < 8; bit++)
-        {
-            crc = static_cast<quint16>((crc & 0x8000) != 0 ? crc << 1 ^ POLYNOMIAL : crc << 1);
-        }
-        table[index] = crc;
-    }
-    return table;
-}
-
-[[nodiscard]] quint16 GetCrc(std::span<const quint8> data)
-{
-    static constexpr std::array<quint16, 256> TABLE = MakeCrcTable();
-    quint16 crc = 0;
-    for(const quint8 value : data)
-    {
-        crc = static_cast<quint16>(crc << 8 ^ TABLE[(crc >> 8 ^ value) & 0xFF]);
-    }
-    return crc;
-}
-
-}
-
 class NFlacDecoder::NKeptSource final : public NByteSource
 {
 public:
@@ -108,7 +76,7 @@ void NFlacDecoder::ReadSamples(NSamples& samples)
     const quint64 end = this->input->GetOffset();
     const quint32 expected = this->bits.Read(16);
     this->bits.AlignToByte();
-    if(GetCrc(this->kept->Get(start, end)) != expected && !IS_FUZZING)
+    if(NFlacFrame::GetCrc(this->kept->Get(start, end)) != expected && !IS_FUZZING)
     {
         throw NArchiveError(NArchiveErrorKind::CHECKSUM);
     }

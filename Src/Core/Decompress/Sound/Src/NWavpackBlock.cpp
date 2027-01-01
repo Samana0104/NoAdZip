@@ -6,6 +6,7 @@
 #include "NLsbBitReader.h"
 #include "NMemorySource.h"
 #include "NWavpackDsd.h"
+#include "NWavpackModel.h"
 
 namespace NoAdZip
 {
@@ -17,47 +18,9 @@ using NSamples = NSampleSource::NSamples;
 using NHead = NWavpackBlock::NHead;
 using NPart = NWavpackBlock::NPart;
 
-// Many numbers are stored as logarithms with 8 bits behind the point.
-[[nodiscard]] qint32 GetPower(int logarithm)
-{
-    static const std::array<quint32, 256> TABLE = []
-    {
-        std::array<quint32, 256> table{};
-        for(size_t index = 0; index < table.size(); index++)
-        {
-            table[index] = static_cast<quint32>(std::lround(std::exp2(static_cast<double>(index) / 256) * 256));
-        }
-        return table;
-    }();
-    constexpr int WHOLE_SHIFT = 9;
-    const int positive = std::abs(logarithm);
-    const quint32 value = TABLE[static_cast<size_t>(positive & 0xFF)];
-    const int shift = positive >> 8;
-    const qint32 power = static_cast<qint32>(shift <= WHOLE_SHIFT ? value >> (WHOLE_SHIFT - shift) : value << ((shift - WHOLE_SHIFT) & 31));
-    return logarithm < 0 ? static_cast<qint32>(0U - static_cast<quint32>(power)) : power;
-}
-
-[[nodiscard]] int GetLogarithm(quint32 value)
-{
-    static const std::array<quint8, 256> TABLE = []
-    {
-        std::array<quint8, 256> table{};
-        for(size_t index = 0; index < table.size(); index++)
-        {
-            table[index] = static_cast<quint8>(std::lround(std::log2(1 + static_cast<double>(index) / 256) * 256));
-        }
-        return table;
-    }();
-    constexpr int TABLE_BITS = 9;
-    value += value >> TABLE_BITS;
-    const int size = std::bit_width(value);
-    const quint32 index = size < TABLE_BITS ? value << (TABLE_BITS - size) : value >> (size - TABLE_BITS);
-    return (size << 8) + TABLE[index & 0xFF];
-}
-
 [[nodiscard]] qint32 ReadPower(NByteParser& parser)
 {
-    const qint32 power = GetPower(static_cast<qint16>(parser.ReadLe16()));
+    const qint32 power = NWavpackPower::Get(static_cast<qint16>(parser.ReadLe16()));
     return power;
 }
 
@@ -78,7 +41,7 @@ public:
             {
                 for(NChannel& channel : used)
                 {
-                    std::ranges::generate(channel.medians, [&parser]
+                    std::ranges::generate(channel.medians.values, [&parser]
                                           {
                                               const quint32 median = static_cast<quint32>(ReadPower(parser));
                                               return median;
@@ -106,7 +69,7 @@ public:
     [[nodiscard]] qint32 Read(size_t index)
     {
         NChannel& channel = this->channels[index];
-        const bool isQuiet = this->channels[0].medians[0] < 2 && this->channels[1].medians[0] < 2;
+        const bool isQuiet = this->channels[0].medians.IsQuiet() && this->channels[1].medians.IsQuiet();
         if(isQuiet && !this->hasZero && !this->hasOne)
         {
             if(this->zeros > 0)
@@ -118,8 +81,8 @@ public:
                 this->zeros = ReadCount();
                 if(this->zeros > 0)
                 {
-                    this->channels[0].medians.fill(0);
-                    this->channels[1].medians.fill(0);
+                    this->channels[0].medians = {};
+                    this->channels[1].medians = {};
                 }
             }
             if(this->zeros > 0)
@@ -161,18 +124,18 @@ public:
         const size_t level = std::min<quint32>(steps, 2);
         for(size_t place = 0; place < level; place++)
         {
-            low += GetMedian(channel, place);
-            Raise(channel, place);
+            low += channel.medians.Get(place);
+            channel.medians.Raise(place);
         }
-        range = GetMedian(channel, level);
+        range = channel.medians.Get(level);
         if(steps > 2)
         {
             low += (steps - 2) * range;
-            Raise(channel, level);
+            channel.medians.Raise(level);
         }
         else
         {
-            Lower(channel, level);
+            channel.medians.Lower(level);
         }
         low &= std::numeric_limits<qint32>::max();
         quint32 high = std::max((low + range - 1) & std::numeric_limits<qint32>::max(), low);
@@ -201,7 +164,7 @@ public:
         if((this->flags & NWavpackBlock::HAS_BITRATE) != 0)
         {
             Decay(channel);
-            channel.level += GetLogarithm(value);
+            channel.level += NWavpackPower::GetLogarithm(value);
         }
         return static_cast<qint32>(isNegative ? ~value : value);
     }
@@ -212,9 +175,9 @@ private:
 
     struct NChannel
     {
-        std::array<quint32, 3> medians{}; // of the numbers, and of those above the ones before. In 1/16
-        qint32 level = 0;                 // usual size of the numbers
-        quint32 error = 0;                // that is allowed
+        NWavpackMedians medians;
+        qint32 level = 0;  // usual size of the numbers
+        quint32 error = 0; // that is allowed
         quint32 bitrate = 0;
         quint32 bitrateStep = 0;
     };
@@ -222,24 +185,6 @@ private:
     static void Decay(NChannel& channel)
     {
         channel.level -= (channel.level + LEVEL_ROUNDING) >> LEVEL_SHIFT;
-    }
-
-    [[nodiscard]] static quint32 GetMedian(const NChannel& channel, size_t place)
-    {
-        return (channel.medians[place] >> 4) + 1;
-    }
-
-    // The higher ones change faster.
-    static void Raise(NChannel& channel, size_t place)
-    {
-        const quint32 speed = 128U >> place;
-        channel.medians[place] += (channel.medians[place] + speed) / speed * 5;
-    }
-
-    static void Lower(NChannel& channel, size_t place)
-    {
-        const quint32 speed = 128U >> place;
-        channel.medians[place] -= (channel.medians[place] + speed - 2) / speed * 2;
     }
 
     // Counts ones up to the first zero, which is dropped. Stops at the limit.
@@ -295,8 +240,8 @@ private:
         }
         if((this->flags & NWavpackBlock::HAS_BITRATE) == 0)
         {
-            this->channels[0].error = static_cast<quint32>(GetPower(rates[0]));
-            this->channels[1].error = static_cast<quint32>(GetPower(rates[1]));
+            this->channels[0].error = static_cast<quint32>(NWavpackPower::Get(rates[0]));
+            this->channels[1].error = static_cast<quint32>(NWavpackPower::Get(rates[1]));
             return;
         }
         if(!this->isMono && (this->flags & NWavpackBlock::HAS_BALANCE) != 0)
@@ -312,7 +257,7 @@ private:
         for(size_t index = 0; index < count; index++)
         {
             const int logarithm = levels[index] - rates[index] + ONE;
-            this->channels[index].error = logarithm > 0 ? static_cast<quint32>(GetPower(logarithm)) : 0;
+            this->channels[index].error = logarithm > 0 ? static_cast<quint32>(NWavpackPower::Get(logarithm)) : 0;
         }
     }
 
@@ -325,169 +270,10 @@ private:
     bool hasZero = false;
 };
 
-// Predicts the samples from earlier ones, or from the other channel.
-class NPrediction final
-{
-public:
-    static constexpr int LAST_TERM = 8; // how far back a single sample can be
-    static constexpr int LINE = 17;     // two samples continue as a line
-    static constexpr int FLAT_LINE = 18;
-    static constexpr int FIRST_CROSS = -3; // the terms for the other channel
-
-    NPrediction(int term, int step)
-        : term(term)
-        , step(step)
-    {
-        const bool isKnown = (term >= FIRST_CROSS && term <= LAST_TERM && term != 0) || term == LINE || term == FLAT_LINE;
-        if(!isKnown)
-        {
-            ThrowDamaged();
-        }
-    }
-
-    void ReadWeights(NByteParser& parser, size_t channelCount)
-    {
-        for(int& weight : std::span(this->weights).first(channelCount))
-        {
-            weight = static_cast<qint8>(parser.ReadU8()) * 8;
-            weight += weight > 0 ? (weight + 64) >> 7 : 0;
-        }
-    }
-
-    void ReadPast(NByteParser& parser, size_t channelCount)
-    {
-        const bool isLine = this->term > LAST_TERM;
-        const size_t count = isLine ? 2 : this->term < 0 ? 1
-                                                         : static_cast<size_t>(this->term);
-        for(size_t number = 0; number < count * channelCount; number++)
-        {
-            // For lines, the numbers of one channel come together.
-            const size_t channel = isLine ? number / count : number % channelCount;
-            const size_t index = isLine ? number % count : number / channelCount;
-            this->past[channel][index] = ReadPower(parser);
-        }
-    }
-
-    void Process(NSamples& samples, size_t channelCount)
-    {
-        if(this->term > 0)
-        {
-            for(size_t channel = 0; channel < channelCount; channel++)
-            {
-                ProcessChannel(samples, channel, channelCount);
-            }
-        }
-        else if(channelCount == 2)
-        {
-            ProcessCross(samples);
-        }
-        else
-        {
-            ThrowDamaged();
-        }
-    }
-
-private:
-    // The numbers may overflow in damaged files.
-    [[nodiscard]] static qint32 Add(qint32 left, qint64 right)
-    {
-        return static_cast<qint32>(static_cast<quint32>(left) + static_cast<quint32>(right));
-    }
-
-    [[nodiscard]] static qint64 Weigh(int weight, qint64 sample)
-    {
-        return (weight * sample + 512) >> 10;
-    }
-
-    void ProcessChannel(NSamples& samples, size_t channel, size_t channelCount)
-    {
-        std::array<qint32, 8>& recent = this->past[channel];
-        int weight = this->weights[channel];
-        size_t read = 0;
-        size_t write = static_cast<size_t>(this->term) & 7;
-        for(size_t index = channel; index < samples.size(); index += channelCount)
-        {
-            qint64 source = recent[read];
-            if(this->term > LAST_TERM)
-            {
-                const qint64 last = recent[0];
-                source = this->term == LINE ? 2 * last - recent[1] : last + ((last - recent[1]) >> 1);
-                source = static_cast<qint32>(source);
-                recent[1] = recent[0];
-            }
-            const qint32 error = samples[index];
-            const qint32 sample = Add(error, Weigh(weight, source));
-            if(source != 0 && error != 0)
-            {
-                weight += (source < 0) == (error < 0) ? this->step : -this->step;
-            }
-            samples[index] = sample;
-            if(this->term > LAST_TERM)
-            {
-                recent[0] = sample;
-            }
-            else
-            {
-                recent[write] = sample;
-                read = (read + 1) & 7;
-                write = (write + 1) & 7;
-            }
-        }
-        this->weights[channel] = weight;
-    }
-
-    [[nodiscard]] qint32 PredictCross(qint32 error, qint32 source, size_t channel)
-    {
-        constexpr int MAX_WEIGHT = 1024;
-        int& weight = this->weights[channel];
-        const qint32 sample = Add(error, Weigh(weight, source));
-        if(source != 0 && error != 0)
-        {
-            weight = std::clamp(weight + ((source < 0) == (error < 0) ? this->step : -this->step), -MAX_WEIGHT, MAX_WEIGHT);
-        }
-        return sample;
-    }
-
-    void ProcessCross(NSamples& samples)
-    {
-        constexpr int LEFT_FIRST = -1;
-        constexpr int RIGHT_FIRST = -2;
-        for(size_t index = 0; index + 1 < samples.size(); index += 2)
-        {
-            qint32& left = samples[index];
-            qint32& right = samples[index + 1];
-            if(this->term == LEFT_FIRST)
-            {
-                left = PredictCross(left, this->past[0][0], 0);
-                right = PredictCross(right, left, 1);
-                this->past[0][0] = right;
-            }
-            else if(this->term == RIGHT_FIRST)
-            {
-                right = PredictCross(right, this->past[1][0], 1);
-                left = PredictCross(left, right, 0);
-                this->past[1][0] = left;
-            }
-            else
-            {
-                left = PredictCross(left, this->past[0][0], 0);
-                right = PredictCross(right, this->past[1][0], 1);
-                this->past[0][0] = right;
-                this->past[1][0] = left;
-            }
-        }
-    }
-
-    int term;
-    int step;
-    std::array<int, 2> weights{};
-    std::array<std::array<qint32, 8>, 2> past{}; // of each channel
-};
-
-[[nodiscard]] std::vector<NPrediction> ReadPredictions(const std::vector<NPart>& parts, size_t channelCount)
+[[nodiscard]] std::vector<NWavpackPrediction> ReadPredictions(const std::vector<NPart>& parts, size_t channelCount)
 {
     constexpr qsizetype MAX_COUNT = 16;
-    std::vector<NPrediction> predictions; // the last one comes first
+    std::vector<NWavpackPrediction> predictions; // the last one comes first
     for(const NPart& part : parts)
     {
         NByteParser parser(part.data);
@@ -506,7 +292,7 @@ private:
         }
         else if(part.kind == NWavpackBlock::WEIGHTS || part.kind == NWavpackBlock::PAST_SAMPLES)
         {
-            for(NPrediction& prediction : predictions)
+            for(NWavpackPrediction& prediction : predictions)
             {
                 if(parser.GetLeft() == 0)
                 {
@@ -799,9 +585,9 @@ NSampleSource::NSamples NWavpackBlock::Unpack(const QByteArray& block)
             }
         }
         bits.CheckEnd();
-        for(NPrediction& prediction : ReadPredictions(parts, channelCount))
+        for(NWavpackPrediction& prediction : ReadPredictions(parts, channelCount))
         {
-            prediction.Process(samples, channelCount);
+            prediction.Unpack(samples, channelCount);
         }
         if((head.flags & JOINT) != 0 && channelCount == 2)
         {

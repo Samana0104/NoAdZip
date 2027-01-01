@@ -18,9 +18,9 @@
 | 3D 모델 | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, dae, zae, 3ds, prj, stl, ply, 3mf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl(Quake, Half-Life), md2, md3, abc, off, amf, x3d, x3dv, wrl(VRML 2), ac, ase, b3d, smd, iqm, dxf, mesh.xml(Ogre), irrmesh, ogex, max |
 | 영상 컨테이너 | avi, mp4, mov, qt, m4v, 3gp, 3g2, f4v, mkv, webm, mk3d, ts, mts, m2ts, m2t, mpg, mpeg, vob, mod, ps, flv, ogv, ogm, wmv, asf, mxf, ivf |
 | 영상 스트림 | h264, 264, avc, h265, 265, hevc, h266, 266, vvc, m1v, m2v, mpv, m4v, obu, av1 |
-| 음악 | flac, m4a, m4b, m4r(ALAC, FLAC), ape, wv, tta, shn, ogg, oga(FLAC), caf, wav, w64, aiff, au, dsf, dff |
+| 음악 | mp3, mp2, mp1, aac, m4a, m4b, m4r(AAC, ALAC, FLAC), ogg, oga(Vorbis, FLAC), opus, flac, ape, wv, tta, shn, caf, wav, w64, aiff, au, dsf, dff |
 | 음반 이미지 | cue(bin, wav, flac, ape 등과 함께), nrg, ccd/img, mds/mdf, cdi, toc(cdrdao), SACD iso |
-| 음악의 표지와 정보만 | mp3, aac, mpc, wma, tak, ofr, opus, spx, ogg(Vorbis), m4a(AAC) |
+| 음악의 표지와 정보만 | mpc, wma, tak, ofr, spx |
 | 실행 파일 | Windows PE(exe, dll, sys, ocx, scr 등), 리눅스 ELF(so, ko, o, 확장자 없는 파일), 맥 Mach-O(dylib, bundle, 유니버설 포함) |
 | 파티션 | MBR, GPT, 위 파티션 표를 쓰는 WIC 이미지 |
 | 가상 디스크 | Android Sparse, VHD, VDI, QCOW2, VMDK |
@@ -47,7 +47,7 @@
 | 문서와 데이터 | doc, xls, ppt, hwp, max(푼 streams 폴더로 다시 만들기), rtf(글과 그림), SQLite(CSV로), Electron ASAR, Intel HEX, UEFI 펌웨어(fd, fv, cap), uue |
 | 3D 모델(OBJ와 텍스처로) | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, abc, dae, zae, 3ds, prj, stl, ply, 3mf, amf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl, md2, md3, off, x3d, x3dv, wrl, ac, ase, b3d, smd, iqm, dxf, mesh, mesh.xml, irrmesh, ogex |
 | 영상 | 위 영상 형식의 구성 파일로 복원. 이미지로 avi, mp4, mov, qt, m4v, mkv 만들기. VP8·VP9 IVF로 mkv, webm 만들기 |
-| 음악(압축하지 않음) | wav, rf64, w64, aiff, aifc, au, caf, dsf, dff |
+| 음악 | mp3, aac, m4a, m4b, m4r(AAC, ALAC), ogg, oga(Vorbis), opus, flac, ape, wv, tta, shn, wav, rf64, w64, aiff, aifc, au, caf, dsf, dff |
 | 음반 이미지 | cue, toc, nrg, ccd, mds, cdi, gdi, chd |
 | PC 게임 | pak(Quake, Unreal Engine), wad, vpk, gma, bsa, ba2, mpq(w3x, scx 등), pck, rpa, rgssad, rgss2a, rgss3a, xp3, Unity(assets, bundle, unity3d) |
 | 게임기 | nds, dsi, narc, cci, cia, cxi, cfa, 3dsx, gcm, rvz, wia, gcz, ciso, cso, zso, pbp, psarc, PS Vita의 vpk, param.sfo(CSV로), xiso |
@@ -57,7 +57,7 @@
 
 아직 만들지 못하는 것:
 
-- 압축 방식을 새로 만들어야 하는 것: br, lzo, flac, m4a(ALAC), ape, wv, tta, shn, mp3, aac, ogg, opus, wma, mpc, tak, ofr
+- 압축 방식을 새로 만들어야 하는 것: br, lzo, wma, mpc, tak, ofr
 - 압축하지 않고 저장만 하는 것: ace, sqz, lzx(아미가). cab과 msi는 MSZIP으로만, esd는 LZMS가 아니라 wim과 같은 LZX로 압축한다.
 - 만들 수 없는 것: rar(라이선스가 허락하지 않음), xip(애플의 서명이 필요함)
 - 만들 이유가 없는 것: 실행 파일(exe, dll, ELF, Mach-O)은 컴파일러가 만든다. msp는 두 설치 파일의 차이라서 넣을 파일이 없다.
@@ -115,10 +115,11 @@
   - layout.nazv가 있는 폴더는 모든 파일을 그대로 두고 원래 형식으로 저장하면 바이트 단위로 복원한다. 파일 이름, 크기, 순서 정보가 필요하다. 기존 영상의 코덱 변환이나 임의 트랙 편집은 지원하지 않는다.
   - 원시 H.264·HEVC·VVC는 시작 코드와 시퀀스 헤더가 있는 스트림, AV1은 시간 구분자로 시작하고 길이가 있는 OBU 스트림을 처리한다. 영상 전체를 픽셀로 디코딩하지 않고 설정과 압축 데이터를 나눈다. ASF는 고정 길이 패킷을 지원한다. 암호화된 미디어를 해독하지 않는다.
   - 받다가 끊기거나 녹화가 중간에 멈춰 끝이 잘린 영상은 손상된 파일로 본다. TS만 마지막 패킷이 잘려 있어도 연다. 트랙이 400만 조각보다 많이 섞인 영상(아주 긴 TS 녹화 등)은 열지 못한다.
-- 무손실로 압축된 음악은 wav로 푼다. 원본에 체크섬이 있으면 푼 소리를 검사한다. DSD(dsf, dff, SACD)는 dsf가 된다.
+- 음악은 wav로 푼다. 원본에 체크섬이 있으면 푼 소리를 검사한다. DSD(dsf, dff, SACD)는 dsf가 된다.
   - 파일 안에 cue가 있거나 같은 이름의 cue가 옆에 있으면 곡마다 나눈다. 곡 앞의 쉬는 시간은 앞 곡의 끝에 붙는다.
   - 표지는 cover.jpg처럼 그림 파일로, 제목과 가수 등은 tags.txt로, 가사는 lyrics.txt나 lrc로 꺼낸다. 여러 파일로 된 앨범의 cue를 열면 모든 곡이 한 번에 나온다.
-  - mp3, aac, Vorbis, Opus처럼 소리의 일부를 버리는 방식과 TAK, OptimFROG는 소리로 풀지 않고 표지와 정보만 꺼낸다. MPEG-4 ALS와 MLP(TrueHD)는 지원하지 않는다.
+  - wma, Musepack, Speex, TAK, OptimFROG는 소리로 풀지 않고 표지와 정보만 꺼낸다. AAC는 LC, Main, HE-AAC(v2 포함)를 지원한다. MPEG-4 ALS와 MLP(TrueHD)는 지원하지 않는다.
+  - 음악을 만들 때 mp3, aac, m4a, ogg, opus는 비트레이트를 고를 수 있다. 고르지 않으면 압축 수준에 맞춰 정한다.
   - 손실 방식으로 만든 wv는 보정 파일(wvc) 없이 푼다. ape는 3.80 이후 버전을 지원한다. 암호가 걸린 tta는 암호를 넣으면 풀린다.
 - 게임 파일은 안에 든 파일을 그대로 꺼낸다. 코드는 기계어 그대로이고 소스로 되돌리지 않는다.
   - Unity: 이름이 있는 항목을 종류별 폴더에 넣는다. 텍스처는 저장된 압축 방식 그대로 png, dds, ktx, astc, crn이 되며, Unity가 위아래를 뒤집어 저장하므로 png가 아닌 텍스처는 뒤집혀 보일 수 있다. 소리는 fsb 등 원래 형식이고, 메시처럼 바꿀 형식이 없는 항목은 .dat이다. 원본 파일은 files 폴더에 있다.

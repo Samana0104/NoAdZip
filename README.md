@@ -17,7 +17,7 @@ Get the alpha from [Releases](https://github.com/Samana0104/NoAdZip/releases): W
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="Docs/Images/formats-en-dark.svg">
-  <img src="Docs/Images/formats-en.svg" width="840" alt="Extract and create: archives such as zip, 7z, tar, alz and egg, installers, disk images, virtual disks, file systems, documents, data, 3D models, video, sound, CDs, games and old formats. Extract only: rar, compressed music, programs, br, lzo, msp and xip. The full list is in Docs/FORMATS.md.">
+  <img src="Docs/Images/formats-en.svg" width="840" alt="Extract and create: archives such as zip, 7z, tar, alz and egg, installers, disk images, virtual disks, file systems, documents, data, 3D models, video, music, CDs, games and old formats. Extract only: rar, covers and tags of some music, programs, br, lzo, msp and xip. The full list is in Docs/FORMATS.md.">
 </picture></p>
 
 The picture only has the best known ones. All extensions and limits are in [FORMATS.md](Docs/FORMATS.md).

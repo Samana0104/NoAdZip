@@ -18,9 +18,9 @@
 | 3D models | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, dae, zae, 3ds, prj, stl, ply, 3mf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl (Quake, Half-Life), md2, md3, abc, off, amf, x3d, x3dv, wrl (VRML 2), ac, ase, b3d, smd, iqm, dxf, mesh.xml (Ogre), irrmesh, ogex, max |
 | Video containers | avi, mp4, mov, qt, m4v, 3gp, 3g2, f4v, mkv, webm, mk3d, ts, mts, m2ts, m2t, mpg, mpeg, vob, mod, ps, flv, ogv, ogm, wmv, asf, mxf, ivf |
 | Video streams | h264, 264, avc, h265, 265, hevc, h266, 266, vvc, m1v, m2v, mpv, m4v, obu, av1 |
-| Music | flac, m4a, m4b, m4r (ALAC, FLAC), ape, wv, tta, shn, ogg, oga (FLAC), caf, wav, w64, aiff, au, dsf, dff |
+| Music | mp3, mp2, mp1, aac, m4a, m4b, m4r (AAC, ALAC, FLAC), ogg, oga (Vorbis, FLAC), opus, flac, ape, wv, tta, shn, caf, wav, w64, aiff, au, dsf, dff |
 | Images of albums | cue (with bin, wav, flac, ape and others), nrg, ccd/img, mds/mdf, cdi, toc (cdrdao), iso of SACDs |
-| Music, only covers and tags | mp3, aac, mpc, wma, tak, ofr, opus, spx, ogg (Vorbis), m4a (AAC) |
+| Music, only covers and tags | mpc, wma, tak, ofr, spx |
 | Programs | Windows PE (exe, dll, sys, ocx, scr and others), Linux ELF (so, ko, o, files without an extension), macOS Mach-O (dylib, bundle, universal files) |
 | Partitions | MBR, GPT, WIC images using these partition tables |
 | Virtual disks | Android Sparse, VHD, VDI, QCOW2, VMDK |
@@ -47,7 +47,7 @@ The extension decides the format. Each format has places for files, and files fi
 | Documents and data | doc, xls, ppt, hwp, max (from the folder "streams" of an unpacked one), rtf (texts and pictures), SQLite (from CSV), Electron ASAR, Intel HEX, UEFI firmware (fd, fv, cap), uue |
 | 3D models (from OBJ and textures) | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, abc, dae, zae, 3ds, prj, stl, ply, 3mf, amf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl, md2, md3, off, x3d, x3dv, wrl, ac, ase, b3d, smd, iqm, dxf, mesh, mesh.xml, irrmesh, ogex |
 | Video | Restore the formats above from their parts. Create avi, mp4, mov, qt, m4v or mkv from images, and mkv or webm from VP8 or VP9 IVF. |
-| Music (not packed) | wav, rf64, w64, aiff, aifc, au, caf, dsf, dff |
+| Music | mp3, aac, m4a, m4b, m4r (AAC, ALAC), ogg, oga (Vorbis), opus, flac, ape, wv, tta, shn, wav, rf64, w64, aiff, aifc, au, caf, dsf, dff |
 | Disc images | cue, toc, nrg, ccd, mds, cdi, gdi, chd |
 | PC games | pak (Quake, Unreal Engine), wad, vpk, gma, bsa, ba2, mpq (w3x, scx, and others), pck, rpa, rgssad, rgss2a, rgss3a, xp3, Unity (assets, bundle, unity3d) |
 | Consoles | nds, dsi, narc, cci, cia, cxi, cfa, 3dsx, gcm, rvz, wia, gcz, ciso, cso, zso, pbp, psarc, vpk for the PS Vita, param.sfo (from CSV), xiso |
@@ -57,7 +57,7 @@ Passwords work for zip, zipx, 7z, egg, zpaq (AES-256), and alz (ZipCrypto).
 
 What cannot be made yet:
 
-- These need new compression code: br, lzo, flac, m4a (ALAC), ape, wv, tta, shn, mp3, aac, ogg, opus, wma, mpc, tak, ofr
+- These need new compression code: br, lzo, wma, mpc, tak, ofr
 - These only store files without packing them: ace, sqz, lzx (Amiga). cab and msi are packed only with MSZIP, and esd with LZX like wim, not with LZMS.
 - These are impossible: rar (its license forbids it) and xip (needs a signature from Apple)
 - These make no sense: programs (exe, dll, ELF, Mach-O) come from compilers. An msp is the difference between two installers, so there are no files to put in.
@@ -115,10 +115,11 @@ Limits:
   - If the folder includes layout.nazv, keep all files together and save in the original format for byte-exact reconstruction. Names, sizes and ordering information are required. Transcoding and arbitrary track editing are unsupported.
   - Raw H.264, HEVC and VVC need start codes and sequence headers. AV1 needs sized OBUs starting with a temporal delimiter. These streams split into configuration and compressed data without pixel decoding. ASF supports fixed-length packets. Encrypted media is not decrypted.
   - A video that was cut off, by a stopped download or recording, counts as damaged. Only TS files may end inside a packet. Videos whose tracks are mixed in more than 4 million pieces, such as very long TS recordings, cannot be opened.
-- Music that was packed without loss becomes wav files. If the file has a checksum, the sound is checked with it. DSD (dsf, dff, SACD) becomes dsf files.
+- Music becomes wav files. If the file has a checksum, the sound is checked with it. DSD (dsf, dff, SACD) becomes dsf files.
   - If there is a cue inside the file, or one with the same name next to it, each track is a file. The pause before a track is at the end of the track before it.
   - Covers are picture files such as cover.jpg, titles and artists are in tags.txt, and the words of a song are in lyrics.txt or an lrc file. The cue of an album with several files gives all tracks at once.
-  - Methods that drop a part of the sound, such as mp3, aac, Vorbis and Opus, are not decoded, and neither are TAK and OptimFROG. These files give their covers and tags only. MPEG-4 ALS and MLP (TrueHD) are not supported.
+  - The sound of wma, Musepack, Speex, TAK and OptimFROG is not decoded. These files give their covers and tags only. AAC can be LC, Main or HE-AAC (also v2). MPEG-4 ALS and MLP (TrueHD) are not supported.
+  - When you create mp3, aac, m4a, ogg or opus, you can choose the bit rate. Otherwise it depends on the compression level.
   - Lossy wv files are unpacked without their correction file (wvc). ape works from version 3.80. A tta with a password needs that password.
 - Game files give the files inside as they are. Code stays machine code and is not turned back into source.
   - Unity: items with a name are in a folder for each kind. Textures become png, dds, ktx, astc or crn, in the compression they are stored in. Unity stores them upside down, so textures other than png may look flipped. Sounds keep their format, such as fsb, and items without a common format, such as meshes, are .dat files. The original files are in the files folder.

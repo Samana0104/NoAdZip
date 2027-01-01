@@ -17,7 +17,7 @@ NoAdZip은 상업용이 아니다. 개인이 쓰든 회사에서 쓰든 완전�
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="Images/formats-ko-dark.svg">
-  <img src="Images/formats-ko.svg" width="840" alt="풀기와 만들기: zip, 7z, tar, alz, egg 같은 압축 파일, 설치 파일, 디스크 이미지, 가상 디스크, 파일 시스템, 문서, 데이터, 3D 모델, 영상, 음원, CD, 게임, 옛 형식. 풀기만: rar, 압축된 음악, 실행 파일, br, lzo, msp, xip. 전체 목록은 FORMATS.ko.md에 있다.">
+  <img src="Images/formats-ko.svg" width="840" alt="풀기와 만들기: zip, 7z, tar, alz, egg 같은 압축 파일, 설치 파일, 디스크 이미지, 가상 디스크, 파일 시스템, 문서, 데이터, 3D 모델, 영상, 음악, CD, 게임, 옛 형식. 풀기만: rar, 일부 음악의 표지와 곡 정보, 실행 파일, br, lzo, msp, xip. 전체 목록은 FORMATS.ko.md에 있다.">
 </picture></p>
 
 그림에는 대표적인 것만 있다. 전체 확장자와 제한은 [FORMATS.ko.md](FORMATS.ko.md)에 있다.

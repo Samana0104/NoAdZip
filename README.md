@@ -15,11 +15,17 @@ Get the alpha from [Releases](https://github.com/Samana0104/NoAdZip/releases): W
 
 ## Formats
 
-<p align="center"><img src="Docs/Images/formats-en.svg" width="880" alt="Formats that NoAdZip can open, such as zip, 7z, rar, tar, iso, alz, egg, exe, SQLite and game files. The full list is in Docs/FORMATS.md."></p>
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Docs/Images/formats-en-dark.svg">
+  <img src="Docs/Images/formats-en.svg" width="840" alt="Extract and create: archives such as zip, 7z, tar, alz and egg, installers, disk images, virtual disks, file systems, documents, data, 3D models, video, music, CDs, games and old formats. Extract only: rar, covers and tags of some music, programs, br, lzo, msp and xip. The full list is in Docs/FORMATS.md.">
+</picture></p>
 
-It also takes apart programs (exe, dll, ELF, Mach-O) into icons, texts and sections, and turns SQLite databases into CSV files. It also opens the files of games and engines, such as Unity, Unreal Engine, Godot, Nintendo DS and GameCube. From documents (hwp, doc, xls, ppt, rtf) it takes the text, pictures, sheets and macros.
+The picture only has the best known ones. All extensions and limits are in [FORMATS.md](Docs/FORMATS.md).
 
-All compression methods are implemented in this repository, without external libraries. See [FORMATS.md](Docs/FORMATS.md) for details and limits.
+- **Extract**: it also takes apart files that are not archives. 3D models become OBJ files with textures, SQLite becomes CSV, albums become one file for each track, videos become separate video, sound and subtitle tracks, and programs become icons and sections.
+- **Create**: the other way round, it puts files together into one. Images become a video, for example. Videos are not converted to another codec. So far this is only in the code, without a button in the app.
+
+All compression methods are implemented in this repository, without external libraries.
 
 ## Build
 

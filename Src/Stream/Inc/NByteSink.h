@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QtTypes>
+#include <QByteArray>
 
 namespace NoAdZip
 {
@@ -19,6 +19,11 @@ public:
     void Write(std::span<const quint8> data)
     {
         Write(data.data(), data.size());
+    }
+
+    void Write(const QByteArray& data)
+    {
+        Write(reinterpret_cast<const quint8*>(data.constData()), static_cast<size_t>(data.size()));
     }
 };
 

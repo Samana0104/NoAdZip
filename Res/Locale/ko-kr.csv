@@ -8,10 +8,12 @@ column.name,이름
 column.size,크기
 error.checksum,데이터가 손상됐어요 (체크섬이 달라요)
 error.damaged,압축 파일이 손상됐어요
+error.emptySlot,꼭 필요한 칸이 비어 있어요: %1
 error.encrypted,암호가 필요한 항목이에요
 error.linkFailed,링크를 만들 수 없어요: %1
 error.missingVolume,분할 압축 파일이 빠져 있어요: %1
 error.needsContainer,.%1에는 파일을 하나만 넣을 수 있어요. tar.%1이나 zip을 써 주세요
+error.noSlot,이 형식에는 넣을 수 없는 파일이에요: %1
 error.notFound,파일을 찾을 수 없어요: %1
 error.readFailed,파일을 읽을 수 없어요: %1
 error.someFailed,풀지 못한 항목이 있어요: %1개\n%2
@@ -22,6 +24,7 @@ error.unsupported,지원하지 않는 형식이에요: %1
 error.unsupportedMethod,지원하지 않는 압축 방식이에요: %1
 error.workerLost,압축 파일을 읽을 수 없어요. 손상됐거나 앱을 공격하려고 만든 파일일 수 있어요
 error.workerLostExtracting,압축 파일에 문제가 있어서 푸는 작업을 멈췄어요. 손상됐거나 앱을 공격하려고 만든 파일일 수 있어요. 지금까지 푼 파일은 온전하지 않을 수 있어요
+error.workerLostPacking,압축 파일을 만드는 작업이 멈췄어요. 넣은 파일이 손상됐을 수 있어요
 error.writeFailed,파일을 쓸 수 없어요: %1
 error.wrongPassword,암호가 틀렸거나 데이터가 손상됐어요
 extract.title,압축을 풀 폴더 선택
@@ -36,8 +39,82 @@ dialog.ok,확인
 dialog.cancel,취소
 password.title,암호 입력
 password.wrong,암호가 맞지 않아요. 다시 입력해 주세요: %1
+slot.address,시작 주소
+slot.album,앨범
+slot.albumArtist,앨범 아티스트
+slot.architecture,CPU 종류
+slot.artist,아티스트
+slot.author,만든 사람
+slot.background,배경 그림
+slot.banner,배너
+slot.bitRate,비트레이트(kbps)
+slot.cartridgeHeader,카트리지 헤더
+slot.chapters,챕터 목록
+slot.character,캐릭터 (GLB)
+slot.comment,메모
+slot.control,패키지 정보와 설치 스크립트
+slot.date,날짜
+slot.dependencies,필요한 패키지
+slot.description,설명
+slot.detail,칸 수
+slot.discHeader,디스크 헤더
+slot.discImage,디스크 이미지
+slot.discSettings,디스크 설정
+slot.diskSize,디스크 크기
+slot.eraseSize,지우기 블록 크기
+slot.extendedHeader,확장 헤더 (extheader.bin)
+slot.videoIvf,VP8 또는 VP9 영상 (.ivf)
+slot.videoParts,영상 구성 파일 (layout.nazv 및 트랙 파일)
+slot.videoFrames,영상 프레임 (PNG 또는 JPEG)
+slot.videoRate,프레임 속도 (fps.txt 기본 30fps)
+slot.files,파일
+slot.game,게임
+slot.gameCode,게임 코드
+slot.gameData,게임 데이터
+slot.gameInfo,게임 정보
+slot.genre,장르
+slot.icon,아이콘
+slot.iconVideo,움직이는 아이콘
+slot.kind,종류
+slot.libraries,라이브러리
+slot.license,라이선스
+slot.loader,로더
+slot.logo,로고
+slot.lyrics,가사
+slot.maintainer,관리하는 사람
+slot.materials,재질
+slot.meshes,3D 모델
+slot.method,압축 방식
+slot.mountPoint,연결 위치
+slot.music,배경 음악
+slot.overlayImage,겹치는 그림
+slot.overlays,오버레이
+slot.packageName,패키지 이름
+slot.pageSize,페이지 크기
+slot.pictures,그림
+slot.players,플레이어 수
+slot.program,프로그램
+slot.program7,ARM7 프로그램
+slot.program9,ARM9 프로그램
+slot.release,릴리스 번호
+slot.runtime,실행 도구 (runtime)
+slot.sound,소리
+slot.streams,문서 안의 데이터
+slot.summary,한 줄 설명
+slot.systemArea,시스템 영역 (IP.BIN)
+slot.tables,표 (CSV)
+slot.tags,태그 파일
+slot.text,본문
+slot.textures,텍스처
+slot.title,제목
+slot.trackList,곡 목록
+slot.trackNumber,곡 번호
+slot.tracks,트랙
+slot.version,버전
+slot.warningSound,경고 음성 트랙
 status.canceled,취소했어요
 status.extracted,압축을 풀었어요: %1
 status.extracting,압축을 푸는 중…
 status.opening,여는 중…
+status.packed,압축 파일을 만들었어요: %1
 status.packing,압축하는 중…

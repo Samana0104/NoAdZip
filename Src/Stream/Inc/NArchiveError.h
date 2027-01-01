@@ -20,6 +20,8 @@ enum class NArchiveErrorKind
     MISSING_VOLUME,  // a part of a split archive is missing
     TOO_LARGE,       // needs more memory than allowed
     NEEDS_CONTAINER, // the format can only pack a single file
+    NO_SLOT,         // a new archive of this format has no place for a file
+    EMPTY_SLOT,      // a new archive needs a file that is not there
     CANCELED
 };
 

@@ -63,7 +63,7 @@ def check_rights_windows(pid, target):
 
 def run(program, archive, target):
     worker = subprocess.Popen([program, "--archive-worker"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    request = pack_string(archive) + pack_string(target) + pack_string("") + pack_string("en-us")
+    request = pack_string(archive) + pack_string(target) + pack_string("") + pack_string("en-us") + b"\x00"
     worker.stdin.write(struct.pack("<I", len(request)) + request)
     worker.stdin.flush()
     messages = []
@@ -84,6 +84,7 @@ def run(program, archive, target):
 def main():
     program = os.path.abspath(sys.argv[1])
     with tempfile.TemporaryDirectory() as folder:
+        os.environ["NOADZIP_HOME"] = os.path.join(folder, "home")
         archive = os.path.join(folder, "a.zip")
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as file:
             file.writestr("folder/text.txt", TEXT)

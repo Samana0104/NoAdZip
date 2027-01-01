@@ -15,11 +15,17 @@ NoAdZip은 상업용이 아니다. 개인이 쓰든 회사에서 쓰든 완전�
 
 ## 지원 형식
 
-<p align="center"><img src="Images/formats-ko.svg" width="880" alt="NoAdZip이 여는 형식. zip, 7z, rar, tar, iso, alz, egg, exe, SQLite, 게임 파일 등. 전체 목록은 FORMATS.ko.md에 있다."></p>
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Images/formats-ko-dark.svg">
+  <img src="Images/formats-ko.svg" width="840" alt="풀기와 만들기: zip, 7z, tar, alz, egg 같은 압축 파일, 설치 파일, 디스크 이미지, 가상 디스크, 파일 시스템, 문서, 데이터, 3D 모델, 영상, 음악, CD, 게임, 옛 형식. 풀기만: rar, 일부 음악의 표지와 곡 정보, 실행 파일, br, lzo, msp, xip. 전체 목록은 FORMATS.ko.md에 있다.">
+</picture></p>
 
-실행 파일(exe, dll, ELF, Mach-O)에서 아이콘, 문자열, 섹션을 꺼내고, SQLite 데이터베이스를 CSV로 풀 수도 있다. Unity, Unreal Engine, Godot, 닌텐도 DS, GameCube 같은 게임과 엔진의 파일도 연다. 문서(hwp, doc, xls, ppt, rtf)에서는 글, 그림, 시트, 매크로를 꺼낸다.
+그림에는 대표적인 것만 있다. 전체 확장자와 제한은 [FORMATS.ko.md](FORMATS.ko.md)에 있다.
 
-모든 압축 방식을 외부 라이브러리 없이 이 저장소에서 직접 구현했다. 자세한 목록과 제한은 [FORMATS.ko.md](FORMATS.ko.md)에 있다.
+- **풀기**: 압축 파일이 아니어도 안에 든 것을 꺼낸다. 3D 모델은 OBJ와 텍스처로, SQLite는 CSV로, 음반은 곡마다 파일로, 영상은 화면·소리·자막 트랙으로, 실행 파일은 아이콘과 섹션으로 나눈다.
+- **만들기**: 그 반대로 파일을 모아 하나로 묶는다. 이미지 여러 장으로 영상도 만든다. 영상의 코덱을 바꾸지는 않는다. 아직 코드만 있고 앱에는 버튼이 없다.
+
+모든 압축 방식을 외부 라이브러리 없이 이 저장소에서 직접 구현했다.
 
 ## 빌드
 

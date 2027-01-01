@@ -60,18 +60,20 @@ Src/
   main.cpp         시작점
   App/             서비스 조립 (NApplication)
   Ui/              창과 모델
-  Core/            작업 실행, 디스크에 풀기, 형식 목록
-    Format/        압축 형식별 읽기와 쓰기
-    Compress/      압축 방식
-    Decompress/    압축 해제 방식
-  Crypto/          암호화와 암호
+  Worker/          압축 파일을 읽는 별도 프로세스
+  Core/
+    Archive/       작업 실행, 디스크에 풀기, 형식 목록
+    Format/        압축 형식별 읽기와 쓰기 (파일 종류별 폴더)
+    Compress/      압축 방식 (계열별 폴더)
+    Decompress/    압축 해제 방식 (계열별 폴더)
+    Crypto/        암호화와 암호
   Stream/          바이트 입출력, 파일 접근, 체크섬
   Manager/         앱 전체가 함께 쓰는 서비스 (문자열 표)
   Util/            데이터 경로, 공용 도구
   System/          앱 전체 상수 (이름, 버전)와 설정
 ```
 
-각 폴더와 `Core/` 안의 세 폴더는 `Inc`(헤더)와 `Src`(소스)로 나뉜다. 자세한 작업 규칙은 [AGENTS.md](../AGENTS.md)에 있다.
+맨 안쪽 폴더는 `Inc`(헤더)와 `Src`(소스)로 나뉜다. 자세한 작업 규칙은 [AGENTS.md](../AGENTS.md)에 있다.
 
 ## 데이터
 

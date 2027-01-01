@@ -66,7 +66,7 @@ Src/
     Format/        One reader for each archive format, and the writers (a folder for each kind of file)
     Compress/      Compression methods (a folder for each family)
     Decompress/    Decompression methods (a folder for each family)
-  Crypto/          Encryption and passwords
+    Crypto/        Encryption and passwords
   Stream/          Byte sources and sinks, file access, checksums
   Manager/         App-wide shared services (string table)
   Util/            Data paths, common helpers

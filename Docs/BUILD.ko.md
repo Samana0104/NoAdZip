@@ -66,7 +66,7 @@ Src/
     Format/        압축 형식별 읽기와 쓰기 (파일 종류별 폴더)
     Compress/      압축 방식 (계열별 폴더)
     Decompress/    압축 해제 방식 (계열별 폴더)
-  Crypto/          암호화와 암호
+    Crypto/        암호화와 암호
   Stream/          바이트 입출력, 파일 접근, 체크섬
   Manager/         앱 전체가 함께 쓰는 서비스 (문자열 표)
   Util/            데이터 경로, 공용 도구

@@ -77,7 +77,11 @@ void Visit(const NFileReader& file, const NExtent parent, const NVisit& visit)
         const quint64 id = ReadVint(head, true);
         quint64 size = ReadVint(head, false);
         pos += head.GetPos();
-        if(size == UNKNOWN && (id == SEGMENT || id == CLUSTER))
+        if(size == UNKNOWN && id == CLUSTER)
+        {
+            continue; // recordings of browsers: the blocks are read as children of the segment
+        }
+        if(size == UNKNOWN && id == SEGMENT)
         {
             size = end - pos;
         }
@@ -239,8 +243,7 @@ NArchiveReaderPtr NVideoParts::ReadMatroska()
                           QByteArray codec;
                           QByteArray config;
                           QString name = ReadTrack(*this->file, entry, number, codec, config);
-                          if(codec == "V_MJPEG" || (codec == "V_MS/VFW/FOURCC" && config.size() == 48 && config.mid(16, 4) == "ZLIB"
-                                                   && config.mid(44, 4) == QByteArrayLiteral("\x02\xFF\0\x03")))
+                          if(codec == "V_MJPEG" || (codec == "V_MS/VFW/FOURCC" && config.size() == 48 && config.mid(16, 4) == "ZLIB" && config.mid(44, 4) == QByteArrayLiteral("\x02\xFF\0\x03")))
                           {
                               hasImages = true;
                               video.isJpeg = codec == "V_MJPEG";
@@ -303,6 +306,10 @@ NArchiveReaderPtr NVideoParts::ReadMatroska()
                       }
                   });
         }
+        else
+        {
+            clusterChild(id, part);
+        }
     };
     Visit(*this->file, { 0, this->file->GetSize() }, [&](const quint64 id, const NExtent part)
           {
@@ -316,8 +323,7 @@ NArchiveReaderPtr NVideoParts::ReadMatroska()
         ThrowDamaged();
     }
     constexpr quint32 SECOND_NS = 1'000'000'000;
-    if(isSequence && hasImages && !hasLacing && tracks.size() == 1 && this->ids.size() == 1 && this->ids.contains(tracks.cbegin().value())
-       && duration && duration <= std::numeric_limits<quint32>::max())
+    if(isSequence && hasImages && !hasLacing && tracks.size() == 1 && this->ids.size() == 1 && this->ids.contains(tracks.cbegin().value()) && duration && duration <= std::numeric_limits<quint32>::max())
     {
         video.rate = SECOND_NS;
         video.scale = static_cast<quint32>(duration);

@@ -15,6 +15,7 @@ FAILED = 5
 RATE = b"24000/1001\n"
 WIDTH = 19
 HEIGHT = 13
+TRACK_SIZES = {"browser.webm": 2, "cut.ts": 4 * 188, "zeros.mpg": 10}  # all blocks have to be found
 
 
 def worker(program, archive, *, target=None, source=None, reject=False):
@@ -103,12 +104,17 @@ def check_parts(program, root):
         "transport.ts": packet * 3,
         "bluray.m2ts": (bytes(4) + packet) * 3,
         "matroska.mkv": bytes.fromhex("1a45dfa38018538067ff1654ae6b88ae86d781018381011f43b67587a3858100008001"),
+        "browser.webm": bytes.fromhex("1a45dfa38018538067ff1654ae6b88ae86d781018381011f43b675ffa38581000080011f43b675ffa3858100008001"),
+        "cut.ts": packet * 4 + packet[:77],
+        "zeros.mpg": bytes.fromhex("000001ba210001000180000100000000000001e000040102030400000000"),
     }
     for name, data in samples.items():
         original = root / name
         original.write_bytes(data)
         parts = root / (name + "-parts")
         worker(program, original, target=parts)
+        if name in TRACK_SIZES:
+            assert sum(p.stat().st_size for p in parts.glob("*-*.bin")) == TRACK_SIZES[name], name
         restored = root / ("copy-" + name)
         worker(program, restored, source=parts)
         assert restored.read_bytes() == data, name

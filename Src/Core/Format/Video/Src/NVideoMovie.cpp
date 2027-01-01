@@ -43,8 +43,7 @@ constexpr quint16 ALPHA_DEPTH = 32;
     const QByteArray matrix = Word(ONE) + QByteArray(12, 0) + Word(ONE) + QByteArray(12, 0) + Word(1U << 30);
     const QByteArray time = QByteArray(12, 0) + Word(frames.rate) + Word(duration);
     const QByteArray mvhd = Box("mvhd", time + Word(ONE) + Word(1U << 24) + QByteArray(8, 0) + matrix + QByteArray(24, 0) + Word(2));
-    const QByteArray tkhd = Box("tkhd", Word(TRACK_ENABLED) + QByteArray(8, 0) + Word(1) + Word(0) + Word(duration)
-                                         + QByteArray(16, 0) + matrix + Word(frames.width * ONE) + Word(frames.height * ONE));
+    const QByteArray tkhd = Box("tkhd", Word(TRACK_ENABLED) + QByteArray(8, 0) + Word(1) + Word(0) + Word(duration) + QByteArray(16, 0) + matrix + Word(frames.width * ONE) + Word(frames.height * ONE));
 
     // One video track with a single contiguous chunk. Each frame is independently decodable.
     NByteBuilder visual;

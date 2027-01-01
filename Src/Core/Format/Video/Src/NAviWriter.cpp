@@ -1,8 +1,8 @@
 #include "NAviWriter.h"
 
-#include "NVideoFrames.h"
 #include "NByteBuilder.h"
 #include "NPackField.h"
+#include "NVideoFrames.h"
 #include "NVideoParts.h"
 
 namespace NoAdZip

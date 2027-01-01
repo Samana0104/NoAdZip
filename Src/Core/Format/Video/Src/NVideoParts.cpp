@@ -186,6 +186,35 @@ void NVideoParts::SetNalConfig(const QString& name, const QByteArray& data, cons
     }
 }
 
+// Samples that are not made of sized units stay as they are, such as blocks without their first bytes.
+void NVideoParts::DropBadConfigs()
+{
+    for(const NPart& part : this->parts)
+    {
+        QString& name = this->names[part.track];
+        if(!this->configs.contains(name))
+        {
+            continue;
+        }
+        quint64 left = part.size;
+        while(left >= LENGTH_SIZE)
+        {
+            const QByteArray length = this->file->ReadBlock(part.offset + part.size - left, LENGTH_SIZE);
+            const quint64 bytes = LENGTH_SIZE + quint64{ qFromBigEndian<quint32>(length.constData()) };
+            if(bytes > left)
+            {
+                break;
+            }
+            left -= bytes;
+        }
+        if(left)
+        {
+            this->configs.remove(name);
+            name += QStringLiteral(".bin");
+        }
+    }
+}
+
 void NVideoParts::Add(const QString& name, const quint64 offset, const quint64 size)
 {
     if(!size)
@@ -231,6 +260,7 @@ NArchiveReaderPtr NVideoParts::Finish(const NVideoKind kind)
         ThrowDamaged();
     }
     std::ranges::sort(this->parts, {}, &NPart::offset);
+    DropBadConfigs();
     const size_t count = static_cast<size_t>(this->names.size());
     std::vector<std::vector<NExtent>> tracks(count);
     std::vector<quint64> sizes(count);

@@ -558,11 +558,13 @@ void MakeVideos(const QString& root, const std::vector<quint8>& noise)
     write("NVideoFormatFuzz", "ivf", QByteArray::fromHex("444b49460000200056503830100010001900000001000000010000000000000004000000000000000000000001020304"));
     write("NVideoFormatFuzz", "avc", QByteArray::fromHex("000000016742001e0000000168aa0000016588"));
     write("NVideoFormatFuzz", "mkv", QByteArray::fromHex("1a45dfa38018538067ff1654ae6b88ae86d781018381011f43b67587a3858100008001"));
+    write("NVideoFormatFuzz", "mkv-live", QByteArray::fromHex("1a45dfa38018538067ff1654ae6b88ae86d781018381011f43b675ffa38581000080011f43b675ffa3858100008001"));
     write("NVideoFormatFuzz", "hevc", QByteArray::fromHex("0000000140010c01000001420101010000012601ab"));
     write("NVideoFormatFuzz", "vvc", QByteArray::fromHex("0000000100790101000001000901"));
     write("NVideoFormatFuzz", "obu", QByteArray::fromHex("12000a0200013202abcd"));
     write("NVideoFormatFuzz", "mpeg", QByteArray::fromHex("000001b30a006013ffffe018000001000102030400000101ab"));
     write("NVideoFormatFuzz", "ps", QByteArray::fromHex("000001ba2100010001800001000001e0000401020304000001b9"));
+    write("NVideoFormatFuzz", "ps-zeros", QByteArray::fromHex("000001ba210001000180000100000000000001e000040102030400000000"));
     write("NVideoFormatFuzz", "flv", QByteArray::fromHex("464c5601010000000900000000090000020000000000000017010000000d"));
     write("NVideoFormatFuzz", "ogg", QByteArrayLiteral("OggS\0\2") + QByteArray(20, 0) + QByteArrayLiteral("\1\7\x80theora"));
     const QByteArray packet = QByteArray::fromHex("47410010") + QByteArray(184, 0);

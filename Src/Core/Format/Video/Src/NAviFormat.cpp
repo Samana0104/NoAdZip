@@ -234,13 +234,19 @@ NArchiveReaderPtr NAviFormat::Open(const NFileReaderPtr& file) const
             {
                 return;
             }
-            const QString type = tag.endsWith("wb") ? QStringLiteral("audio") : tag.endsWith("tx") ? QStringLiteral("subtitle") : QStringLiteral("video");
+            const QString type = tag.endsWith("wb") ? QStringLiteral("audio") : tag.endsWith("tx") ? QStringLiteral("subtitle")
+                                                                                                   : QStringLiteral("video");
             parts.Add(QStringLiteral("%1-%2").arg(type, QString::fromLatin1(tag.left(2))), block.offset, block.size);
         };
         quint64 pos = 0;
         while(pos < file->GetSize())
         {
-            NByteParser head(file->ReadBlock(pos, 12));
+            const QByteArray start = file->Peek(pos, 12);
+            if(pos && !start.startsWith("RIFF"))
+            {
+                break; // whatever was put behind the movie stays in the container
+            }
+            NByteParser head(start);
             if(head.ReadBytes(4) != "RIFF")
             {
                 ThrowDamaged();

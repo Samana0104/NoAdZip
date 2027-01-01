@@ -62,6 +62,7 @@ private:
     };
 
     void SetNalConfig(const QString& name, const QByteArray& data, bool isHevc);
+    void DropBadConfigs();
 
     NFileReaderPtr file;
     QHash<QString, QByteArray> configs;

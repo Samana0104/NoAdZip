@@ -36,17 +36,55 @@ struct NTrack final
     }
     QString name = QStringLiteral("%1-%2").arg(category).arg(id);
     if(codec.size() == 4 && std::ranges::all_of(codec, [](const char value)
-                                               {
-                                                   return (value >= '0' && value <= '9') || (value >= 'A' && value <= 'Z') || (value >= 'a' && value <= 'z');
-                                               }))
+                                                {
+                                                    return (value >= '0' && value <= '9') || (value >= 'A' && value <= 'Z') || (value >= 'a' && value <= 'z');
+                                                }))
     {
         name += QLatin1Char('-') + QString::fromLatin1(codec);
     }
     return name;
 }
 
+// The bytes in a group of samples of one size.
+struct NSampleGroup final
+{
+    quint32 count = 1;
+    quint32 bytes = 0;
+};
+
+// Old QuickTime sound gives one byte as the size of a sample. The real one is in the description.
+[[nodiscard]] NSampleGroup ReadSoundGroup(const QByteArray& description)
+{
+    constexpr quint64 VERSION = 24;
+    constexpr quint8 BYTE_BITS = 8;
+    NSampleGroup group{ 1, 1 };
+    const QByteArray codec = description.mid(12, 4);
+    NByteParser fields(description);
+    fields.Skip(VERSION);
+    const quint16 version = fields.ReadBe16();
+    fields.Skip(6); // revision and vendor
+    const quint32 channels = fields.ReadBe16();
+    const quint32 bits = fields.ReadBe16();
+    if(version == 1)
+    {
+        fields.Skip(8); // compression, packet size and rate
+        const quint32 count = fields.ReadBe32();
+        fields.Skip(4); // bytes in a packet of one channel
+        const quint32 bytes = fields.ReadBe32();
+        if(count && bytes)
+        {
+            group = { count, bytes };
+        }
+    }
+    else if(version == 0 && channels && bits >= BYTE_BITS && (codec == "raw " || codec == "twos" || codec == "sowt"))
+    {
+        group.bytes = channels * (bits / BYTE_BITS);
+    }
+    return group;
+}
+
 // Work in chunks, not individual samples. A PCM track can have billions of samples.
-void ReadChunks(const NBoxes& tables, const QString& name, NVideoParts& parts)
+void ReadChunks(const NBoxes& tables, const QString& name, const bool isSound, NVideoParts& parts)
 {
     NByteParser sizes(NMp4File::Find(tables, "stsz"));
     if(!sizes.GetLeft())
@@ -60,6 +98,7 @@ void ReadChunks(const NBoxes& tables, const QString& name, NVideoParts& parts)
     {
         return;
     }
+    const NSampleGroup group = isSound && fixed == 1 ? ReadSoundGroup(NMp4File::Find(tables, "stsd")) : NSampleGroup{ 1, fixed };
     const QByteArray large = NMp4File::Find(tables, "co64");
     NByteParser offsets(large.isEmpty() ? NMp4File::Find(tables, "stco") : large);
     offsets.Skip(4);
@@ -91,7 +130,7 @@ void ReadChunks(const NBoxes& tables, const QString& name, NVideoParts& parts)
         }
         remaining -= samples;
         const quint64 offset = large.isEmpty() ? offsets.ReadBe32() : offsets.ReadBe64();
-        quint64 size = quint64{ samples } * fixed;
+        quint64 size = quint64{ samples } / group.count * group.bytes;
         if(!fixed)
         {
             for(quint32 sample = 0; sample < samples; sample++)
@@ -314,7 +353,7 @@ NArchiveReaderPtr NVideoParts::ReadMp4()
                     }
                 }
                 tracks.insert(id, { name, 0 });
-                ReadChunks(tables, name, *this);
+                ReadChunks(tables, name, kind == "soun", *this);
             }
             for(const auto& item : NMp4File::ReadBoxes(NMp4File::Find(movie, "mvex")))
             {

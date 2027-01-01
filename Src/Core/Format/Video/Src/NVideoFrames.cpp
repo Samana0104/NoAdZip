@@ -27,8 +27,7 @@ namespace
         constexpr qsizetype TRAILER = sizeof(quint32);
         constexpr quint16 HEADER_DIVISOR = 31;
         constexpr quint8 DICTIONARY = 0x20;
-        if(data.size() < 2 + TRAILER || (data[1] & DICTIONARY)
-           || (!IS_FUZZING && qFromBigEndian<quint16>(data.constData()) % HEADER_DIVISOR != 0))
+        if(data.size() < 2 + TRAILER || (data[1] & DICTIONARY) || (!IS_FUZZING && qFromBigEndian<quint16>(data.constData()) % HEADER_DIVISOR != 0))
         {
             ThrowDamaged();
         }
@@ -83,10 +82,11 @@ void NVideoFrames::AddFrame(NPackedReader& reader, const NFileReaderPtr& file, c
     constexpr quint64 WORK_BYTES_PER_PIXEL = 32;
     const quint64 memory = part.size + WORK_BYTES_PER_PIXEL * this->width * this->height;
     reader.AddFile(std::move(entry), std::nullopt, std::nullopt, [file, part, info = *this]
-                    {
-                        auto source = std::make_unique<NMemorySource>(Decode(info, file->ReadBlock(part.offset, part.size)));
-                        return source;
-                    }, memory);
+                   {
+                       auto source = std::make_unique<NMemorySource>(Decode(info, file->ReadBlock(part.offset, part.size)));
+                       return source;
+                   },
+                   memory);
 }
 
 QList<NPackSlot> NVideoFrames::GetSlots()

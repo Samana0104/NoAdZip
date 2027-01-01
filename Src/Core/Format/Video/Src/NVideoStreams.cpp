@@ -24,6 +24,32 @@ constexpr quint8 AUDIO_TAG = 8;
     return value;
 }
 
+// Zeros may fill the space between packs, as on a Video CD. Gives the place of the next start code.
+[[nodiscard]] quint64 SkipZeros(const NFileReader& file, const quint64 start)
+{
+    constexpr quint64 BATCH = 64 * 1024;
+    constexpr quint64 CODE_ZEROS = 2;
+    quint64 pos = start;
+    while(pos < file.GetSize())
+    {
+        const QByteArray bytes = file.Peek(pos, BATCH);
+        const auto other = std::ranges::find_if(bytes, [](const char value)
+                                                {
+                                                    return value != 0;
+                                                });
+        pos += std::distance(bytes.begin(), other);
+        if(other != bytes.end())
+        {
+            if(*other != 1 || pos - start < CODE_ZEROS)
+            {
+                ThrowDamaged();
+            }
+            return pos - CODE_ZEROS;
+        }
+    }
+    return pos;
+}
+
 }
 
 void NVideoParts::ReadTransport()
@@ -35,8 +61,7 @@ void NVideoParts::ReadTransport()
     for(const int size : { TS_SIZE, M2TS_SIZE, FEC_SIZE })
     {
         const int skip = size == M2TS_SIZE ? 4 : 0;
-        if(head.size() >= 3 * size && this->file->GetSize() % size == 0
-           && head[skip] == SYNC && head[skip + size] == SYNC && head[skip + 2 * size] == SYNC)
+        if(head.size() >= 3 * size && head[skip] == SYNC && head[skip + size] == SYNC && head[skip + 2 * size] == SYNC)
         {
             stride = size;
             prefix = skip;
@@ -50,9 +75,11 @@ void NVideoParts::ReadTransport()
     constexpr quint16 PID_MASK = 0x1FFF;
     QHash<quint16, QString> names;
     quint64 pos = 0;
-    while(pos < this->file->GetSize())
+    // A recording can stop inside a packet. That rest stays in the container.
+    const quint64 end = this->file->GetSize() - this->file->GetSize() % stride;
+    while(pos < end)
     {
-        const QByteArray block = this->file->ReadBlock(pos, std::min<quint64>(this->file->GetSize() - pos, BATCH * stride));
+        const QByteArray block = this->file->ReadBlock(pos, std::min<quint64>(end - pos, BATCH * stride));
         for(qsizetype offset = 0; offset < block.size(); offset += stride)
         {
             const char* packet = block.constData() + offset + prefix;
@@ -83,11 +110,14 @@ void NVideoParts::ReadProgram()
     quint64 pos = 0;
     while(pos < this->file->GetSize())
     {
-        NByteParser header(this->file->Peek(pos, 16));
-        if(ReadBe24(header) != 1)
+        const QByteArray head = this->file->Peek(pos, 16);
+        if(!head.startsWith(QByteArrayLiteral("\0\0\x01")))
         {
-            ThrowDamaged();
+            pos = SkipZeros(*this->file, pos);
+            continue;
         }
+        NByteParser header(head);
+        header.Skip(3);
         const quint8 id = header.ReadU8();
         if(id == END)
         {
@@ -117,7 +147,8 @@ void NVideoParts::ReadProgram()
             const quint64 size = length + header.GetPos();
             if(id == PRIVATE_STREAM || (id >= AUDIO && id <= LAST_VIDEO))
             {
-                const QString category = id == PRIVATE_STREAM ? QStringLiteral("private") : id >= VIDEO ? QStringLiteral("video") : QStringLiteral("audio");
+                const QString category = id == PRIVATE_STREAM ? QStringLiteral("private") : id >= VIDEO ? QStringLiteral("video")
+                                                                                                        : QStringLiteral("audio");
                 Add(QStringLiteral("%1-pes-%2").arg(category).arg(id), pos, size);
             }
             pos += size;
@@ -156,7 +187,8 @@ void NVideoParts::ReadFlash()
         const quint8 type = tag.ReadU8() & 0x1F;
         const quint32 size = ReadBe24(tag);
         tag.Skip(7);
-        const QString name = type == VIDEO_TAG ? QStringLiteral("video") : type == AUDIO_TAG ? QStringLiteral("audio") : QStringLiteral("metadata");
+        const QString name = type == VIDEO_TAG ? QStringLiteral("video") : type == AUDIO_TAG ? QStringLiteral("audio")
+                                                                                             : QStringLiteral("metadata");
         Add(name, pos + HEADER, size);
         previous = HEADER + size;
         pos += previous;
@@ -248,7 +280,10 @@ void NVideoParts::ReadMxf()
         }
         if(key.mid(8, 4) == essence)
         {
-            const QString type = key[12] == 0x15 ? QStringLiteral("video") : key[12] == 0x16 ? QStringLiteral("audio") : QStringLiteral("data");
+            // The types 5 and 6 are those of D-10 files.
+            const quint8 item = key[12] & 0x0F;
+            const QString type = item == 5 ? QStringLiteral("video") : item == 6 ? QStringLiteral("audio")
+                                                                                 : QStringLiteral("data");
             Add(QStringLiteral("%1-%2").arg(type, QString::fromLatin1(key.right(4).toHex())), pos, size);
         }
         pos += size;

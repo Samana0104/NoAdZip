@@ -24,8 +24,7 @@ namespace
         const QByteArray lengths = file.Peek(pos + PAGE_HEADER, count);
         pos += PAGE_HEADER + count;
         const QByteArray magic = file.Peek(pos, 16);
-        if(magic.startsWith("\x80theora") || magic.startsWith("\x01video") || magic.startsWith("OVP80")
-           || magic.startsWith("BBCD") || magic.startsWith("KW-DIRAC"))
+        if(magic.startsWith("\x80theora") || magic.startsWith("\x01video") || magic.startsWith("OVP80") || magic.startsWith("BBCD") || magic.startsWith("KW-DIRAC"))
         {
             return true;
         }

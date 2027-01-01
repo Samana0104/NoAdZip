@@ -76,8 +76,7 @@ constexpr quint64 FRAME_HEADER = 12;
 
 [[nodiscard]] quint64 BeginMovie(NFileWriter& out, const NVideoFrames& video, const QByteArray& codec, const bool isWeb)
 {
-    const QByteArray ebml = Number(0x4286, 1) + Number(0x42F7, 1) + Number(0x42F2, 4) + Number(0x42F3, 8)
-                            + Element(0x4282, isWeb ? "webm" : "matroska") + Number(0x4287, 4) + Number(0x4285, 2);
+    const QByteArray ebml = Number(0x4286, 1) + Number(0x42F7, 1) + Number(0x42F2, 4) + Number(0x42F3, 8) + Element(0x4282, isWeb ? "webm" : "matroska") + Number(0x4287, 4) + Number(0x4285, 2);
     out.Write(Element(0x1A45DFA3, ebml));
     out.Write(Integer(0x18538067));
     const quint64 position = out.GetPos();
@@ -85,8 +84,7 @@ constexpr quint64 FRAME_HEADER = 12;
     const QByteArray info = Number(0x2AD7B1, TICK_NS) + Element(0x4D80, "NoAdZip") + Element(0x5741, "NoAdZip");
     out.Write(Element(0x1549A966, info));
     const QByteArray dimensions = Number(0xB0, video.width) + Number(0xBA, video.height);
-    QByteArray track = Number(0xD7, 1) + Number(0x73C5, 1) + Number(0x83, 1) + Number(0x9C, 0)
-                       + Number(0x23E383, SECOND_NS * video.scale / video.rate) + Element(0x86, codec) + Element(0xE0, dimensions);
+    QByteArray track = Number(0xD7, 1) + Number(0x73C5, 1) + Number(0x83, 1) + Number(0x9C, 0) + Number(0x23E383, SECOND_NS * video.scale / video.rate) + Element(0x86, codec) + Element(0xE0, dimensions);
     if(codec == "V_MS/VFW/FOURCC")
     {
         track += Element(0x63A2, Bitmap(video));
@@ -158,7 +156,8 @@ void WriteBlock(NFileWriter& out, const NVideoFrames& video, const quint64 stamp
         const QByteArray frame = read(size);
         const auto* bytes = reinterpret_cast<const quint8*>(frame.constData());
         // VP9 profiles 0 to 2 have show_existing_frame and frame_type at bits 3 and 2.
-        const bool isKey = codec == "VP80" ? !(bytes[0] & 1) : (bytes[0] & 0x30) == 0x30 ? count == 1 : !(bytes[0] & 0x0C);
+        const bool isKey = codec == "VP80" ? !(bytes[0] & 1) : (bytes[0] & 0x30) == 0x30 ? count == 1
+                                                                                         : !(bytes[0] & 0x0C);
         WriteBlock(out, video, stamp, isKey, { bytes, size });
         lastStamp = stamp;
     }

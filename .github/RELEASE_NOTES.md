@@ -1,12 +1,15 @@
 **English**
 
-Second alpha. The app opens and extracts archives. It cannot create archives yet. Expect bugs, and keep the original archives.
+Third alpha. The app opens and extracts archives. It cannot create archives yet: the code for it is ready, but the app has no button. Expect bugs, and keep the original archives.
 
 New in this version:
 
-- **Games**: files of Unity, Unreal Engine, Godot, RPG Maker, Bethesda and Blizzard games and others, and of consoles such as Nintendo DS, 3DS, GameCube, PlayStation, PSP and Xbox
-- **Documents**: text, pictures, sheets, attached files and macros from hwp, doc, xls, ppt and rtf, and Office documents with a password
-- **Safety**: archives are read in a separate process, which has fewer rights on Windows and Linux
+- **3D models**: glb, fbx, blend, usd, 3ds, stl and about 40 other formats become OBJ files with their textures
+- **Music**: flac, mp3, m4a, aac, ogg, opus, ape, wv, tta and others become wav files, with covers and tags. Images of albums (cue, nrg, ccd, mds, cdi, SACD) become one file for each track
+- **Video**: mp4, mkv, mov, avi, webm, ts and others are split into their picture, sound and subtitle tracks. The pictures are not decoded
+- **File systems**: XFS, Btrfs, ZFS, F2FS, UFS, exFAT, EROFS, JFFS2, UBIFS and ReFS
+- **Other**: UEFI firmware, and PlayStation psarc and param.sfo files
+- **Speed**: bz2, and archives in several parts, are extracted faster
 
 What works and what does not is in [Formats](https://github.com/Samana0104/NoAdZip/blob/main/Docs/FORMATS.md).
 
@@ -25,13 +28,16 @@ What works and what does not is in [Formats](https://github.com/Samana0104/NoAdZ
 
 **한국어**
 
-두 번째 알파 버전이다. 압축 파일을 열고 풀 수 있고, 압축하기는 아직 없다. 버그가 있을 수 있으니 원본 압축 파일은 지우지 말고 보관한다.
+세 번째 알파 버전이다. 압축 파일을 열고 풀 수 있고, 압축하기는 아직 없다. 만드는 코드는 준비됐지만 앱에 버튼이 없다. 버그가 있을 수 있으니 원본 압축 파일은 지우지 말고 보관한다.
 
 새로 들어간 것:
 
-- **게임**: Unity, Unreal Engine, Godot, RPG Maker, Bethesda, Blizzard 등의 게임 파일과 닌텐도 DS, 3DS, GameCube, PlayStation, PSP, Xbox 등 게임기 파일
-- **문서**: hwp, doc, xls, ppt, rtf의 글, 그림, 시트, 첨부 파일, 매크로. 암호가 걸린 Office 문서
-- **안전**: 압축 파일을 별도 프로세스에서 읽는다. Windows와 리눅스에서는 그 프로세스의 권한도 줄인다
+- **3D 모델**: glb, fbx, blend, usd, 3ds, stl 등 40여 가지 형식을 OBJ와 텍스처로 푼다
+- **음악**: flac, mp3, m4a, aac, ogg, opus, ape, wv, tta 등을 wav로 풀고 표지와 곡 정보도 꺼낸다. 음반 이미지(cue, nrg, ccd, mds, cdi, SACD)는 곡마다 파일로 나눈다
+- **영상**: mp4, mkv, mov, avi, webm, ts 등을 화면, 소리, 자막 트랙으로 나눈다. 화면을 디코딩하지는 않는다
+- **파일 시스템**: XFS, Btrfs, ZFS, F2FS, UFS, exFAT, EROFS, JFFS2, UBIFS, ReFS
+- **그 밖**: UEFI 펌웨어, PlayStation의 psarc와 param.sfo
+- **속도**: bz2와 여러 조각으로 나뉜 압축 파일을 더 빨리 푼다
 
 되는 것과 안 되는 것은 [지원 형식](https://github.com/Samana0104/NoAdZip/blob/main/Docs/FORMATS.ko.md)에 있다.
 

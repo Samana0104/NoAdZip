@@ -23,7 +23,7 @@ public:
     // pixels: red, green, blue, and alpha, starting at the top left
     [[nodiscard]] static QByteArray Make(quint32 width, quint32 height, std::span<const quint8> pixels);
     // Returns nothing if it is another kind of file. Throws DAMAGED or TOO_LARGE.
-    [[nodiscard]] static std::optional<NPixels> Read(const QByteArray& png);
+    [[nodiscard]] static std::optional<NPixels> Read(const QByteArray& png, quint64 maxPixels = std::numeric_limits<quint64>::max());
 };
 
 }

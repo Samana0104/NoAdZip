@@ -16,6 +16,8 @@
 | 데이터베이스 | SQLite(db, db3, sqlite, sqlite3) |
 | 문서 | hwp, hwpx, doc, xls, ppt(와 dot, xlt, pps, pot), docx, xlsx, pptx, rtf |
 | 3D 모델 | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, dae, zae, 3ds, prj, stl, ply, 3mf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl(Quake, Half-Life), md2, md3, abc, off, amf, x3d, x3dv, wrl(VRML 2), ac, ase, b3d, smd, iqm, dxf, mesh.xml(Ogre), irrmesh, ogex, max |
+| 영상 컨테이너 | avi, mp4, mov, qt, m4v, 3gp, 3g2, f4v, mkv, webm, mk3d, ts, mts, m2ts, m2t, mpg, mpeg, vob, mod, ps, flv, ogv, ogm, wmv, asf, mxf, ivf |
+| 영상 스트림 | h264, 264, avc, h265, 265, hevc, h266, 266, vvc, m1v, m2v, mpv, m4v, obu, av1 |
 | 음악 | flac, m4a, m4b, m4r(ALAC, FLAC), ape, wv, tta, shn, ogg, oga(FLAC), caf, wav, w64, aiff, au, dsf, dff |
 | 음반 이미지 | cue(bin, wav, flac, ape 등과 함께), nrg, ccd/img, mds/mdf, cdi, toc(cdrdao), SACD iso |
 | 음악의 표지와 정보만 | mp3, aac, mpc, wma, tak, ofr, opus, spx, ogg(Vorbis), m4a(AAC) |
@@ -44,6 +46,7 @@
 | 디스크와 파일 시스템 | iso, udf, FAT 이미지(img, ima, vfd, st), ext2(ext3, ext4로도 연결됨), XFS, Btrfs, ZFS, F2FS, UFS, EROFS, JFFS2, UBIFS, UBI, exFAT, HFSX, NTFS, APFS, MBR, GPT, wic, VHD, VDI, QCOW2, VMDK, Android Sparse |
 | 문서와 데이터 | doc, xls, ppt, hwp, max(푼 streams 폴더로 다시 만들기), rtf(글과 그림), SQLite(CSV로), Electron ASAR, Intel HEX, UEFI 펌웨어(fd, fv, cap), uue |
 | 3D 모델(OBJ와 텍스처로) | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, abc, dae, zae, 3ds, prj, stl, ply, 3mf, amf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl, md2, md3, off, x3d, x3dv, wrl, ac, ase, b3d, smd, iqm, dxf, mesh, mesh.xml, irrmesh, ogex |
+| 영상 | 위 영상 형식의 구성 파일로 복원. 이미지로 avi, mp4, mov, qt, m4v, mkv 만들기. VP8·VP9 IVF로 mkv, webm 만들기 |
 | 음악(압축하지 않음) | wav, rf64, w64, aiff, aifc, au, caf, dsf, dff |
 | 음반 이미지 | cue, toc, nrg, ccd, mds, cdi, gdi, chd |
 | PC 게임 | pak(Quake, Unreal Engine), wad, vpk, gma, bsa, ba2, mpq(w3x, scx 등), pck, rpa, rgssad, rgss2a, rgss3a, xp3, Unity(assets, bundle, unity3d) |
@@ -103,6 +106,14 @@
   - dxf는 글로 된 파일의 면과 선만 꺼낸다. 이진 dxf와 곡면, VRML 1은 지원하지 않는다.
   - 3dm(Rhino)은 저장된 메시만 꺼내고 곡면은 바꾸지 않는다. max(3ds Max)는 안에 든 스트림을 그대로 꺼낸다.
   - c4d, skp, dwg와 Source 엔진의 mdl은 지원하지 않는다.
+- 영상 만들기에는 이미지나 추출한 구성 파일이 든 폴더를 사용한다.
+  - PNG 또는 3채널 기본 방식(baseline) JPEG 중 한 종류로 크기가 같은 이미지를 넣는다. 파일 이름순이므로 번호의 자릿수를 맞춘다. 기본은 초당 30프레임이고 fps.txt에 25 또는 30000/1001처럼 적어 바꿀 수 있다. 최대 100만 장, 한 장에 4096×2160개 픽셀까지 지원한다.
+  - AVI·MKV는 불투명 PNG(채널당 8비트 이하)를 RGB24로 무손실 압축(LCL ZLIB)하고 JPEG는 Motion JPEG로 묶는다. MP4·MOV·QT·M4V는 PNG·JPEG 프레임을 그대로 넣는다. 이 방식은 재생기마다 지원 여부가 다르다. 이 앱에서 만든 이미지 영상은 다시 이미지와 fps.txt로 풀 수 있다.
+  - MKV·WebM은 VP8 또는 VP9가 든 IVF 파일 한 개로도 만들 수 있다. 새로 만든 영상에는 소리가 없다.
+- **기존 영상 풀기**는 형식에 따라 결과가 다르다. 소리 없는 단일 트랙 AVI 중 비압축 RGB24·LCL ZLIB(필터와 분할 없음)는 PNG로, Motion JPEG는 JPG로 푼다.
+  - 그 밖의 영상은 트랙이나 패킷별로 분리한다. MP4·MOV·MKV의 4바이트 길이 필드와 설정 정보가 있는 AVC·HEVC는 Annex B(.h264, .h265)로, Ogg는 스트림별 .ogg로 꺼낸다. TS는 PID별, MPEG-PS는 PES 스트림별로 묶는다. .bin에는 압축된 트랙 데이터, 자막, 첨부 파일 또는 컨테이너 정보가 들어 있다. 단독으로 재생할 수 없는 파일도 있다.
+  - layout.nazv가 있는 폴더는 모든 파일을 그대로 두고 원래 형식으로 저장하면 바이트 단위로 복원한다. 파일 이름, 크기, 순서 정보가 필요하다. 기존 영상의 코덱 변환이나 임의 트랙 편집은 지원하지 않는다.
+  - 원시 H.264·HEVC·VVC는 시작 코드와 시퀀스 헤더가 있는 스트림, AV1은 시간 구분자로 시작하고 길이가 있는 OBU 스트림을 처리한다. 영상 전체를 픽셀로 디코딩하지 않고 설정과 압축 데이터를 나눈다. ASF는 고정 길이 패킷을 지원한다. 암호화된 미디어를 해독하지 않는다.
 - 무손실로 압축된 음악은 wav로 푼다. 원본에 체크섬이 있으면 푼 소리를 검사한다. DSD(dsf, dff, SACD)는 dsf가 된다.
   - 파일 안에 cue가 있거나 같은 이름의 cue가 옆에 있으면 곡마다 나눈다. 곡 앞의 쉬는 시간은 앞 곡의 끝에 붙는다.
   - 표지는 cover.jpg처럼 그림 파일로, 제목과 가수 등은 tags.txt로, 가사는 lyrics.txt나 lrc로 꺼낸다. 여러 파일로 된 앨범의 cue를 열면 모든 곡이 한 번에 나온다.

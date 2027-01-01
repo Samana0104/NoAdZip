@@ -95,7 +95,7 @@ NMp4File::NMp4File(const NFileReader& file)
                                              {
                                                  return track.samples.empty();
                                              });
-    if(hasFragments && isEmpty)
+    if(hasFragments && isEmpty && std::ranges::find(this->tracks, "vide", &NTrack::kind) == this->tracks.end())
     {
         ThrowUnsupported(QStringLiteral("fragmented MP4"));
     }
@@ -180,7 +180,7 @@ void NMp4File::ReadSamples(const std::vector<NBox>& boxes, NTrack& track)
     sizes.Skip(FLAGS_SIZE);
     const quint32 fixedSize = sizes.ReadBe32();
     const quint32 count = sizes.ReadBe32();
-    if(fixedSize != 0 && count > NGamePack::MAX_FILES)
+    if(count == 0 || (fixedSize != 0 && count > NGamePack::MAX_FILES))
     {
         return; // samples of plain sound, one by one
     }

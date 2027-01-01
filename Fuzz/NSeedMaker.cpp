@@ -540,6 +540,54 @@ QByteArray ToBigBytes(quint64 number, qsizetype size)
     return bytes;
 }
 
+void MakeVideos(const QString& root, const std::vector<quint8>& noise)
+{
+    const auto write = [&root](const char* format, const char* name, const QByteArray& data)
+    {
+        WriteBytes(root + QLatin1Char('/') + QLatin1StringView(format), QLatin1StringView(name), data);
+        WriteBytes(root + QStringLiteral("/NVideoLayoutFuzz"), QLatin1StringView(name), data);
+    };
+    const QByteArray random(reinterpret_cast<const char*>(noise.data()), static_cast<qsizetype>(noise.size()));
+    // A single raw RGB pixel and a minimal IVF stream.
+    const QByteArray stream = QByteArrayLiteral("vidsDIB ") + QByteArray(12, 0) + ToBytes(1, 4) + ToBytes(25, 4) + ToBytes(0, 4) + ToBytes(1, 4) + QByteArray(20, 0);
+    const QByteArray bitmap = ToBytes(40, 4) + ToBytes(1, 4) + ToBytes(1, 4) + ToBytes(1, 2) + ToBytes(24, 2) + QByteArray(24, 0);
+    const QByteArray track = QByteArrayLiteral("strlstrh") + ToBytes(56, 4) + stream + QByteArrayLiteral("strf") + ToBytes(40, 4) + bitmap;
+    const QByteArray header = QByteArrayLiteral("hdrlLIST") + ToBytes(track.size(), 4) + track;
+    const QByteArray movie = QByteArrayLiteral("AVI LIST") + ToBytes(header.size(), 4) + header + QByteArrayLiteral("LIST") + ToBytes(16, 4) + QByteArrayLiteral("movi00db") + ToBytes(4, 4) + random.first(4);
+    write("NAviFormatFuzz", "rgb", QByteArrayLiteral("RIFF") + ToBytes(movie.size(), 4) + movie);
+    write("NVideoFormatFuzz", "ivf", QByteArray::fromHex("444b49460000200056503830100010001900000001000000010000000000000004000000000000000000000001020304"));
+    write("NVideoFormatFuzz", "avc", QByteArray::fromHex("000000016742001e0000000168aa0000016588"));
+    write("NVideoFormatFuzz", "mkv", QByteArray::fromHex("1a45dfa38018538067ff1654ae6b88ae86d781018381011f43b67587a3858100008001"));
+    write("NVideoFormatFuzz", "hevc", QByteArray::fromHex("0000000140010c01000001420101010000012601ab"));
+    write("NVideoFormatFuzz", "vvc", QByteArray::fromHex("0000000100790101000001000901"));
+    write("NVideoFormatFuzz", "obu", QByteArray::fromHex("12000a0200013202abcd"));
+    write("NVideoFormatFuzz", "mpeg", QByteArray::fromHex("000001b30a006013ffffe018000001000102030400000101ab"));
+    write("NVideoFormatFuzz", "ps", QByteArray::fromHex("000001ba2100010001800001000001e0000401020304000001b9"));
+    write("NVideoFormatFuzz", "flv", QByteArray::fromHex("464c5601010000000900000000090000020000000000000017010000000d"));
+    write("NVideoFormatFuzz", "ogg", QByteArrayLiteral("OggS\0\2") + QByteArray(20, 0) + QByteArrayLiteral("\1\7\x80theora"));
+    const QByteArray packet = QByteArray::fromHex("47410010") + QByteArray(184, 0);
+    write("NVideoFormatFuzz", "ts", packet.repeated(3));
+    write("NVideoFormatFuzz", "m2ts", (QByteArray(4, 0) + packet).repeated(3));
+    write("NVideoFormatFuzz", "mxf", QByteArray::fromHex("060e2b34020501010d0102010102040000060e2b34010201010d0103011501050003010203"));
+
+    const auto box = [](const QByteArray& type, const QByteArray& body)
+    {
+        const QByteArray result = ToBigBytes(body.size() + 8, 4) + type + body;
+        return result;
+    };
+    const QByteArray zero(4, 0);
+    const QByteArray one = ToBigBytes(1, 4);
+    const QByteArray tables = box("stsz", zero + zero + one + ToBigBytes(4, 4))
+                              + box("stco", zero + one + ToBigBytes(20, 4)) + box("stsc", zero + one + one + one + one);
+    const QByteArray media = box("hdlr", zero + zero + "vide") + box("minf", box("stbl", tables));
+    const QByteArray video = box("trak", box("tkhd", zero + zero + zero + one) + box("mdia", media));
+    write("NVideoFormatFuzz", "mp4", box("ftyp", "isom") + box("mdat", "data") + box("moov", video));
+
+    const QByteArray layout = QByteArrayLiteral("NAZVIDEO1\2\2\15container.bin") + zero + QByteArrayLiteral("\11video.bin") + zero;
+    const QByteArray parts = QByteArrayLiteral("\0") + ToBytes(4, 4) + zero + QByteArrayLiteral("\1") + ToBytes(8, 4) + zero;
+    WriteBytes(root + QStringLiteral("/NVideoLayoutFuzz"), QStringLiteral("layout"), layout + parts);
+}
+
 void MakeSounds(const QString& root, const std::vector<quint8>& noise)
 {
     const auto write = [&root](const char* format, const char* name, const QByteArray& data)
@@ -797,6 +845,7 @@ int main(int argc, char* argv[])
     MakeNtfsImage(root, samples[2]);
     MakeDocuments(root);
     MakeModels(root);
+    MakeVideos(root, samples[3]);
     MakeSounds(root, samples[3]);
     MakeDiscs(root, samples[3]);
     return 0;

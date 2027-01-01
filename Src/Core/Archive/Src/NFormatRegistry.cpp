@@ -34,6 +34,8 @@
 #include "NAsarWriter.h"
 #include "NAseFormat.h"
 #include "NAseWriter.h"
+#include "NAviFormat.h"
+#include "NAviWriter.h"
 #include "NBethesdaFormat.h"
 #include "NBethesdaWriter.h"
 #include "NBlendFormat.h"
@@ -207,6 +209,8 @@
 #include "NVoxelFormat.h"
 #include "NVoxelWriter.h"
 #include "NVrmWriter.h"
+#include "NVideoFormat.h"
+#include "NVideoWriter.h"
 #include "NWaveFormat.h"
 #include "NWaveWriter.h"
 #include "NWavpackFormat.h"
@@ -295,6 +299,8 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NOgreFormat>());
     hub.AddFormat(std::make_unique<NIrrlichtFormat>());
     hub.AddFormat(std::make_unique<NOpenGexFormat>());
+    // Video
+    hub.AddFormat(std::make_unique<NAviFormat>());
     // Sound
     hub.AddFormat(std::make_unique<NFlacFormat>());
     hub.AddFormat(std::make_unique<NMp4Format>());
@@ -302,12 +308,13 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NSacdFormat>());
     hub.AddFormat(std::make_unique<NDsdFormat>());
     hub.AddFormat(std::make_unique<NShortenFormat>());
-    hub.AddFormat(std::make_unique<NOggFormat>());
     hub.AddFormat(std::make_unique<NCafFormat>());
     hub.AddFormat(std::make_unique<NMonkeyFormat>());
     hub.AddFormat(std::make_unique<NWavpackFormat>());
     hub.AddFormat(std::make_unique<NWaveFormat>());
     hub.AddFormat(std::make_unique<NLossyFormat>());
+    hub.AddFormat(std::make_unique<NVideoFormat>());
+    hub.AddFormat(std::make_unique<NOggFormat>());
     hub.AddFormat(std::make_unique<N7zFormat>());
     hub.AddFormat(std::make_unique<NCabFormat>());
     hub.AddFormat(std::make_unique<NLzhFormat>());
@@ -404,6 +411,8 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NXboxDiscWriter>());
     hub.AddWriter(std::make_unique<NGameCubeWriter>());
     hub.AddWriter(std::make_unique<NNintendoDsWriter>());
+    hub.AddWriter(std::make_unique<NAviWriter>());
+    hub.AddWriter(std::make_unique<NVideoWriter>());
     hub.AddWriter(std::make_unique<NWaveWriter>());
     hub.AddWriter(std::make_unique<NDsdWriter>());
     hub.AddWriter(std::make_unique<NCdWriter>());

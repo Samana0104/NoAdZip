@@ -16,6 +16,8 @@
 | Databases | SQLite (db, db3, sqlite, sqlite3) |
 | Documents | hwp, hwpx, doc, xls, ppt (also dot, xlt, pps, pot), docx, xlsx, pptx, rtf |
 | 3D models | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, dae, zae, 3ds, prj, stl, ply, 3mf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl (Quake, Half-Life), md2, md3, abc, off, amf, x3d, x3dv, wrl (VRML 2), ac, ase, b3d, smd, iqm, dxf, mesh.xml (Ogre), irrmesh, ogex, max |
+| Video containers | avi, mp4, mov, qt, m4v, 3gp, 3g2, f4v, mkv, webm, mk3d, ts, mts, m2ts, m2t, mpg, mpeg, vob, mod, ps, flv, ogv, ogm, wmv, asf, mxf, ivf |
+| Video streams | h264, 264, avc, h265, 265, hevc, h266, 266, vvc, m1v, m2v, mpv, m4v, obu, av1 |
 | Music | flac, m4a, m4b, m4r (ALAC, FLAC), ape, wv, tta, shn, ogg, oga (FLAC), caf, wav, w64, aiff, au, dsf, dff |
 | Images of albums | cue (with bin, wav, flac, ape and others), nrg, ccd/img, mds/mdf, cdi, toc (cdrdao), iso of SACDs |
 | Music, only covers and tags | mp3, aac, mpc, wma, tak, ofr, opus, spx, ogg (Vorbis), m4a (AAC) |
@@ -44,6 +46,7 @@ The extension decides the format. Each format has places for files, and files fi
 | Disks and file systems | iso, udf, FAT images (img, ima, vfd, st), ext2 (also mounts as ext3 and ext4), XFS, Btrfs, ZFS, F2FS, UFS, EROFS, JFFS2, UBIFS, UBI, exFAT, HFSX, NTFS, APFS, MBR, GPT, wic, VHD, VDI, QCOW2, VMDK, Android Sparse |
 | Documents and data | doc, xls, ppt, hwp, max (from the folder "streams" of an unpacked one), rtf (texts and pictures), SQLite (from CSV), Electron ASAR, Intel HEX, UEFI firmware (fd, fv, cap), uue |
 | 3D models (from OBJ and textures) | glb, gltf, vrm, drc, fbx, blend, usd, usda, usdc, usdz, abc, dae, zae, 3ds, prj, stl, ply, 3mf, amf, 3dm, vox, pmx, pmd, lwo, lxo, x, ms3d, md5mesh, mdl, md2, md3, off, x3d, x3dv, wrl, ac, ase, b3d, smd, iqm, dxf, mesh, mesh.xml, irrmesh, ogex |
+| Video | Restore the formats above from their parts. Create avi, mp4, mov, qt, m4v or mkv from images, and mkv or webm from VP8 or VP9 IVF. |
 | Music (not packed) | wav, rf64, w64, aiff, aifc, au, caf, dsf, dff |
 | Disc images | cue, toc, nrg, ccd, mds, cdi, gdi, chd |
 | PC games | pak (Quake, Unreal Engine), wad, vpk, gma, bsa, ba2, mpq (w3x, scx, and others), pck, rpa, rgssad, rgss2a, rgss3a, xp3, Unity (assets, bundle, unity3d) |
@@ -103,6 +106,14 @@ Limits:
   - dxf gives the faces and lines of text files only. Binary dxf, curved surfaces and VRML 1 are not supported.
   - 3dm (Rhino) gives the stored meshes only. Curved surfaces are not converted. max (3ds Max) gives the streams inside as they are.
   - c4d, skp, dwg and mdl of the Source engine are not supported.
+- Video creation takes a folder of images or extracted video parts.
+  - Use equally sized PNGs or three-channel baseline JPEGs. Use zero-padded numbers for ordering by name. The default is 30 fps. An optional fps.txt can specify a rate such as 25 or 30000/1001. Limits are one million frames and 4096 × 2160 pixels per frame.
+  - AVI and MKV compress opaque PNGs (up to 8 bits per channel) losslessly as RGB24 with LCL ZLIB. JPEGs become Motion JPEG. MP4, MOV, QT and M4V store the PNG or JPEG frames unchanged. Player support varies. These image sequences extract back to images and fps.txt.
+  - MKV and WebM also accept a single VP8 or VP9 IVF file. Newly created videos have no audio.
+- **Extracting existing videos** depends on the format. Single-stream RGB24 and LCL ZLIB (no filtering or split blocks) AVI files extract to PNG. Motion JPEG AVI extracts to JPG.
+  - Other videos split into tracks or packet groups. MP4, MOV and MKV tracks with four-byte lengths and AVC or HEVC configuration extract to Annex B (.h264 or .h265). Ogg streams become separate .ogg files. Transport streams split by PID and MPEG-PS by PES stream. Binary parts can contain compressed tracks, subtitles, attachments or container data. Some require the container for playback.
+  - If the folder includes layout.nazv, keep all files together and save in the original format for byte-exact reconstruction. Names, sizes and ordering information are required. Transcoding and arbitrary track editing are unsupported.
+  - Raw H.264, HEVC and VVC need start codes and sequence headers. AV1 needs sized OBUs starting with a temporal delimiter. These streams split into configuration and compressed data without pixel decoding. ASF supports fixed-length packets. Encrypted media is not decrypted.
 - Music that was packed without loss becomes wav files. If the file has a checksum, the sound is checked with it. DSD (dsf, dff, SACD) becomes dsf files.
   - If there is a cue inside the file, or one with the same name next to it, each track is a file. The pause before a track is at the end of the track before it.
   - Covers are picture files such as cover.jpg, titles and artists are in tags.txt, and the words of a song are in lyrics.txt or an lrc file. The cue of an album with several files gives all tracks at once.

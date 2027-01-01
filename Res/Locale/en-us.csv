@@ -62,6 +62,10 @@ slot.discSettings,Disc settings
 slot.diskSize,Disk size
 slot.eraseSize,Erase block size
 slot.extendedHeader,Extended header (extheader.bin)
+slot.videoIvf,VP8 or VP9 video (.ivf)
+slot.videoParts,Video parts (layout.nazv and tracks)
+slot.videoFrames,Video frames (PNG or JPEG)
+slot.videoRate,Frame rate (fps.txt defaults to 30 fps)
 slot.files,Files
 slot.game,Game
 slot.gameCode,Game code

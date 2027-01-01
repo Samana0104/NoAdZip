@@ -195,7 +195,7 @@ void AddChunk(NByteBuilder& png, const char* name, const std::vector<quint8>& da
 
 }
 
-std::optional<NPixels> NPngImage::Read(const QByteArray& png)
+std::optional<NPixels> NPngImage::Read(const QByteArray& png, const quint64 maxPixels)
 {
     constexpr quint64 CRC_SIZE = sizeof(quint32);
     constexpr quint64 CHUNK_HEAD_SIZE = sizeof(quint32) * 2;
@@ -239,6 +239,10 @@ std::optional<NPixels> NPngImage::Read(const QByteArray& png)
         ThrowDamaged();
     }
 
+    if(quint64{ header.width } * header.height > maxPixels)
+    {
+        throw NArchiveError(NArchiveErrorKind::TOO_LARGE);
+    }
     NPixels pixels;
     pixels.width = header.width;
     pixels.height = header.height;

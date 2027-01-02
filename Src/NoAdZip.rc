@@ -1,2 +1,30 @@
 // Executable icon shown in Explorer and the taskbar
 IDI_ICON1 ICON "../Res/Icons/app.ico"
+
+#define TEXT_OF(value) #value
+#define VERSION_TEXT(major, minor, patch) TEXT_OF(major) "." TEXT_OF(minor) "." TEXT_OF(patch)
+
+1 VERSIONINFO
+FILEVERSION VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH, 0
+PRODUCTVERSION VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH, 0
+FILEOS 0x40004L
+FILETYPE 0x1L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "NoAdZip"
+            VALUE "FileVersion", VERSION_TEXT(VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)
+            VALUE "InternalName", "NoAdZip"
+            VALUE "LegalCopyright", "MIT License"
+            VALUE "OriginalFilename", "NoAdZip.exe"
+            VALUE "ProductName", "NoAdZip"
+            VALUE "ProductVersion", VERSION_TEXT(VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

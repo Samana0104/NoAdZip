@@ -69,6 +69,9 @@ target_precompile_headers(NoAdZipEngine PRIVATE
 qt_add_executable(NoAdZip main.cpp ${app_sources})
 if(WIN32)
     target_sources(NoAdZip PRIVATE NoAdZip.rc)
+    # Windows shows these in the properties of the file.
+    set_source_files_properties(NoAdZip.rc PROPERTIES COMPILE_DEFINITIONS
+        "VERSION_MAJOR=${PROJECT_VERSION_MAJOR};VERSION_MINOR=${PROJECT_VERSION_MINOR};VERSION_PATCH=${PROJECT_VERSION_PATCH}")
 endif()
 target_include_directories(NoAdZip PRIVATE ${app_include_dirs})
 target_compile_options(NoAdZip PRIVATE -Wall -Wextra)

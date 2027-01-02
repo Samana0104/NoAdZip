@@ -6,8 +6,8 @@
 |---|---|
 | 많이 쓰는 형식 | zip(zipx, jar, apk, docx 등 포함), 7z, rar(RAR 2~7), tar, iso |
 | 국산 | alz, egg |
-| 파일 하나짜리, 또는 tar와 함께 | gz, bz2, xz, lzma, lz, zst, lz4, lzo, br, Z, lzfse, sz(Snappy), pbzx |
-| 암호를 건 파일 하나 | AES Crypt(aes), OpenPGP(gpg, pgp, asc) |
+| 단일 파일, 또는 tar와 함께 | gz, bz2, xz, lzma, lz, zst, lz4, lzo, br, Z, lzfse, sz(Snappy), pbzx |
+| 암호를 건 단일 파일 | AES Crypt(aes), OpenPGP(gpg, pgp, asc) |
 | Windows | cab, msu, msi, msp, wim, esd, swm, chm, 설치 파일(NSIS, Inno Setup, InstallShield, WiX) |
 | 리눅스와 맥 | deb, rpm, cpio, ar, squashfs, snap, AppImage, xar, pkg, xip, dmg, Apple Archive(aar, yaa) |
 | 디스크 이미지 | iso, udf, isz(UltraISO), FAT 이미지(img, ima, vfd, st), DiskCopy(dc42, image), 아타리 msa, 아미가 dms |
@@ -61,15 +61,15 @@
 - UPX와 Nuitka로 만든 실행 파일의 원래 내용
 - 애플의 암호화 중 FileVault 2(CoreStorage)와 aea
 
-## 만들기 (아직 코드만)
+## 압축 (아직 코드만)
 
 확장자를 보고 형식을 정한다. 형식마다 파일을 넣는 칸이 있고, 파일은 이름을 보고 맞는 칸에 들어간다. 푼 폴더를 그대로 넣으면 다시 만들 수 있는 형식이 많다.
 
 | | 만들 수 있는 것 |
 |---|---|
-| 많이 쓰는 형식 | zip, zipx, 7z, egg, alz, tar(아래의 파일 하나짜리와 함께도 가능), zpaq |
-| 파일 하나 | gz, bz2, xz, zst, lz4, lz, lzma, z, br, lzo, lzfse, sz(Snappy), pbzx |
-| 암호를 건 파일 하나 | aes(AES Crypt), gpg |
+| 많이 쓰는 형식 | zip, zipx, 7z, egg, alz, tar(아래의 단일 파일 형식과 함께도 가능), zpaq |
+| 단일 파일 | gz, bz2, xz, zst, lz4, lz, lzma, z, br, lzo, lzfse, sz(Snappy), pbzx |
+| 암호를 건 단일 파일 | aes(AES Crypt), gpg |
 | zip으로 된 것 | jar, war, ear, apk, aar, ipa, xpi, crx, nupkg, whl, vsix, appx, msix, docx, xlsx, pptx 계열, odt, ods, odp, odg, hwpx, epub, cbz, kmz, pk3, pk4, xps |
 | Windows | cab, msu, msi, chm, wim, swm, esd, lib |
 | 리눅스와 맥 | deb, rpm, cpio, ar, a, squashfs, snap, AppImage, CramFS, xar, pkg, dmg, yaa |

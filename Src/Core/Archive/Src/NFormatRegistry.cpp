@@ -48,6 +48,7 @@
 #include "NBlendWriter.h"
 #include "NBlitzFormat.h"
 #include "NBlitzWriter.h"
+#include "NBurnFormat.h"
 #include "NCabFormat.h"
 #include "NCabWriter.h"
 #include "NCafFormat.h"
@@ -58,6 +59,7 @@
 #include "NChdWriter.h"
 #include "NChmFormat.h"
 #include "NChmWriter.h"
+#include "NChromiumFormat.h"
 #include "NCloneCdFormat.h"
 #include "NCloneCdWriter.h"
 #include "NColladaFormat.h"
@@ -80,6 +82,7 @@
 #include "NDiscJugglerWriter.h"
 #include "NDmgFormat.h"
 #include "NDmgWriter.h"
+#include "NDotnetFormat.h"
 #include "NDracoFormat.h"
 #include "NDracoWriter.h"
 #include "NDsdFormat.h"
@@ -109,6 +112,8 @@
 #include "NHalfLifeModelFormat.h"
 #include "NHfsFormat.h"
 #include "NHfsWriter.h"
+#include "NIcuFormat.h"
+#include "NInnoFormat.h"
 #include "NIntelHexFormat.h"
 #include "NIntelHexWriter.h"
 #include "NIqmFormat.h"
@@ -179,6 +184,7 @@
 #include "NPsarcFormat.h"
 #include "NPsarcWriter.h"
 #include "NPstFormat.h"
+#include "NPythonFormat.h"
 #include "NQuakeFormat.h"
 #include "NQuakeModelFormat.h"
 #include "NQuakeModelWriter.h"
@@ -195,6 +201,7 @@
 #include "NRtfFormat.h"
 #include "NRtfWriter.h"
 #include "NSacdFormat.h"
+#include "NShieldFormat.h"
 #include "NShortenFormat.h"
 #include "NShortenWriter.h"
 #include "NSourceFormat.h"
@@ -272,6 +279,11 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     // The first match wins. Zip comes after the others, because it also finds archives that start in the middle of a file.
     // Setup programs come first, because they can contain other archives.
     hub.AddFormat(std::make_unique<NNsisFormat>());
+    hub.AddFormat(std::make_unique<NInnoFormat>());
+    hub.AddFormat(std::make_unique<NBurnFormat>());
+    hub.AddFormat(std::make_unique<NShieldFormat>());
+    hub.AddFormat(std::make_unique<NDotnetFormat>());
+    hub.AddFormat(std::make_unique<NPythonFormat>());
     // Packs of games, which programs can contain too
     hub.AddFormat(std::make_unique<NMpqFormat>());
     hub.AddFormat(std::make_unique<NGodotFormat>());
@@ -282,6 +294,7 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NRpgMakerFormat>());
     hub.AddFormat(std::make_unique<NBethesdaFormat>());
     hub.AddFormat(std::make_unique<NUnrealFormat>());
+    hub.AddFormat(std::make_unique<NChromiumFormat>());
     hub.AddFormat(std::make_unique<NUnityFormat>());
     hub.AddFormat(std::make_unique<NNintendoDsFormat>());
     hub.AddFormat(std::make_unique<NNarcFormat>());
@@ -368,6 +381,7 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NIsoFormat>());
     hub.AddFormat(std::make_unique<NDmgFormat>());
     hub.AddFormat(std::make_unique<NAsarFormat>());
+    hub.AddFormat(std::make_unique<NIcuFormat>());
     hub.AddFormat(std::make_unique<NSqliteFormat>());
     hub.AddFormat(std::make_unique<NAlzFormat>());
     hub.AddFormat(std::make_unique<NEggFormat>());

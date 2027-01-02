@@ -245,7 +245,13 @@ void NLzxDecoder::DecodeSymbols(size_t size)
         this->repeatOffsets[0] = offset;
         if(length > endPos - this->writePos)
         {
-            ThrowDamaged();
+            // Help files fill the last frame with zeros, and a match can go on into them.
+            const bool isEnd = size == this->leftSize && size < this->blockLeft && size < this->frameLeft;
+            if(!isEnd)
+            {
+                ThrowDamaged();
+            }
+            length = endPos - this->writePos;
         }
         CopyMatch(offset, length);
     }

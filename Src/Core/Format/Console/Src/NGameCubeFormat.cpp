@@ -4,7 +4,9 @@
 #include "NDolphinImage.h"
 #include "NGamePack.h"
 #include "NNameDecoder.h"
+#include "NNestedReader.h"
 #include "NProgramFile.h"
+#include "NWiiDisc.h"
 
 namespace NoAdZip
 {
@@ -23,15 +25,17 @@ constexpr quint64 MAGIC_START = 0x1C;
 
 [[nodiscard]] bool IsWii(const NFileReader& file)
 {
-    const bool isWii = file.Peek(WII_MAGIC_START, 4) == QByteArrayLiteral("\x5D\x1C\x9E\xA3");
+    const bool isWii = file.Peek(WII_MAGIC_START, 4) == NDolphinImage::WII_MAGIC;
     return isWii;
 }
 
 class NGameCubeParser final
 {
 public:
-    explicit NGameCubeParser(NFileReaderPtr file)
+    // offsetShift: the Wii counts in units of four bytes
+    NGameCubeParser(NFileReaderPtr file, unsigned offsetShift)
         : file(std::move(file))
+        , offsetShift(offsetShift)
     {
     }
 
@@ -42,9 +46,9 @@ public:
         constexpr quint64 PLACES_START = 0x420;
         NByteParser header(this->file->ReadBlock(0, BOOT_SIZE));
         header.Seek(PLACES_START);
-        const quint32 programStart = header.ReadBe32();
-        const quint32 listStart = header.ReadBe32();
-        const quint32 listSize = header.ReadBe32();
+        const quint64 programStart = ReadPlace(header);
+        const quint64 listStart = ReadPlace(header);
+        const quint64 listSize = ReadPlace(header);
         AddStored(QStringLiteral("sys/boot.bin"), { 0, BOOT_SIZE });
         AddStored(QStringLiteral("sys/bi2.bin"), { BOOT_SIZE, SETTINGS_SIZE });
         AddLoader(BOOT_SIZE + SETTINGS_SIZE);
@@ -55,6 +59,12 @@ public:
     }
 
 private:
+    [[nodiscard]] quint64 ReadPlace(NByteParser& parser) const
+    {
+        const quint64 place = parser.ReadBe32();
+        return place << this->offsetShift;
+    }
+
     void AddStored(const QString& path, const NExtent& data)
     {
         NGamePack::AddStored(*this->reader, this->file, path, data);
@@ -124,19 +134,35 @@ private:
                 folders.push_back({ std::min(size, folders.back().end), path + QLatin1Char('/') });
                 continue;
             }
-            AddStored(path, { offset, size });
+            AddStored(path, { quint64{ offset } << this->offsetShift, size });
         }
     }
 
     NFileReaderPtr file;
+    unsigned offsetShift;
     std::unique_ptr<NPackedReader> reader = std::make_unique<NPackedReader>();
 };
+
+[[nodiscard]] NArchiveReaderPtr OpenWii(const NDolphinImage::NDisc& disc)
+{
+    constexpr unsigned OFFSET_SHIFT = 2;
+    auto result = std::make_unique<NNestedReader>();
+    for(const NWiiDisc::NPartition& partition : NWiiDisc::ReadPartitions(disc))
+    {
+        result->Add(NGameCubeParser(partition.data, OFFSET_SHIFT).Parse(), [prefix = partition.name + QLatin1Char('/')](const QString& path)
+                    {
+                        const QString newPath = prefix + path;
+                        return newPath;
+                    });
+    }
+    return result;
+}
 
 }
 
 QStringList NGameCubeFormat::GetSuffixes() const
 {
-    return { QStringLiteral("gcm"), QStringLiteral("rvz"), QStringLiteral("wia"), QStringLiteral("gcz"), QStringLiteral("ciso") };
+    return { QStringLiteral("gcm"), QStringLiteral("rvz"), QStringLiteral("wia"), QStringLiteral("gcz"), QStringLiteral("ciso"), QStringLiteral("wbfs") };
 }
 
 bool NGameCubeFormat::IsMatch(const NFileReader& file) const
@@ -147,19 +173,19 @@ bool NGameCubeFormat::IsMatch(const NFileReader& file) const
 
 NArchiveReaderPtr NGameCubeFormat::Open(const NFileReaderPtr& file) const
 {
-    const NFileReaderPtr disc = NDolphinImage::IsMatch(*file) ? NDolphinImage::Open(file) : file;
+    const NDolphinImage::NDisc disc = NDolphinImage::IsMatch(*file) ? NDolphinImage::Open(file) : NDolphinImage::NDisc{ file, {} };
     NArchiveReaderPtr reader;
-    if(IsGameCube(*disc))
+    if(IsGameCube(*disc.data))
     {
-        reader = NGameCubeParser(disc).Parse();
+        reader = NGameCubeParser(disc.data, 0).Parse();
     }
-    else if(IsWii(*disc))
+    else if(IsWii(*disc.data))
     {
-        ThrowUnsupported(QStringLiteral("Wii encryption"));
+        reader = OpenWii(disc);
     }
     else
     {
-        reader = NDiskVolumes::OpenDisk(disc, std::nullopt);
+        reader = NDiskVolumes::OpenDisk(disc.data, std::nullopt);
     }
     return reader;
 }

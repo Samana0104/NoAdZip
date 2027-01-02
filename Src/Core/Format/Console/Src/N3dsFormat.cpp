@@ -2,6 +2,7 @@
 
 #include <QSet>
 
+#include "N3dsCipher.h"
 #include "NGamePack.h"
 #include "NNameDecoder.h"
 #include "NNestedReader.h"
@@ -39,11 +40,6 @@ constexpr quint32 NO_OFFSET = 0xFFFFFFFF; // in the lists of files
     }
     const auto view = std::make_shared<NFileReader>(file, std::vector<NExtent>{ data });
     return view;
-}
-
-[[noreturn]] void ThrowEncrypted()
-{
-    ThrowUnsupported(QStringLiteral("3DS encryption"));
 }
 
 // The titles and the icon of a program (SMDH)
@@ -222,11 +218,12 @@ public:
         constexpr quint64 HEADER_SIZE = 0x200;
         constexpr quint8 NOT_ENCRYPTED = 4;
         constexpr int MAX_UNIT_SHIFT = 16;
-        NByteParser header(this->file->ReadBlock(0, HEADER_SIZE));
+        const QByteArray headerData = this->file->ReadBlock(0, HEADER_SIZE);
+        NByteParser header(headerData);
         header.Seek(MAGIC_START);
         if(header.ReadBytes(4) != "NCCH")
         {
-            ThrowEncrypted();
+            ThrowDamaged();
         }
         header.Seek(0x118);
         const quint64 programId = header.ReadLe64();
@@ -245,13 +242,21 @@ public:
         const NExtent plain = ReadExtent(header);
         const NExtent logo = ReadExtent(header);
         const NExtent programs = ReadExtent(header);
-        header.Skip(8);
+        const quint64 programHashSize = header.ReadLe32() * this->unit;
+        header.Skip(4);
         const NExtent files = ReadExtent(header);
+        header.Seek(0x1C0);
+        const QByteArray programHash = header.ReadBytes(32);
 
         // Some tools decrypt the data and forget the mark.
         if(!(cryptoFlags & NOT_ENCRYPTED) && (programs.size == 0 || !this->file->Peek(programs.offset, 8).startsWith(".code")) && (files.size == 0 || this->file->Peek(files.offset, 4) != "IVFC"))
         {
-            ThrowEncrypted();
+            constexpr quint64 MAX_HASH_SIZE = 16ULL * 1024 * 1024;
+            this->cipher.emplace(this->file, headerData);
+            if(programs.size > 0 && programHashSize <= MAX_HASH_SIZE)
+            {
+                N3dsCipher::CheckHash(*OpenPart(N3dsCipher::NPart::PROGRAMS, programs, false), programHashSize, programHash);
+            }
         }
         this->notes = QStringLiteral("Product code: %1\nProgram: %2\n").arg(QString::fromLatin1(productCode)).arg(programId, 16, 16, QLatin1Char('0'));
         NGamePack::AddStored(*this->reader, this->file, QStringLiteral("header.bin"), { 0, HEADER_SIZE });
@@ -268,12 +273,18 @@ public:
         NGamePack::AddText(*this->reader, QStringLiteral("header.txt"), this->notes.toUtf8());
         if(files.size > 0)
         {
-            AddFiles(MakeView(this->file, files));
+            AddFiles(OpenPart(N3dsCipher::NPart::FILES, files, true));
         }
         return std::move(this->reader);
     }
 
 private:
+    [[nodiscard]] NFileReaderPtr OpenPart(N3dsCipher::NPart part, const NExtent& data, bool isNewKey) const
+    {
+        NFileReaderPtr view = this->cipher ? this->cipher->Open(part, data, isNewKey) : MakeView(this->file, data);
+        return view;
+    }
+
     [[nodiscard]] NExtent ReadExtent(NByteParser& header) const
     {
         NExtent extent;
@@ -295,7 +306,7 @@ private:
     {
         constexpr quint64 EXTENDED_SIZE = 0x800;
         constexpr quint8 IS_CODE_PACKED = 1;
-        const QByteArray data = this->file->ReadBlock(start, EXTENDED_SIZE);
+        const QByteArray data = OpenPart(N3dsCipher::NPart::EXTENDED_HEADER, { start, EXTENDED_SIZE }, false)->ReadBlock(0, EXTENDED_SIZE);
         NByteParser parser(data);
         this->notes += QStringLiteral("Title: %1\n").arg(QString::fromLatin1(NGamePack::ReadName(parser, 8)));
         parser.Seek(0x0D);
@@ -318,8 +329,8 @@ private:
         constexpr quint64 HEADER_SIZE = 0x200;
         constexpr int MAX_COUNT = 10;
         constexpr quint64 MAX_ICON_SIZE = 1024 * 1024;
-        const NFileReaderPtr view = MakeView(this->file, programs);
-        NByteParser header(view->ReadBlock(0, HEADER_SIZE));
+        const NFileReaderPtr oldView = OpenPart(N3dsCipher::NPart::PROGRAMS, programs, false);
+        NByteParser header(oldView->ReadBlock(0, HEADER_SIZE));
         for(int index = 0; index < MAX_COUNT; index++)
         {
             const QByteArray name = NGamePack::ReadName(header, 8);
@@ -330,6 +341,8 @@ private:
                 continue;
             }
             const NExtent data{ HEADER_SIZE + offset, size };
+            const bool isNewKey = name != "icon" && name != "banner";
+            const NFileReaderPtr view = isNewKey ? OpenPart(N3dsCipher::NPart::PROGRAMS, programs, true) : oldView;
             if(name == ".code" && this->isCodePacked)
             {
                 AddCode(view, data);
@@ -390,6 +403,7 @@ private:
     }
 
     NFileReaderPtr file;
+    std::optional<N3dsCipher> cipher; // for encrypted programs
     std::unique_ptr<NPackedReader> reader = std::make_unique<NPackedReader>();
     quint64 unit = MEDIA_UNIT;
     bool isCodePacked = false;
@@ -400,6 +414,7 @@ struct NContent
 {
     QString name;
     NExtent data;
+    NFileReaderPtr plain; // what is inside, for an encrypted content
 };
 
 // Several contents become folders.
@@ -413,7 +428,7 @@ struct NContent
     for(const NContent& content : contents)
     {
         const QString prefix = contents.size() > 1 ? content.name + QLatin1Char('/') : QString();
-        const NFileReaderPtr view = MakeView(file, content.data);
+        const NFileReaderPtr view = content.plain ? content.plain : MakeView(file, content.data);
         NArchiveReaderPtr reader;
         if(view->Peek(MAGIC_START, 4) == "NCCH" || contents.size() == 1)
         {
@@ -467,6 +482,18 @@ struct NContent
     return reader;
 }
 
+// By the kind: RSA with 4096 or 2048 bits, or elliptic curves
+[[nodiscard]] quint64 GetSignatureSize(quint32 kind)
+{
+    constexpr quint32 FIRST_SIGNATURE = 0x10003;
+    constexpr std::array<quint64, 3> SIGNATURE_SIZES{ 0x240, 0x140, 0x80 };
+    if(kind < FIRST_SIGNATURE || kind - FIRST_SIGNATURE >= SIGNATURE_SIZES.size())
+    {
+        ThrowDamaged();
+    }
+    return SIGNATURE_SIZES[kind - FIRST_SIGNATURE];
+}
+
 // A download: certificates, a ticket, a list of the contents (TMD), and the contents
 [[nodiscard]] NArchiveReaderPtr OpenDownload(const NFileReaderPtr& file)
 {
@@ -483,26 +510,20 @@ struct NContent
     const quint64 listSize = header.ReadLe32();
     header.Skip(12);
     const QByteArray isIncluded = header.ReadBytes(header.GetLeft());
-    const quint64 listStart = Align(CIA_HEADER_SIZE, ALIGNMENT) + Align(certificateSize, ALIGNMENT) + Align(ticketSize, ALIGNMENT);
-    if(listSize > MAX_LIST_SIZE)
+    const quint64 ticketStart = Align(CIA_HEADER_SIZE, ALIGNMENT) + Align(certificateSize, ALIGNMENT);
+    const quint64 listStart = ticketStart + Align(ticketSize, ALIGNMENT);
+    if(listSize > MAX_LIST_SIZE || ticketSize > MAX_LIST_SIZE)
     {
         ThrowDamaged();
     }
     NByteParser list(file->ReadBlock(listStart, listSize));
-    const quint32 signatureKind = list.ReadBe32();
-    constexpr quint32 FIRST_SIGNATURE = 0x10003;
-    // By the kind: RSA with 4096 or 2048 bits, or elliptic curves
-    constexpr std::array<quint64, 3> SIGNATURE_SIZES{ 0x240, 0x140, 0x80 };
-    if(signatureKind < FIRST_SIGNATURE || signatureKind - FIRST_SIGNATURE >= SIGNATURE_SIZES.size())
-    {
-        ThrowDamaged();
-    }
-    const quint64 infoStart = SIGNATURE_SIZES[signatureKind - FIRST_SIGNATURE];
+    const quint64 infoStart = GetSignatureSize(list.ReadBe32());
     list.Seek(infoStart + COUNT_START);
     const quint16 count = list.ReadBe16();
     list.Seek(infoStart + CONTENTS_START);
     quint64 position = listStart + Align(listSize, ALIGNMENT);
     std::vector<NContent> contents;
+    QByteArray titleKey;
     for(quint16 index = 0; index < count; index++)
     {
         list.Skip(4);
@@ -515,11 +536,21 @@ struct NContent
         {
             continue;
         }
+        NContent content{ QStringLiteral("content-%1").arg(number, 4, 10, QLatin1Char('0')), { position, size }, nullptr };
         if(flags & IS_ENCRYPTED)
         {
-            ThrowEncrypted();
+            if(titleKey.isEmpty())
+            {
+                const QByteArray ticket = file->ReadBlock(ticketStart, ticketSize);
+                titleKey = N3dsCipher::GetTitleKey(*file, ticket.sliced(std::min<qsizetype>(ticket.size(), static_cast<qsizetype>(GetSignatureSize(NByteParser(ticket).ReadBe32())))));
+            }
+            content.plain = N3dsCipher::OpenContent(file, content.data, titleKey, number);
+            if(contents.empty() && content.plain->Peek(MAGIC_START, 4) != "NCCH")
+            {
+                ThrowWrongKey(QStringLiteral("3ds/common"));
+            }
         }
-        contents.push_back({ QStringLiteral("content-%1").arg(number, 4, 10, QLatin1Char('0')), { position, size } });
+        contents.push_back(std::move(content));
         position = Align(position + size, ALIGNMENT);
     }
     NArchiveReaderPtr reader = OpenContents(file, contents);

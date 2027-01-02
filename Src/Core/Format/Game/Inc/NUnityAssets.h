@@ -61,6 +61,7 @@ private:
 
     bool AddAsset(const NAsset& asset);
     void AddPicture(const NFields& fields, const NAsset& asset, const QString& name);
+    [[nodiscard]] bool AddSound(const NFileReaderPtr& source, const NExtent& data, const NAsset& asset, const QString& name);
     // The data of a field, or the place in another file that it names
     [[nodiscard]] std::pair<NFileReaderPtr, NExtent> FindStream(const NFields& fields, const QByteArray& prefix) const;
     [[nodiscard]] qint64 ReadNumber(const NFields& fields, const QByteArray& name) const;

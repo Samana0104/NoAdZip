@@ -3,6 +3,7 @@
 #include "NByteBuilder.h"
 #include "NHashSink.h"
 #include "NPackField.h"
+#include "NWwiseWriter.h"
 
 namespace NoAdZip
 {
@@ -13,6 +14,7 @@ namespace
 constexpr QLatin1StringView KIND{ "kind" };
 constexpr QLatin1StringView GODOT_4{ "Godot 4" };
 constexpr QLatin1StringView GODOT_3{ "Godot 3" };
+constexpr QLatin1StringView WWISE{ "Wwise" }; // sounds in a pack with the same suffix
 
 }
 
@@ -25,7 +27,7 @@ QList<NPackSlot> NGodotWriter::GetSlots([[maybe_unused]] const QString& suffix) 
 {
     return {
         { NPackSlot::MAIN, NSlotKind::FILES, {}, true, {}, {} },
-        { KIND, NSlotKind::CHOICE, {}, true, { GODOT_4, GODOT_3 }, GODOT_4 },
+        { KIND, NSlotKind::CHOICE, {}, true, { GODOT_4, GODOT_3, WWISE }, GODOT_4 },
     };
 }
 
@@ -40,6 +42,11 @@ void NGodotWriter::Write(const NPackJob& job, const NPackInput& input, NFileWrit
     constexpr size_t NAME_ALIGNMENT = 4;
     constexpr size_t RESERVED_SIZE = 64;
     constexpr size_t HASH_SIZE = 16;
+    if(job.values.value(KIND) == WWISE)
+    {
+        NWwiseWriter::WritePack(job, input, out);
+        return;
+    }
     const bool isNew = job.values.value(KIND) == GODOT_4;
     const QList<NPackItem> files = job.GetFiles();
     std::vector<std::vector<quint8>> names;

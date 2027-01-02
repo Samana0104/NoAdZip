@@ -5,7 +5,7 @@
 namespace NoAdZip
 {
 
-// The packs of the Unreal Engine, and those of Quake, which have the same extension
+// The packs of the Unreal Engine, and those of Quake and Chromium, which have the same extension
 class NUnrealWriter final : public NArchiveWriter
 {
 public:

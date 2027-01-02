@@ -3,6 +3,7 @@
 #include <QCryptographicHash>
 
 #include "NByteBuilder.h"
+#include "NChromiumWriter.h"
 #include "NChunkPacker.h"
 #include "NFilePacker.h"
 #include "NPackField.h"
@@ -19,6 +20,7 @@ namespace
 constexpr QLatin1StringView KIND{ "kind" };
 constexpr QLatin1StringView MOUNT_POINT{ "mountPoint" };
 constexpr QLatin1StringView QUAKE{ "Quake" };
+constexpr QLatin1StringView CHROMIUM{ "Chromium" };
 constexpr QLatin1StringView UNREAL{ "Unreal Engine " }; // The versions of the engine follow.
 constexpr quint32 BLOCK_SIZE = 64 * 1024;
 constexpr quint32 ZLIB_METHOD = 1; // the first one in the list of the pack
@@ -403,7 +405,7 @@ QList<NPackSlot> NUnrealWriter::GetSlots([[maybe_unused]] const QString& suffix)
     {
         kinds.push_back(UNREAL + QLatin1StringView(kind.engines));
     }
-    kinds.push_back(QUAKE);
+    kinds << QUAKE << CHROMIUM;
     return {
         { NPackSlot::MAIN, NSlotKind::FILES, {}, true, {}, {} },
         { KIND, NSlotKind::CHOICE, {}, true, kinds, kinds.constFirst() },
@@ -423,7 +425,11 @@ void NUnrealWriter::Write(const NPackJob& job, const NPackInput& input, NFileWri
                                            {
                                                return name == UNREAL + QLatin1StringView(candidate.engines);
                                            });
-    if(kind == KINDS.end())
+    if(name == CHROMIUM)
+    {
+        NChromiumWriter::WritePak(job, input, out);
+    }
+    else if(kind == KINDS.end())
     {
         NQuakeWriter::WritePak(job, input, out);
     }

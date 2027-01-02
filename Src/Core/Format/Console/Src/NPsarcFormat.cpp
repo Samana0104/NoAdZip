@@ -1,6 +1,7 @@
 #include "NPsarcFormat.h"
 
 #include "NBlockSource.h"
+#include "NFeedbackSource.h"
 #include "NGamePack.h"
 #include "NLzmaDecoder.h"
 #include "NMemorySource.h"
@@ -14,6 +15,7 @@ namespace
 constexpr quint64 HEADER_SIZE = 32;
 constexpr quint32 MIN_ITEM_SIZE = 30;
 constexpr quint32 IS_ENCRYPTED = 4;
+constexpr QLatin1StringView KEY_NAME{ "psarc" };
 
 // All files are cut into blocks. One table has the sizes of all of them.
 struct NPack
@@ -99,6 +101,28 @@ struct NItem
     return source;
 }
 
+// What comes first in the list is not known in advance, but the files follow right behind the list.
+[[nodiscard]] QByteArray DecryptList(const NFileReader& file, const QByteArray& list, quint64 listEnd)
+{
+    constexpr qsizetype KEY_SIZE = 32;
+    constexpr quint64 FIRST_OFFSET = 25;
+    const QList<QByteArray> keys = file.GetKeys(KEY_NAME, KEY_SIZE);
+    for(const QByteArray& key : keys)
+    {
+        // The start of the chain only matters for the first block. That is a hash that is not used.
+        NFeedbackSource source(std::make_unique<NMemorySource>(list), key, {});
+        QByteArray plain(list.size(), Qt::Uninitialized);
+        source.ReadExact(reinterpret_cast<quint8*>(plain.data()), static_cast<size_t>(plain.size()));
+        NByteParser parser(plain);
+        parser.Seek(FIRST_OFFSET);
+        if(ReadLong(parser) == listEnd)
+        {
+            return plain;
+        }
+    }
+    ThrowWrongKey(KEY_NAME);
+}
+
 }
 
 QStringList NPsarcFormat::GetSuffixes() const
@@ -128,17 +152,18 @@ NArchiveReaderPtr NPsarcFormat::Open(const NFileReaderPtr& file) const
     const quint32 count = header.ReadBe32();
     const quint32 blockSize = header.ReadBe32();
     const quint32 flags = header.ReadBe32();
-    if((flags & IS_ENCRYPTED) != 0)
-    {
-        ThrowUnsupported(QStringLiteral("PSARC encryption"));
-    }
     if(itemSize < MIN_ITEM_SIZE || listEnd < HEADER_SIZE || count == 0 || blockSize < 2 || blockSize > MAX_BLOCK_SIZE)
     {
         ThrowDamaged();
     }
     pack->blockSize = blockSize;
     NGamePack::CheckCount(count, itemSize, listEnd - HEADER_SIZE);
-    NByteParser list(file->ReadBlock(HEADER_SIZE, listEnd - HEADER_SIZE));
+    QByteArray listData = file->ReadBlock(HEADER_SIZE, listEnd - HEADER_SIZE);
+    if((flags & IS_ENCRYPTED) != 0)
+    {
+        listData = DecryptList(*file, listData, listEnd);
+    }
+    NByteParser list(listData);
     std::vector<NItem> items;
     for(quint32 index = 0; index < count; index++)
     {

@@ -6,6 +6,7 @@
 #include "NByteBuilder.h"
 #include "NDdsHeader.h"
 #include "NFileSource.h"
+#include "NFmodSounds.h"
 #include "NGamePack.h"
 #include "NJoinedSource.h"
 #include "NMemorySource.h"
@@ -906,6 +907,10 @@ bool NUnityAssets::AddAsset(const NAsset& asset)
     {
         suffix = NProgramFile::GuessSuffix(*content.first, content.second);
         const QByteArray head = content.first->Peek(content.second.offset, 8);
+        if(head.startsWith(QByteArrayView(NFmodSounds::MARK)) && AddSound(content.first, content.second, asset, name))
+        {
+            return true;
+        }
         if(head.startsWith("FSB"))
         {
             suffix = QStringLiteral("fsb");
@@ -924,6 +929,29 @@ bool NUnityAssets::AddAsset(const NAsset& asset)
     const QString path = hasSuffix ? MakePath(asset, name.section(QLatin1Char('.'), 0, -2), name.section(QLatin1Char('.'), -1)) : MakePath(asset, name, suffix);
     NGamePack::AddStored(*this->reader, content.first, path, content.second);
     return true;
+}
+
+// Adds a sound of FMOD in a form that other programs can play. Returns false if it is damaged.
+bool NUnityAssets::AddSound(const NFileReaderPtr& source, const NExtent& data, const NAsset& asset, const QString& name)
+{
+    try
+    {
+        const auto sounds = std::make_shared<const NFmodSounds>(source, data.offset);
+        if(sounds->GetCount() != 1)
+        {
+            return false;
+        }
+        NGamePack::AddMade(*this->reader, MakePath(asset, name, sounds->GetSuffix()), NArchiveEntry::UNKNOWN_SIZE, [sounds]
+                           {
+                               const QByteArray made = sounds->MakeFile(0);
+                               return made;
+                           });
+        return true;
+    }
+    catch(const NArchiveError&)
+    {
+        return false;
+    }
 }
 
 void NUnityAssets::AddPicture(const NFields& fields, const NAsset& asset, const QString& name)

@@ -95,6 +95,8 @@
 #include "NDsdWriter.h"
 #include "NDxfFormat.h"
 #include "NDxfWriter.h"
+#include "NEaPackFormat.h"
+#include "NEaPackWriter.h"
 #include "NEggFormat.h"
 #include "NEggWriter.h"
 #include "NElfFormat.h"
@@ -116,15 +118,20 @@
 #include "NGameCubeFormat.h"
 #include "NGameCubeWriter.h"
 #include "NGameDiscWriter.h"
+#include "NGameMakerFormat.h"
+#include "NGameMakerWriter.h"
 #include "NGltfFormat.h"
 #include "NGltfWriter.h"
 #include "NGodotFormat.h"
 #include "NGodotWriter.h"
+#include "NGravityFormat.h"
+#include "NGravityWriter.h"
 #include "NHalfLifeModelFormat.h"
 #include "NHcaFormat.h"
 #include "NHfsFormat.h"
 #include "NHfsWriter.h"
 #include "NIcuFormat.h"
+#include "NIdTechFormat.h"
 #include "NInnoFormat.h"
 #include "NIntelHexFormat.h"
 #include "NIntelHexWriter.h"
@@ -135,6 +142,7 @@
 #include "NIsoFormat.h"
 #include "NIsoWriter.h"
 #include "NIszFormat.h"
+#include "NJaiFormat.h"
 #include "NLightwaveFormat.h"
 #include "NLightwaveWriter.h"
 #include "NLockedDiskWriter.h"
@@ -146,6 +154,8 @@
 #include "NMachFormat.h"
 #include "NMailFormat.h"
 #include "NMailWriter.h"
+#include "NMaxisFormat.h"
+#include "NMaxisWriter.h"
 #include "NMd5Format.h"
 #include "NMd5Writer.h"
 #include "NMediaDescriptorFormat.h"
@@ -221,6 +231,8 @@
 #include "NShortenWriter.h"
 #include "NSourceFormat.h"
 #include "NSourceWriter.h"
+#include "NSpikeFormat.h"
+#include "NSpikeWriter.h"
 #include "NSqliteFormat.h"
 #include "NSqliteWriter.h"
 #include "NSquashFormat.h"
@@ -237,6 +249,8 @@
 #include "NStuffItWriter.h"
 #include "NSuperFormat.h"
 #include "NSuperWriter.h"
+#include "NSwitchFormat.h"
+#include "NSwitchWriter.h"
 #include "NTarFormat.h"
 #include "NTarWriter.h"
 #include "NTnefFormat.h"
@@ -249,6 +263,7 @@
 #include "NUnityFormat.h"
 #include "NUnityWriter.h"
 #include "NUnrealFormat.h"
+#include "NUnrealStoreFormat.h"
 #include "NUnrealWriter.h"
 #include "NUpdateFormat.h"
 #include "NUsdFormat.h"
@@ -310,6 +325,7 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     // Packs of games, which programs can contain too
     hub.AddFormat(std::make_unique<NMpqFormat>());
     hub.AddFormat(std::make_unique<NGodotFormat>());
+    hub.AddFormat(std::make_unique<NGravityFormat>());
     hub.AddFormat(std::make_unique<NXp3Format>());
     hub.AddFormat(std::make_unique<NQuakeFormat>());
     hub.AddFormat(std::make_unique<NSourceFormat>());
@@ -317,11 +333,15 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NRpgMakerFormat>());
     hub.AddFormat(std::make_unique<NBethesdaFormat>());
     hub.AddFormat(std::make_unique<NUnrealFormat>());
+    hub.AddFormat(std::make_unique<NUnrealStoreFormat>());
+    hub.AddFormat(std::make_unique<NGameMakerFormat>());
+    hub.AddFormat(std::make_unique<NIdTechFormat>());
     hub.AddFormat(std::make_unique<NChromiumFormat>());
     hub.AddFormat(std::make_unique<NUnityFormat>());
     hub.AddFormat(std::make_unique<NNintendoDsFormat>());
     hub.AddFormat(std::make_unique<NNarcFormat>());
     hub.AddFormat(std::make_unique<N3dsFormat>());
+    hub.AddFormat(std::make_unique<NSwitchFormat>());
     hub.AddFormat(std::make_unique<NGameCubeFormat>());
     hub.AddFormat(std::make_unique<NChdFormat>());
     hub.AddFormat(std::make_unique<NDiscJugglerFormat>());
@@ -334,6 +354,10 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NWwiseBankFormat>());
     hub.AddFormat(std::make_unique<NFmodFormat>());
     hub.AddFormat(std::make_unique<NCriFormat>());
+    hub.AddFormat(std::make_unique<NSpikeFormat>());
+    hub.AddFormat(std::make_unique<NJaiFormat>());
+    hub.AddFormat(std::make_unique<NMaxisFormat>());
+    hub.AddFormat(std::make_unique<NEaPackFormat>());
     hub.AddFormat(std::make_unique<NParamFormat>());
     hub.AddFormat(std::make_unique<NXboxDiscFormat>());
     hub.AddFormat(std::make_unique<NCdFormat>());
@@ -505,9 +529,11 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NGameDiscWriter>());
     hub.AddWriter(std::make_unique<NQuakeWriter>());
     hub.AddWriter(std::make_unique<NUnrealWriter>());
+    hub.AddWriter(std::make_unique<NGameMakerWriter>());
     hub.AddWriter(std::make_unique<NSourceWriter>());
     hub.AddWriter(std::make_unique<NBethesdaWriter>());
     hub.AddWriter(std::make_unique<NGodotWriter>());
+    hub.AddWriter(std::make_unique<NGravityWriter>());
     hub.AddWriter(std::make_unique<NRenpyWriter>());
     hub.AddWriter(std::make_unique<NRpgMakerWriter>());
     hub.AddWriter(std::make_unique<NXp3Writer>());
@@ -518,6 +544,9 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NWwiseWriter>());
     hub.AddWriter(std::make_unique<NFmodWriter>());
     hub.AddWriter(std::make_unique<NCriWriter>());
+    hub.AddWriter(std::make_unique<NSpikeWriter>());
+    hub.AddWriter(std::make_unique<NMaxisWriter>());
+    hub.AddWriter(std::make_unique<NEaPackWriter>());
     hub.AddWriter(std::make_unique<NParamWriter>());
     hub.AddWriter(std::make_unique<NXboxDiscWriter>());
     hub.AddWriter(std::make_unique<NGameCubeWriter>());
@@ -598,6 +627,7 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NBlendWriter>());
     hub.AddWriter(std::make_unique<NChmWriter>());
     hub.AddWriter(std::make_unique<N3dsWriter>());
+    hub.AddWriter(std::make_unique<NSwitchWriter>());
     hub.AddWriter(std::make_unique<NMsiWriter>());
     hub.AddWriter(std::make_unique<NUdfWriter>());
     hub.AddWriter(std::make_unique<NNtfsWriter>());

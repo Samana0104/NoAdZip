@@ -94,11 +94,59 @@ void WriteCiso(NByteSource& source, quint64 imageSize, NFileWriter& out)
     out.WriteAt(0, header.GetBytes());
 }
 
+// Only for discs of the Wii
+void WriteUsb(NByteSource& source, quint64 imageSize, NFileWriter& out)
+{
+    constexpr quint8 SECTOR_BITS = 9;
+    constexpr quint8 BLOCK_BITS = 21;
+    constexpr size_t SECTOR_SIZE = 1U << SECTOR_BITS;
+    constexpr size_t BLOCK_SIZE = 1U << BLOCK_BITS;
+    constexpr size_t COPY_SIZE = 0x100;
+    constexpr quint64 DISC_SIZE = 143432ULL * 2 * 0x8000;
+    constexpr quint8 FIRST_DISC = 1;
+    if(imageSize > DISC_SIZE)
+    {
+        throw NArchiveError(NArchiveErrorKind::TOO_LARGE);
+    }
+    out.Write(std::vector<quint8>(BLOCK_SIZE));
+    NByteBuilder list;
+    std::vector<quint8> block(BLOCK_SIZE);
+    quint16 next = 1;
+    for(quint64 left = imageSize; left > 0;)
+    {
+        const size_t size = static_cast<size_t>(std::min<quint64>(left, BLOCK_SIZE));
+        std::ranges::fill(block, quint8{ 0 });
+        source.ReadExact(block.data(), size);
+        if(list.GetBytes().empty())
+        {
+            list.AddBytes(std::span(block).first(COPY_SIZE));
+        }
+        const bool isEmpty = std::ranges::all_of(block, [](quint8 value)
+                                                 {
+                                                     return value == 0;
+                                                 });
+        list.AddBe(isEmpty ? quint16{ 0 } : next);
+        next += isEmpty ? 0 : 1;
+        out.Write(isEmpty ? std::span<const quint8>() : std::span<const quint8>(block));
+        left -= size;
+    }
+    NByteBuilder header;
+    header.AddBytes(QByteArrayLiteral("WBFS"));
+    header.AddBe(static_cast<quint32>(out.GetPos() / SECTOR_SIZE));
+    header.AddU8(SECTOR_BITS);
+    header.AddU8(BLOCK_BITS);
+    header.AddLe(quint16{ 0 });
+    header.AddU8(FIRST_DISC);
+    header.Pad(SECTOR_SIZE);
+    header.AddBytes(list.GetBytes());
+    out.WriteAt(0, header.GetBytes());
+}
+
 }
 
 QStringList NGameDiscWriter::GetSuffixes() const
 {
-    return { QStringLiteral("gcz"), QStringLiteral("ciso"), QStringLiteral("rvz"), QStringLiteral("wia") };
+    return { QStringLiteral("gcz"), QStringLiteral("ciso"), QStringLiteral("rvz"), QStringLiteral("wia"), QStringLiteral("wbfs") };
 }
 
 QList<NPackSlot> NGameDiscWriter::GetSlots(const QString& suffix) const
@@ -138,6 +186,10 @@ void NGameDiscWriter::Write(const NPackJob& job, const NPackInput& input, NFileW
     else if(job.suffix == QLatin1StringView("ciso"))
     {
         WriteCiso(*source, disc.GetSize(), out);
+    }
+    else if(job.suffix == QLatin1StringView("wbfs"))
+    {
+        WriteUsb(*source, disc.GetSize(), out);
     }
     else
     {

@@ -22,16 +22,33 @@ constexpr quint64 HEADER_SIZE = 12;
     return isLevelLump;
 }
 
+constexpr quint64 PAK_ITEM_SIZE = 64;
+
+// Packs of Git start with the same letters.
+[[nodiscard]] bool IsPak(const NFileReader& file)
+{
+    const QByteArray head = file.Peek(0, HEADER_SIZE);
+    bool isPak = false;
+    if(head.size() == static_cast<qsizetype>(HEADER_SIZE) && head.startsWith("PACK"))
+    {
+        NByteParser parser(head);
+        parser.Skip(sizeof(quint32));
+        const quint64 offset = parser.ReadLe32();
+        const quint64 size = parser.ReadLe32();
+        isPak = size % PAK_ITEM_SIZE == 0 && offset + size <= file.GetSize();
+    }
+    return isPak;
+}
+
 [[nodiscard]] NArchiveReaderPtr OpenPak(const NFileReaderPtr& file)
 {
-    constexpr quint64 ITEM_SIZE = 64;
     constexpr quint64 NAME_SIZE = 56;
     NByteParser header(file->ReadBlock(4, HEADER_SIZE - 4));
     const quint64 offset = header.ReadLe32();
     const quint64 size = header.ReadLe32();
     NByteParser list(file->ReadBlock(offset, size));
     auto reader = std::make_unique<NPackedReader>();
-    while(list.GetLeft() >= ITEM_SIZE)
+    while(list.GetLeft() >= PAK_ITEM_SIZE)
     {
         const QByteArray name = NGamePack::ReadName(list, NAME_SIZE);
         const quint64 start = list.ReadLe32();
@@ -149,7 +166,7 @@ QStringList NQuakeFormat::GetSuffixes() const
 bool NQuakeFormat::IsMatch(const NFileReader& file) const
 {
     const QByteArray magic = file.Peek(0, 4);
-    const bool isMatch = file.GetSize() >= HEADER_SIZE && (magic == "PACK" || magic == "IWAD" || magic == "PWAD" || magic == "WAD2" || magic == "WAD3");
+    const bool isMatch = file.GetSize() >= HEADER_SIZE && (IsPak(file) || magic == "IWAD" || magic == "PWAD" || magic == "WAD2" || magic == "WAD3");
     return isMatch;
 }
 

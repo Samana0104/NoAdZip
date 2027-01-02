@@ -5,8 +5,8 @@
 namespace NoAdZip
 {
 
-// Discs of the Nintendo GameCube: plain images, and packed ones (RVZ, WIA, GCZ, CISO).
-// The files on discs of the Wii need a key of the console, which this app does not have.
+// Discs of the Nintendo GameCube and the Wii: plain images, and packed ones (RVZ, WIA, GCZ, CISO).
+// Most images of the Wii need a key of the console, which the user has to give (NWiiDisc).
 class NGameCubeFormat final : public NArchiveFormat
 {
 public:

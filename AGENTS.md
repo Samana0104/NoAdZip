@@ -37,7 +37,8 @@ Docs/                  README 번역본, 지원 형식과 빌드 설명, README 
 | Lzma, Zstd, Bzip2, Ppmd, Zpaq, Rar, Ace | 이름 그대로 |
 | Windows | LZX, LZMS, LZNT1, XPRESS, Quantum, MSZIP |
 | Old | zip, arj, arc, lzh 등의 옛 방식 |
-| Sound, Model, Cd, Game | 소리, 3D 모델, CD 이미지, 게임에서만 쓰는 방식 |
+| Oodle | 게임에서 쓰는 Kraken, Mermaid, Selkie, Leviathan (푸는 쪽만) |
+| Sound, Model, Cd, Game, Image | 소리, 3D 모델, CD 이미지, 게임, 그림에서만 쓰는 방식 |
 | Single | gz, xz처럼 파일 하나를 압축하는 형식을 골라 주는 것 |
 
 - `Format`의 분류는 파일의 종류다. 여러 분류가 함께 쓰는 것은 `Base`에 둔다. 분류끼리는 한쪽으로만 의존한다. `General`의 zip만 예외로, 안에 문서나 3D 모델이 들어 있어서 `Document`, `Model`과 서로 쓴다.
@@ -49,7 +50,7 @@ Docs/                  README 번역본, 지원 형식과 빌드 설명, README 
 | Old | ace, arj, lzh, arc, zoo 등 옛 형식 |
 | Windows, Unix | cab, msi, nsis, wim, chm / ar, cpio, rpm, squashfs, xar |
 | Disk, FileSystem | iso, dmg, 가상 디스크, 파티션 / NTFS, APFS, ext 등 |
-| Program, Database, Document | 실행 파일과 asar, hex, 펌웨어 / SQLite / 오피스 문서와 hwp |
+| Program, Database, Document | 실행 파일과 asar, hex, 펌웨어 / SQLite / 오피스 문서와 hwp, pdf, 메일, 전자책, 웹 글꼴 |
 | Model, Sound, Cd | 3D 모델 / 음악 파일 / CD와 음반 이미지 |
 | Video | 영상 파일. 코덱은 풀지 않고 트랙으로 나누며, `NVideoParts`가 원본대로 되돌릴 배치표(`layout.nazv`)를 만든다 |
 | Game, Console | PC 게임 / 게임기 |
@@ -82,6 +83,7 @@ Docs/                  README 번역본, 지원 형식과 빌드 설명, README 
 - 헤더의 체크섬 검사는 `IS_FUZZING`일 때 건너뛴다. 그러지 않으면 퍼저가 헤더를 지나가지 못한다.
 - 새 압축 해제 방식은 `NByteSource`로 만든다. 앞의 결과를 참조하는 방식은 `NWindowDecoder`를 상속한다. 새 압축 방식은 `NBlockEncoder`를 구현하고 `Encode`에서 처리한 크기를 `Advance`로 알린다. 진행률과 취소가 여기에 달려 있다.
 - 병렬 처리: `NExtractor`는 서로 독립된 묶음(`ReadGroup`)을 여러 스레드에서 푼다. 한 묶음 안에서 나눌 수 있으면 `NBlockSource`를 쓴다. 압축은 `NOrderedPool`이 블록을 나눠 처리하고 순서대로 쓴다.
+- 게임과 게임기의 키는 코드, 문서, 테스트에 넣지 않는다. 키가 필요한 형식은 `NFileReader::GetKeys(이름)`으로 사용자가 넣은 키(`NKeyRing`)를 받고, 없거나 틀리면 `KEY_NEEDED`, `WRONG_KEY` 오류로 알린다. 이름은 `Docs/FORMATS.ko.md`의 표에 적는다.
 - 압축 파일의 내용은 믿지 않는다. 크기와 위치는 쓰기 전에 검사하고, 헤더에 적힌 크기만 보고 큰 메모리를 잡지 않는다.
 - 디스크에는 `NExtractor`만 쓴다. `../`, 절대 경로, 심볼릭 링크로 대상 폴더 밖에 쓰려는 항목은 풀지 않는다. 있던 파일은 덮어쓰지 않는다.
 - 외부 코드를 참고해 옮겼으면 `Licenses/THIRD_PARTY_NOTICES.txt`에 적는다. unrar 소스는 라이선스 때문에 참고하지 않는다.

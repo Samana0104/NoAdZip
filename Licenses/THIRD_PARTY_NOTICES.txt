@@ -414,3 +414,210 @@ formats, but some of it is based on these projects or contains data from them.
     LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
     NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
     SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+23. Projects under the MIT License
+    The code was rewritten in C++ and changed, or only the structure of the files was taken over.
+
+    oozextract  (https://github.com/lvlvllvlvllvlvl/oozextract)
+        The decoders for Oodle
+    python-fsb5  (https://github.com/HearthSim/python-fsb5)
+        Lists of sounds from FMOD. Copyright (c) 2016 Simon Pinfold
+    unshield  (https://github.com/twogood/unshield)
+        Cabinets of InstallShield. Copyright (c) 2003 David Eriksson
+    ISx  (https://github.com/lifenjoiner/ISx)
+        Setup programs of InstallShield. Copyright (c) 2017 lifenjoiner
+    libNeoAppleArchive  (https://github.com/0xilis/libNeoAppleArchive)
+        Apple Archive. Copyright (c) 2024 Snoolie K
+    libzbitmap  (https://github.com/eafer/libzbitmap)
+        The decoder for LZBITMAP. Copyright (c) 2022 Corellium LLC
+    compcol  (https://github.com/eugeniodepalo/compcol)
+        Numbers of the Arsenic method in StuffIt. Copyright (c) 2026 Karpeles Lab Inc.
+    MfsReader  (https://github.com/hughbe/MfsReader)
+        Disks of the first Macs. Copyright (c) 2026 Hugh Bellamy
+    xdms  (https://crates.io/crates/xdms)
+        DMS disks of the Amiga, after xDMS, which is in the public domain. Copyright (c) 2026 Mikael Lund
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+
+24. ww2ogg  (https://github.com/hcs64/ww2ogg)
+    The sounds of Wwise, and the codes that they leave out. 3-clause BSD License.
+
+    Copyright (c) 2002, Xiph.org Foundation
+    Copyright (c) 2009-2016, Adam Gashlin
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions
+    are met:
+
+    - Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+    - Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+
+    - Neither the name of the Xiph.org Foundation nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+    ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+    LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+    A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION
+    OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+    SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+    LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+    DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+    THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+25. vgmstream  (https://github.com/vgmstream/vgmstream)
+    The decoders for HCA and ADX, and the structure of banks of FMOD. ISC License.
+
+    Copyright (c) 2008-2025 Adam Gashlin, Fastelbja, Ronny Elfert, bnnm,
+                            Christopher Snowhill, NicknineTheEagle, bxaimc,
+                            Thealexbarney, CyberBotX, EdnessP, et al
+
+    Portions Copyright (c) 2004-2008, Marko Kreen
+    Portions Copyright 2001-2007  jagarl / Kazunori Ueno <jagarl@creator.club.ne.jp>
+    Portions Copyright (c) 1998, Justin Frankel/Nullsoft Inc.
+    Portions Copyright (C) 2006 Nullsoft, Inc.
+    Portions Copyright (c) 2005-2007 Paul Hsieh
+    Portions Copyright (C) 2000-2004 Leshade Entis, Entis-soft.
+    Portions Public Domain originating with Sun Microsystems
+
+    Permission to use, copy, modify, and distribute this software for any
+    purpose with or without fee is hereby granted, provided that the above
+    copyright notice and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+    WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+    MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+    ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+    WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+    ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+    OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+
+26. Inno Setup  (https://jrsoftware.org)
+    The structure of the data in setup programs, in all of its versions.
+
+    Except where otherwise noted, all of the documentation and software included in the Inno
+    Setup package is copyrighted by Jordan Russell.
+
+    Copyright (C) 1997-2026 Jordan Russell. All rights reserved.
+    Portions Copyright (C) 2000-2026 Martijn Laan. All rights reserved.
+
+    This software is provided "as-is," without any express or implied warranty. In no event shall
+    the author be held liable for any damages arising from the use of this software.
+
+    Permission is granted to anyone to use this software for any purpose, including commercial
+    applications, and to alter and redistribute it, provided that the following conditions are met:
+
+    1. All redistributions of source code files must retain all copyright notices that are currently
+       in place, and this list of conditions without modification.
+
+    2. All redistributions in binary form must retain all occurrences of the above copyright notice
+       and web site addresses that are currently in place (for example, in the About boxes).
+
+    3. The origin of this software must not be misrepresented; you must not claim that you wrote
+       the original software. If you use this software to distribute a product, an acknowledgment
+       in the product documentation would be appreciated but is not required.
+
+    4. Modified versions in source or binary form must be plainly marked as such, and must not
+       be misrepresented as being the original software.
+
+
+    Jordan Russell
+    jr-2020 AT jrsoftware.org
+    https://jrsoftware.org/
+
+
+27. innoextract  (https://constexpr.org/innoextract)
+    The structure of older setup programs made with Inno Setup. The code was not taken over. zlib License.
+
+    Copyright (C) 2011-2020 Daniel Scharrer <daniel@constexpr.org>
+
+    This software is provided 'as-is', without any express or implied
+    warranty.  In no event will the author(s) be held liable for any damages
+    arising from the use of this software.
+
+    Permission is granted to anyone to use this software for any purpose,
+    including commercial applications, and to alter it and redistribute it
+    freely, subject to the following restrictions:
+
+    1. The origin of this software must not be misrepresented; you must not
+       claim that you wrote the original software. If you use this software
+       in a product, an acknowledgment in the product documentation would be
+       appreciated but is not required.
+    2. Altered source versions must be plainly marked as such, and must not be
+       misrepresented as being the original software.
+    3. This notice may not be removed or altered from any source distribution.
+
+
+28. Tables of letters from Adobe  (https://github.com/adobe-type-tools)
+    Names of letters, and the tables for Chinese, Japanese and Korean texts in PDF files. 3-clause BSD License.
+
+    Copyright 1990-2009 Adobe Systems Incorporated.
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or
+    without modification, are permitted provided that the
+    following conditions are met:
+
+    Redistributions of source code must retain the above
+    copyright notice, this list of conditions and the following
+    disclaimer.
+
+    Redistributions in binary form must reproduce the above
+    copyright notice, this list of conditions and the following
+    disclaimer in the documentation and/or other materials
+    provided with the distribution.
+
+    Neither the name of Adobe Systems Incorporated nor the names
+    of its contributors may be used to endorse or promote
+    products derived from this software without specific prior
+    written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+    CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+    INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+    MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+    DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+    CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+    SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+    NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+    LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+    HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+    OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+29. Public specifications
+    The readers and writers were made from these texts:
+    [MS-PST], [MS-OXMSG], [MS-OXTNEF] and [MS-VHDX] (Microsoft, https://learn.microsoft.com/openspecs)
+    WOFF File Format 2.0 (W3C, https://www.w3.org/TR/WOFF2)
+    PDF 32000-1 (Adobe and ISO)
+    RFC 2144, RFC 4880 and RFC 9580 (IETF, https://www.rfc-editor.org)
+    StuffIt and Compact Pro (wiki of The Unarchiver, https://github.com/mietek/theunarchiver/wiki)

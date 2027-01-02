@@ -1,15 +1,17 @@
 **English**
 
-Third alpha. The app opens and extracts archives. It cannot create archives yet: the code for it is ready, but the app has no button. Expect bugs, and keep the original archives.
+Fourth alpha. The app opens and extracts archives. It cannot create archives yet: the code for it is ready, but the app has no button. Expect bugs, and keep the original archives.
 
 New in this version:
 
-- **3D models**: glb, fbx, blend, usd, 3ds, stl and about 40 other formats become OBJ files with their textures
-- **Music**: flac, mp3, m4a, aac, ogg, opus, ape, wv, tta and others become wav files, with covers and tags. Images of albums (cue, nrg, ccd, mds, cdi, SACD) become one file for each track
-- **Video**: mp4, mkv, mov, avi, webm, ts and others are split into their picture, sound and subtitle tracks. The pictures are not decoded
-- **File systems**: XFS, Btrfs, ZFS, F2FS, UFS, exFAT, EROFS, JFFS2, UBIFS and ReFS
-- **Other**: UEFI firmware, and PlayStation psarc and param.sfo files
-- **Speed**: bz2, and archives in several parts, are extracted faster
+- **Games**: Unreal Engine with Oodle and the newer utoc/ucas, GameMaker, id Tech, Ragnarok Online, and sounds of Wwise, FMOD and CRI. Encrypted files of games, 3DS and Wii open if you have the key. The app contains no keys
+- **Encrypted disks**: BitLocker, LUKS, and VeraCrypt
+- **Documents and mail**: pdf, Kindle books, web fonts, eml, mbox, and data files of Outlook (pst, ost)
+- **Setup programs**: Inno Setup, InstallShield, and WiX, and programs made with PyInstaller or packed into one file with .NET
+- **Disks**: VHDX, more kinds of VMDK and QCOW2, super.img and payload.bin of Android, and disks of the Amiga, the Commodore 64 and old Macs
+- **Other**: Apple Archive, lzfse, Snappy, AES Crypt, GnuPG with a password, StuffIt, and Flash
+- **Clearer messages**: if a file does not open, the app says what is missing, such as a key or another part
+- **Speed**: encrypted archives and disks open faster
 
 What works and what does not is in [Formats](https://github.com/Samana0104/NoAdZip/blob/main/Docs/FORMATS.md).
 
@@ -28,16 +30,18 @@ What works and what does not is in [Formats](https://github.com/Samana0104/NoAdZ
 
 **한국어**
 
-세 번째 알파 버전이다. 압축 파일을 열고 풀 수 있고, 압축하기는 아직 없다. 만드는 코드는 준비됐지만 앱에 버튼이 없다. 버그가 있을 수 있으니 원본 압축 파일은 지우지 말고 보관한다.
+네 번째 알파 버전이다. 압축 파일을 열고 풀 수 있고, 압축하기는 아직 없다. 만드는 코드는 준비됐지만 앱에 버튼이 없다. 버그가 있을 수 있으니 원본 압축 파일은 지우지 말고 보관한다.
 
 새로 들어간 것:
 
-- **3D 모델**: glb, fbx, blend, usd, 3ds, stl 등 40여 가지 형식을 OBJ와 텍스처로 푼다
-- **음악**: flac, mp3, m4a, aac, ogg, opus, ape, wv, tta 등을 wav로 풀고 표지와 곡 정보도 꺼낸다. 음반 이미지(cue, nrg, ccd, mds, cdi, SACD)는 곡마다 파일로 나눈다
-- **영상**: mp4, mkv, mov, avi, webm, ts 등을 화면, 소리, 자막 트랙으로 나눈다. 화면을 디코딩하지는 않는다
-- **파일 시스템**: XFS, Btrfs, ZFS, F2FS, UFS, exFAT, EROFS, JFFS2, UBIFS, ReFS
-- **그 밖**: UEFI 펌웨어, PlayStation의 psarc와 param.sfo
-- **속도**: bz2와 여러 조각으로 나뉜 압축 파일을 더 빨리 푼다
+- **게임**: Oodle과 새 형식(utoc, ucas)을 쓰는 Unreal Engine, GameMaker, id Tech, 라그나로크 온라인, 그리고 Wwise·FMOD·CRI의 소리. 암호화된 게임 파일과 3DS, Wii는 키가 있으면 열린다. 앱에는 키가 들어 있지 않다
+- **암호화한 디스크**: BitLocker, LUKS, VeraCrypt
+- **문서와 메일**: pdf, Kindle 책, 웹 글꼴, eml, mbox, 아웃룩 데이터 파일(pst, ost)
+- **설치 파일**: Inno Setup, InstallShield, WiX. PyInstaller나 .NET으로 파일 하나로 묶은 프로그램도 푼다
+- **디스크**: VHDX, 더 많은 종류의 VMDK와 QCOW2, 안드로이드의 super.img와 payload.bin, 아미가·코모도어 64·옛 맥의 디스크
+- **그 밖**: Apple Archive, lzfse, Snappy, AES Crypt, 암호를 건 GnuPG, StuffIt, Flash
+- **더 분명한 안내**: 열리지 않을 때 키나 다른 조각처럼 무엇이 필요한지 알려 준다
+- **속도**: 암호가 걸린 압축 파일과 디스크가 더 빨리 열린다
 
 되는 것과 안 되는 것은 [지원 형식](https://github.com/Samana0104/NoAdZip/blob/main/Docs/FORMATS.ko.md)에 있다.
 

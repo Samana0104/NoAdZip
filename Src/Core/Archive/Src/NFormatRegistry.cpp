@@ -125,6 +125,8 @@
 #include "NMacWrapFormat.h"
 #include "NMacWrapWriter.h"
 #include "NMachFormat.h"
+#include "NMailFormat.h"
+#include "NMailWriter.h"
 #include "NMd5Format.h"
 #include "NMd5Writer.h"
 #include "NMediaDescriptorFormat.h"
@@ -133,6 +135,8 @@
 #include "NMikuWriter.h"
 #include "NMilkshapeFormat.h"
 #include "NMilkshapeWriter.h"
+#include "NMobiFormat.h"
+#include "NMobiWriter.h"
 #include "NMonkeyFormat.h"
 #include "NMonkeyWriter.h"
 #include "NMp4Format.h"
@@ -165,6 +169,8 @@
 #include "NPartitionFormat.h"
 #include "NPbpFormat.h"
 #include "NPbpWriter.h"
+#include "NPdfFormat.h"
+#include "NPdfWriter.h"
 #include "NPeFormat.h"
 #include "NPgpFormat.h"
 #include "NPgpWriter.h"
@@ -172,6 +178,7 @@
 #include "NPlyWriter.h"
 #include "NPsarcFormat.h"
 #include "NPsarcWriter.h"
+#include "NPstFormat.h"
 #include "NQuakeFormat.h"
 #include "NQuakeModelFormat.h"
 #include "NQuakeModelWriter.h"
@@ -208,6 +215,7 @@
 #include "NStuffItWriter.h"
 #include "NTarFormat.h"
 #include "NTarWriter.h"
+#include "NTnefFormat.h"
 #include "NTtaFormat.h"
 #include "NTtaWriter.h"
 #include "NUbiFormat.h"
@@ -237,6 +245,8 @@
 #include "NWaveWriter.h"
 #include "NWavpackFormat.h"
 #include "NWavpackWriter.h"
+#include "NWebFontFormat.h"
+#include "NWebFontWriter.h"
 #include "NWimFormat.h"
 #include "NWimWriter.h"
 #include "NX3dFormat.h"
@@ -290,6 +300,8 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NCdFormat>());
     hub.AddFormat(std::make_unique<NCdrdaoFormat>());
     hub.AddFormat(std::make_unique<NRtfFormat>());
+    hub.AddFormat(std::make_unique<NMobiFormat>());
+    hub.AddFormat(std::make_unique<NWebFontFormat>());
     // 3D models
     hub.AddFormat(std::make_unique<NGltfFormat>());
     hub.AddFormat(std::make_unique<NFbxFormat>());
@@ -378,6 +390,10 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NZpaqFormat>());
     hub.AddFormat(std::make_unique<NIntelHexFormat>());
     hub.AddFormat(std::make_unique<NUueFormat>());
+    hub.AddFormat(std::make_unique<NMailFormat>());
+    hub.AddFormat(std::make_unique<NTnefFormat>());
+    hub.AddFormat(std::make_unique<NPstFormat>());
+    hub.AddFormat(std::make_unique<NPdfFormat>());
     hub.AddFormat(std::make_unique<NExtFormat>());
     hub.AddFormat(std::make_unique<NCramfsFormat>());
     hub.AddFormat(std::make_unique<NUbiFormat>());
@@ -505,6 +521,8 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NAmigaLzxWriter>());
     hub.AddWriter(std::make_unique<NSqueezeWriter>());
     hub.AddWriter(std::make_unique<NRtfWriter>());
+    hub.AddWriter(std::make_unique<NMobiWriter>());
+    hub.AddWriter(std::make_unique<NWebFontWriter>());
     hub.AddWriter(std::make_unique<NSqliteWriter>());
     hub.AddWriter(std::make_unique<NUnityWriter>());
     hub.AddWriter(std::make_unique<NUnityAssetsWriter>());
@@ -525,6 +543,8 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NNtfsWriter>());
     hub.AddWriter(std::make_unique<NApfsWriter>());
     hub.AddWriter(std::make_unique<NZpaqWriter>());
+    hub.AddWriter(std::make_unique<NMailWriter>());
+    hub.AddWriter(std::make_unique<NPdfWriter>());
 }
 
 }

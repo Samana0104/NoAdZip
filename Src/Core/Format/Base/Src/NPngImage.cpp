@@ -90,6 +90,35 @@ struct NRound
     return header;
 }
 
+[[nodiscard]] int Guess(quint8 filter, int left, int up, int corner)
+{
+    int guess = 0;
+    switch(filter)
+    {
+    case 1:
+        guess = left;
+        break;
+    case 2:
+        guess = up;
+        break;
+    case 3:
+        guess = (left + up) / 2;
+        break;
+    case 4:
+    {
+        const int toLeft = std::abs(up - corner);
+        const int toUp = std::abs(left - corner);
+        const int toCorner = std::abs(left + up - 2 * corner);
+        guess = toLeft <= toUp && toLeft <= toCorner ? left : toUp <= toCorner ? up
+                                                                               : corner;
+        break;
+    }
+    default:
+        break;
+    }
+    return guess;
+}
+
 // Adds what a filter says about a row from the bytes on the left and above.
 void Restore(quint8 filter, std::span<quint8> row, std::span<const quint8> above, size_t step)
 {
@@ -101,33 +130,8 @@ void Restore(quint8 filter, std::span<quint8> row, std::span<const quint8> above
     for(size_t index = 0; index < row.size(); index++)
     {
         const int left = index >= step ? row[index - step] : 0;
-        const int up = above[index];
         const int corner = index >= step ? above[index - step] : 0;
-        int guess = 0;
-        switch(filter)
-        {
-        case 1:
-            guess = left;
-            break;
-        case 2:
-            guess = up;
-            break;
-        case 3:
-            guess = (left + up) / 2;
-            break;
-        case 4:
-        {
-            const int toLeft = std::abs(up - corner);
-            const int toUp = std::abs(left - corner);
-            const int toCorner = std::abs(left + up - 2 * corner);
-            guess = toLeft <= toUp && toLeft <= toCorner ? left : toUp <= toCorner ? up
-                                                                                   : corner;
-            break;
-        }
-        default:
-            break;
-        }
-        row[index] = static_cast<quint8>(row[index] + guess);
+        row[index] = static_cast<quint8>(row[index] + Guess(filter, left, above[index], corner));
     }
 }
 
@@ -191,6 +195,59 @@ void AddChunk(NByteBuilder& png, const char* name, const std::vector<quint8>& da
     png.AddBe(static_cast<quint32>(data.size()));
     png.AddBytes(chunk.GetBytes());
     png.AddBe(NCrc32::Update(0, chunk.GetBytes().data(), chunk.GetBytes().size()));
+}
+
+// Adds a row with the filter that leaves the smallest numbers.
+void AddFiltered(std::vector<quint8>& rows, std::span<const quint8> line, std::span<const quint8> above, size_t step)
+{
+    constexpr std::array<quint8, 3> FILTERS{ 1, 2, 4 };
+    std::vector<quint8> best;
+    std::vector<quint8> filtered(line.size());
+    quint8 bestFilter = 0;
+    quint64 bestSum = std::numeric_limits<quint64>::max();
+    for(const quint8 filter : FILTERS)
+    {
+        quint64 sum = 0;
+        for(size_t index = 0; index < line.size(); index++)
+        {
+            const int left = index >= step ? line[index - step] : 0;
+            const int corner = index >= step ? above[index - step] : 0;
+            filtered[index] = static_cast<quint8>(line[index] - Guess(filter, left, above[index], corner));
+            sum += static_cast<quint64>(std::abs(static_cast<qint8>(filtered[index])));
+        }
+        if(sum < bestSum)
+        {
+            best = filtered;
+            bestFilter = filter;
+            bestSum = sum;
+        }
+    }
+    rows.push_back(bestFilter);
+    rows.insert(rows.end(), best.begin(), best.end());
+}
+
+// rows: with a filter in front of each
+[[nodiscard]] QByteArray Build(quint32 width, quint32 height, quint8 depth, quint8 color, const QByteArray& palette, const std::vector<quint8>& rows)
+{
+    NByteBuilder header;
+    header.AddBe(width);
+    header.AddBe(height);
+    header.AddU8(depth);
+    header.AddU8(color);
+    header.AddU8(0);
+    header.AddU8(0);
+    header.AddU8(0);
+    NByteBuilder png;
+    png.AddBytes(MAGIC.toByteArray());
+    AddChunk(png, "IHDR", header.GetBytes());
+    if(!palette.isEmpty())
+    {
+        AddChunk(png, "PLTE", { palette.begin(), palette.end() });
+    }
+    AddChunk(png, "IDAT", NZlibEncoder::Pack(rows, NPackLevel::FAST));
+    AddChunk(png, "IEND", {});
+    const std::vector<quint8>& bytes = png.GetBytes();
+    return QByteArray(reinterpret_cast<const char*>(bytes.data()), static_cast<qsizetype>(bytes.size()));
 }
 
 }
@@ -279,7 +336,6 @@ std::optional<NPixels> NPngImage::Read(const QByteArray& png, const quint64 maxP
 QByteArray NPngImage::Make(quint32 width, quint32 height, std::span<const quint8> pixels)
 {
     constexpr quint8 BIT_DEPTH = 8;
-    constexpr quint8 COLOR_WITH_ALPHA = 6;
     const size_t rowSize = width * PIXEL_SIZE;
     if(width == 0 || height == 0 || pixels.size() / rowSize < height)
     {
@@ -293,21 +349,46 @@ QByteArray NPngImage::Make(quint32 width, quint32 height, std::span<const quint8
         rows.push_back(0); // no filter
         rows.insert(rows.end(), line.begin(), line.end());
     }
-    NByteBuilder header;
-    header.AddBe(width);
-    header.AddBe(height);
-    header.AddU8(BIT_DEPTH);
-    header.AddU8(COLOR_WITH_ALPHA);
-    header.AddU8(0);
-    header.AddU8(0);
-    header.AddU8(0);
-    NByteBuilder png;
-    png.AddBytes(QByteArrayLiteral("\x89PNG\r\n\x1A\n"));
-    AddChunk(png, "IHDR", header.GetBytes());
-    AddChunk(png, "IDAT", NZlibEncoder::Pack(rows, NPackLevel::FAST));
-    AddChunk(png, "IEND", {});
-    const std::vector<quint8>& bytes = png.GetBytes();
-    return QByteArray(reinterpret_cast<const char*>(bytes.data()), static_cast<qsizetype>(bytes.size()));
+    const QByteArray png = Build(width, height, BIT_DEPTH, static_cast<quint8>(NColorKind::COLOR_ALPHA), {}, rows);
+    return png;
+}
+
+size_t NPngRows::GetRowSize() const
+{
+    constexpr size_t BYTE_BITS = 8;
+    const size_t channels = this->color == NColor::COLOR ? 3 : 1;
+    return (this->width * channels * this->depth + BYTE_BITS - 1) / BYTE_BITS;
+}
+
+QByteArray NPngImage::Make(const NPngRows& picture)
+{
+    constexpr unsigned BYTE_BITS = 8;
+    const size_t rowSize = picture.GetRowSize();
+    if(picture.width == 0 || picture.height == 0 || picture.rows.size() / rowSize < picture.height)
+    {
+        ThrowDamaged();
+    }
+    const bool canFilter = picture.depth >= BYTE_BITS && picture.color != NPngRows::NColor::PALETTE;
+    const size_t step = picture.depth / BYTE_BITS * (picture.color == NPngRows::NColor::COLOR ? 3 : 1);
+    std::vector<quint8> rows;
+    rows.reserve((rowSize + 1) * picture.height);
+    std::vector<quint8> above(rowSize);
+    for(size_t row = 0; row < picture.height; row++)
+    {
+        const std::span<const quint8> line = picture.rows.subspan(row * rowSize, rowSize);
+        if(canFilter)
+        {
+            AddFiltered(rows, line, above, step);
+            above.assign(line.begin(), line.end());
+        }
+        else
+        {
+            rows.push_back(0);
+            rows.insert(rows.end(), line.begin(), line.end());
+        }
+    }
+    const QByteArray png = Build(picture.width, picture.height, static_cast<quint8>(picture.depth), static_cast<quint8>(picture.color), picture.palette, rows);
+    return png;
 }
 
 }

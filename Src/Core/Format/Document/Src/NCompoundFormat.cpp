@@ -5,6 +5,7 @@
 #include "NNestedReader.h"
 #include "NOfficeCipher.h"
 #include "NOfficeFiles.h"
+#include "NOutlookMessage.h"
 #include "NZipFormat.h"
 
 namespace NoAdZip
@@ -27,8 +28,16 @@ namespace
         return reader;
     }
 
-    auto found = std::make_unique<NPackedReader>();
-    NOfficeFiles::AddStreams(*found, parser.GetStreams(), QString(), 0);
+    std::unique_ptr<NPackedReader> found;
+    if(NOutlookMessage::IsMatch(parser.GetStreams()))
+    {
+        found = NOutlookMessage::Open(parser.GetStreams());
+    }
+    else
+    {
+        found = std::make_unique<NPackedReader>();
+        NOfficeFiles::AddStreams(*found, parser.GetStreams(), QString(), 0);
+    }
     if(found->GetEntries().isEmpty() && !found->GetListError())
     {
         return stored;
@@ -51,7 +60,7 @@ namespace
 
 QStringList NCompoundFormat::GetSuffixes() const
 {
-    const QString names = QStringLiteral("msi msp doc dot xls xlt xla ppt pps pot hwp hwt max");
+    const QString names = QStringLiteral("msi msp doc dot xls xlt xla ppt pps pot hwp hwt max msg oft");
     const QStringList suffixes = names.split(QLatin1Char(' '));
     return suffixes;
 }

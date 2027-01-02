@@ -44,6 +44,11 @@ void NOrderedPool::Finish()
     }
 }
 
+NBufferPool& NOrderedPool::GetBuffers()
+{
+    return this->buffers;
+}
+
 void NOrderedPool::RunFirst()
 {
     std::future<NStep> first = std::move(this->steps.front());

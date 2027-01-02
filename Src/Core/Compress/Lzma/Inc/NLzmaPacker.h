@@ -61,6 +61,8 @@ private:
     // These add steps for the next part of the data.
     void Parse();
     void ParseFast();
+    // Not inline, because there are not enough registers for more than this.
+    [[gnu::noinline]] [[nodiscard]] NMatch FindRow(size_t position);
     void ParseByPrice();
 
     // Finds the matches at the next position, up to the maximum length.

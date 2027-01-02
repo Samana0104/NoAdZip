@@ -68,29 +68,48 @@ NTarSource::NTarSource(const QList<NPackItem>& items, const NPackInput& input)
 
 size_t NTarSource::Read(quint8* out, size_t size)
 {
-    size_t count = 0;
-    while(count == 0 && size > 0)
+    const std::optional<NTakenPart> part = Take(size);
+    part->read(out);
+    return part->size;
+}
+
+std::optional<NTakenPart> NTarSource::Take(size_t size)
+{
+    struct NPiece
     {
+        size_t size;
+        QByteArray bytes; // empty for the data of a file
+        NPackInput::NReadPart reader;
+        quint64 offset = 0;
+    };
+    const auto pieces = std::make_shared<std::vector<NPiece>>();
+    size_t count = 0;
+    while(count < size)
+    {
+        const size_t left = size - count;
+        size_t step = 0;
         if(this->pendingPos < this->pending.size())
         {
-            count = std::min(size, static_cast<size_t>(this->pending.size() - this->pendingPos));
-            std::memcpy(out, this->pending.constData() + this->pendingPos, count);
-            this->pendingPos += static_cast<qsizetype>(count);
-            continue;
+            step = std::min(left, static_cast<size_t>(this->pending.size() - this->pendingPos));
+            pieces->push_back({ step, this->pending.sliced(this->pendingPos, static_cast<qsizetype>(step)), {} });
+            this->pendingPos += static_cast<qsizetype>(step);
         }
-        this->pending.clear();
-        this->pendingPos = 0;
-        if(this->current)
+        else if(this->currentPos < this->currentSize)
         {
-            count = this->current->Read(out, size);
-            if(count == 0)
+            step = static_cast<size_t>(std::min<quint64>(left, this->currentSize - this->currentPos));
+            pieces->push_back({ step, {}, this->current, this->currentPos });
+            this->currentPos += step;
+            if(this->currentPos == this->currentSize)
             {
-                this->current.reset();
-                this->pending.fill('\0', static_cast<qsizetype>(this->padding));
+                this->current = nullptr;
+                this->pending.fill('\0', static_cast<qsizetype>((BLOCK_SIZE - this->currentSize % BLOCK_SIZE) % BLOCK_SIZE));
+                this->pendingPos = 0;
             }
         }
         else if(this->nextItem < this->items.size())
         {
+            this->pending.clear();
+            this->pendingPos = 0;
             StartNext();
         }
         else if(!this->isEndAdded)
@@ -100,14 +119,34 @@ size_t NTarSource::Read(quint8* out, size_t size)
             const quint64 end = this->writtenSize + 2 * BLOCK_SIZE;
             const quint64 total = (end + RECORD_SIZE - 1) / RECORD_SIZE * RECORD_SIZE;
             this->pending.fill('\0', static_cast<qsizetype>(total - this->writtenSize));
+            this->pendingPos = 0;
         }
         else
         {
             break;
         }
+        count += step;
+        this->writtenSize += step;
     }
-    this->writtenSize += count;
-    return count;
+
+    NTakenPart part;
+    part.size = count;
+    part.read = [pieces](quint8* out)
+    {
+        for(const NPiece& piece : *pieces)
+        {
+            if(piece.reader)
+            {
+                piece.reader(piece.offset, { out, piece.size });
+            }
+            else
+            {
+                std::memcpy(out, piece.bytes.constData(), piece.size);
+            }
+            out += piece.size;
+        }
+    };
+    return part;
 }
 
 void NTarSource::StartNext()
@@ -147,8 +186,9 @@ void NTarSource::StartNext()
     AddHeader(name, linkTarget, size, modified, mode, type);
     if(size > 0)
     {
-        this->current = this->input.Open(item);
-        this->padding = static_cast<size_t>((BLOCK_SIZE - size % BLOCK_SIZE) % BLOCK_SIZE);
+        this->current = this->input.MakeReader(item);
+        this->currentPos = 0;
+        this->currentSize = size;
     }
 }
 

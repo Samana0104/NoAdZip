@@ -12,47 +12,141 @@ namespace NoAdZip
 namespace
 {
 
+// Reads any part of a file on the disk. Each thread that reads at the same time gets a file of its own.
+class NDiskFile final
+{
+public:
+    NDiskFile(const NPackItem& item, const NPackMonitor& monitor)
+        : path(item.source)
+        , size(item.size)
+        , monitor(monitor)
+    {
+    }
+
+    // Opens the file already now, to find out if that is possible.
+    void Open()
+    {
+        PutBack(TakeFile());
+    }
+
+    // Throws READ_FAILED if the file got shorter.
+    void Read(quint64 offset, std::span<quint8> out)
+    {
+        constexpr size_t MAX_STEP = 1024 * 1024; // so that canceling does not take long
+        const bool isEnd = offset + out.size() >= this->size;
+        std::unique_ptr<QFile> file = TakeFile();
+        if(file->pos() != static_cast<qint64>(offset) && !file->seek(static_cast<qint64>(offset)))
+        {
+            ThrowFailed();
+        }
+        while(!out.empty())
+        {
+            const size_t wanted = std::min(out.size(), MAX_STEP);
+            const qint64 count = file->read(reinterpret_cast<char*>(out.data()), static_cast<qint64>(wanted));
+            if(count <= 0)
+            {
+                ThrowFailed(); // shorter than before
+            }
+            out = out.subspan(static_cast<size_t>(count));
+            this->monitor.Advance(0); // it only counts what is packed
+        }
+        // Many files can be waiting for the same work, so the file is closed when it is not needed anymore.
+        if(!isEnd)
+        {
+            PutBack(std::move(file));
+        }
+    }
+
+    [[nodiscard]] quint64 GetSize() const
+    {
+        return this->size;
+    }
+
+private:
+    [[nodiscard]] std::unique_ptr<QFile> TakeFile()
+    {
+        std::unique_ptr<QFile> file;
+        {
+            const std::scoped_lock lock(this->mutex);
+            if(!this->files.empty())
+            {
+                file = std::move(this->files.back());
+                this->files.pop_back();
+            }
+        }
+        if(!file)
+        {
+            file = std::make_unique<QFile>(this->path);
+            if(!file->open(QIODevice::ReadOnly | QIODevice::Unbuffered))
+            {
+                ThrowFailed();
+            }
+        }
+        return file;
+    }
+
+    void PutBack(std::unique_ptr<QFile> file)
+    {
+        const std::scoped_lock lock(this->mutex);
+        this->files.push_back(std::move(file));
+    }
+
+    [[noreturn]] void ThrowFailed() const
+    {
+        throw NArchiveError(NArchiveErrorKind::READ_FAILED, QDir::toNativeSeparators(this->path));
+    }
+
+    QString path;
+    quint64 size;
+    const NPackMonitor& monitor;
+    std::mutex mutex;
+    std::vector<std::unique_ptr<QFile>> files; // open, but not in use
+};
+
 class NDiskSource final : public NByteSource
 {
 public:
     NDiskSource(const NPackItem& item, const NPackMonitor& monitor)
-        : file(item.source)
-        , leftSize(item.size)
-        , monitor(monitor)
+        : file(std::make_shared<NDiskFile>(item, monitor))
     {
-        if(!this->file.open(QIODevice::ReadOnly | QIODevice::Unbuffered))
-        {
-            ThrowFailed();
-        }
+        this->file->Open();
     }
 
     [[nodiscard]] size_t Read(quint8* out, size_t size) override
     {
-        constexpr size_t MAX_STEP = 1024 * 1024; // so that canceling does not take long
-        const size_t wanted = static_cast<size_t>(std::min<quint64>(std::min(size, MAX_STEP), this->leftSize));
-        if(wanted == 0)
+        const size_t count = GetNextSize(size);
+        if(count > 0)
         {
-            return 0;
+            this->file->Read(this->pos, { out, count });
+            this->pos += count;
         }
-        const qint64 count = this->file.read(reinterpret_cast<char*>(out), static_cast<qint64>(wanted));
-        if(count <= 0)
+        return count;
+    }
+
+    [[nodiscard]] std::optional<NTakenPart> Take(size_t size) override
+    {
+        NTakenPart part;
+        part.size = GetNextSize(size);
+        part.read = [file = this->file, offset = this->pos, count = part.size](quint8* out)
         {
-            ThrowFailed(); // shorter than before
-        }
-        this->leftSize -= static_cast<quint64>(count);
-        this->monitor.Advance(0); // it only counts what is packed
-        return static_cast<size_t>(count);
+            if(count > 0)
+            {
+                file->Read(offset, { out, count });
+            }
+        };
+        this->pos += part.size;
+        return part;
     }
 
 private:
-    [[noreturn]] void ThrowFailed() const
+    [[nodiscard]] size_t GetNextSize(size_t size) const
     {
-        throw NArchiveError(NArchiveErrorKind::READ_FAILED, QDir::toNativeSeparators(this->file.fileName()));
+        const size_t count = static_cast<size_t>(std::min<quint64>(size, this->file->GetSize() - this->pos));
+        return count;
     }
 
-    QFile file;
-    quint64 leftSize;
-    const NPackMonitor& monitor;
+    std::shared_ptr<NDiskFile> file;
+    quint64 pos = 0;
 };
 
 }
@@ -83,6 +177,26 @@ NSourcePtr NPackInput::Open(const NPackItem& item) const
         source = std::make_unique<NDiskSource>(item, this->monitor);
     }
     return source;
+}
+
+NPackInput::NReadPart NPackInput::MakeReader(const NPackItem& item) const
+{
+    NReadPart reader;
+    if(item.IsLink() || item.made)
+    {
+        reader = [data = item.IsLink() ? item.linkTarget.toUtf8() : *item.made](quint64 offset, std::span<quint8> out)
+        {
+            std::memcpy(out.data(), data.constData() + offset, out.size());
+        };
+    }
+    else
+    {
+        reader = [file = std::make_shared<NDiskFile>(item, this->monitor)](quint64 offset, std::span<quint8> out)
+        {
+            file->Read(offset, out);
+        };
+    }
+    return reader;
 }
 
 void NPackInput::Copy(const NPackItem& item, NByteSink& sink) const

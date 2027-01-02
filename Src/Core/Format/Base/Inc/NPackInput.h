@@ -18,6 +18,9 @@ public:
 
     // The source gives exactly the size of the item, or throws READ_FAILED if the file got shorter.
     [[nodiscard]] NSourcePtr Open(const NPackItem& item) const;
+    // Reads any part of an item, on any thread. The file is opened when it is needed. Keep offset and size within the item.
+    using NReadPart = std::function<void(quint64 offset, std::span<quint8> out)>;
+    [[nodiscard]] NReadPart MakeReader(const NPackItem& item) const;
     // Writes the data as it is, and reports it to the monitor.
     void Copy(const NPackItem& item, NByteSink& sink) const;
     // Reads everything, and reports it. Throws TOO_LARGE above maxSize.

@@ -30,6 +30,53 @@ constexpr std::array<quint8, 256> SIGNED_SIZES = []
     return table;
 }();
 
+// The two last bytes of the output choose the context of a literal: one table for the last byte, one for the byte before.
+struct NContextTables
+{
+    std::array<quint8, 256> last{};
+    std::array<quint8, 256> second{};
+};
+
+// In the order of NContextMode
+constexpr std::array<NContextTables, 4> CONTEXT_TABLES = []
+{
+    std::array<NContextTables, 4> tables{};
+    for(size_t value = 0; value < 256; value++)
+    {
+        tables[0].last[value] = value & 0x3F;
+        tables[1].last[value] = static_cast<quint8>(value >> 2);
+        tables[3].last[value] = static_cast<quint8>(SIGNED_SIZES[value] << 3);
+        tables[3].second[value] = SIGNED_SIZES[value];
+    }
+    tables[2] = { BROTLI_LAST_TEXT, BROTLI_SECOND_TEXT };
+    return tables;
+}();
+
+// How a command symbol is made up
+struct NCommand
+{
+    NBrotliRange insert;
+    NBrotliRange copy;
+};
+
+constexpr std::array<NCommand, BROTLI_COMMANDS> COMMANDS = []
+{
+    struct NCell
+    {
+        quint8 insert;
+        quint8 copy;
+    };
+    constexpr std::array<NCell, 11> CELLS{ { { 0, 0 }, { 0, 8 }, { 0, 0 }, { 0, 8 }, { 8, 0 }, { 8, 8 }, { 0, 16 }, { 16, 0 }, { 8, 16 }, { 16, 8 }, { 16, 16 } } };
+    std::array<NCommand, BROTLI_COMMANDS> commands{};
+    for(size_t symbol = 0; symbol < commands.size(); symbol++)
+    {
+        const NCell cell = CELLS[symbol >> 6];
+        commands[symbol] = { BROTLI_INSERT_RANGES[cell.insert + ((symbol >> 3) & 7)], BROTLI_COPY_RANGES[cell.copy + (symbol & 7)] };
+    }
+    return commands;
+}();
+constexpr quint32 SAME_DISTANCE_LIMIT = 128; // Commands below this use the last distance again.
+
 QByteArray LoadDictionary()
 {
     static const QByteArray WORDS = []
@@ -367,6 +414,17 @@ void NBrotliDecoder::ReadCodes()
     {
         ReadTable(table, BROTLI_LITERALS);
     }
+    this->contextTables.resize(this->literalMap.size());
+    std::ranges::transform(this->literalMap, this->contextTables.begin(), [this](quint8 table)
+                           {
+                               return &this->literalTables[table];
+                           });
+    this->plainTypes.resize(this->literalSwitch.typeCount);
+    for(size_t type = 0; type < this->plainTypes.size(); type++)
+    {
+        const auto tables = std::span(this->literalMap).subspan(type * BROTLI_LITERAL_CONTEXTS, BROTLI_LITERAL_CONTEXTS);
+        this->plainTypes[type] = std::ranges::count(tables, tables[0]) == static_cast<ptrdiff_t>(tables.size()) ? 1 : 0;
+    }
     for(NLsbHuffmanTable& table : this->commandTables)
     {
         ReadTable(table, BROTLI_COMMANDS);
@@ -426,13 +484,6 @@ void NBrotliDecoder::Count(size_t size)
 
 void NBrotliDecoder::ReadCommand()
 {
-    struct NCell
-    {
-        quint8 insert;
-        quint8 copy;
-    };
-    constexpr quint32 SAME_DISTANCE_LIMIT = 128;
-    constexpr std::array<NCell, 11> CELLS{ { { 0, 0 }, { 0, 8 }, { 0, 0 }, { 0, 8 }, { 8, 0 }, { 8, 8 }, { 0, 16 }, { 16, 0 }, { 8, 16 }, { 16, 8 }, { 16, 16 } } };
     this->bits.CheckEnd();
     if(this->commandSwitch.left == 0)
     {
@@ -441,17 +492,52 @@ void NBrotliDecoder::ReadCommand()
     this->commandSwitch.left--;
     this->bits.Fill();
     const quint32 symbol = this->commandTables[this->commandSwitch.type].Decode(this->bits);
-    const NCell cell = CELLS[symbol >> 6];
-    const NBrotliRange insertRange = BROTLI_INSERT_RANGES[cell.insert + ((symbol >> 3) & 7)];
-    const NBrotliRange copyRange = BROTLI_COPY_RANGES[cell.copy + (symbol & 7)];
-    this->insertLeft = insertRange.base + this->bits.Read(insertRange.extraBits);
-    this->copyLeft = copyRange.base + this->bits.Read(copyRange.extraBits);
+    const NCommand& command = COMMANDS[symbol];
+    this->insertLeft = command.insert.base + this->bits.Read(command.insert.extraBits);
+    this->copyLeft = command.copy.base + this->bits.Read(command.copy.extraBits);
     this->isSameDistance = symbol < SAME_DISTANCE_LIMIT;
     if(this->insertLeft > this->blockLeft)
     {
         ThrowDamaged();
     }
     this->state = this->insertLeft > 0 ? NState::LITERALS : NState::DISTANCE;
+}
+
+inline void NBrotliDecoder::WriteLiterals(NLsbBitReader& reader, quint8* out, const quint8* end, quint64 before) const
+{
+    const size_t type = this->literalSwitch.type;
+    const NLsbHuffmanTable* const* const tables = this->contextTables.data() + type * BROTLI_LITERAL_CONTEXTS;
+    if(this->plainTypes[type] != 0)
+    {
+        // Every context has the same table.
+        const NLsbHuffmanTable& table = *tables[0];
+        constexpr ptrdiff_t STEP = NLsbBitReader::MIN_BITS / NLsbHuffmanTable::MAX_BITS;
+        for(; end - out >= STEP; out += STEP)
+        {
+            reader.Fill();
+            for(ptrdiff_t index = 0; index < STEP; index++)
+            {
+                out[index] = static_cast<quint8>(table.Decode(reader));
+            }
+        }
+        reader.Fill();
+        for(; out < end; out++)
+        {
+            *out = static_cast<quint8>(table.Decode(reader));
+        }
+        return;
+    }
+    const NContextTables& contexts = CONTEXT_TABLES[static_cast<size_t>(this->literalModes[type])];
+    quint8 last = before > 0 ? out[-1] : 0;
+    quint8 second = before > 1 ? out[-2] : 0;
+    for(; out < end; out++)
+    {
+        reader.Fill();
+        const NLsbHuffmanTable& table = *tables[contexts.last[last] | contexts.second[second]];
+        second = last;
+        last = static_cast<quint8>(table.Decode(reader));
+        *out = last;
+    }
 }
 
 void NBrotliDecoder::DecodeLiterals()
@@ -462,49 +548,10 @@ void NBrotliDecoder::DecodeLiterals()
     }
     const size_t room = this->writeLimit + MAX_STEP - this->writePos;
     const size_t size = std::min({ this->insertLeft, static_cast<size_t>(this->literalSwitch.left), room });
-    const quint8* const map = this->literalMap.data() + this->literalSwitch.type * BROTLI_LITERAL_CONTEXTS;
-    quint8* out = this->window + this->writePos;
-    quint8 last = this->produced > 0 ? out[-1] : 0;
-    quint8 second = this->produced > 1 ? out[-2] : 0;
-    const quint8* const end = out + size;
-    const auto decode = [&](const auto getContext)
-    {
-        while(out < end)
-        {
-            this->bits.Fill();
-            const NLsbHuffmanTable& table = this->literalTables[map[getContext()]];
-            second = last;
-            last = static_cast<quint8>(table.Decode(this->bits));
-            *out++ = last;
-        }
-    };
-    switch(this->literalModes[this->literalSwitch.type])
-    {
-    case NContextMode::LOW_BITS:
-        decode([&]
-               {
-                   return last & 0x3F;
-               });
-        break;
-    case NContextMode::HIGH_BITS:
-        decode([&]
-               {
-                   return last >> 2;
-               });
-        break;
-    case NContextMode::TEXT:
-        decode([&]
-               {
-                   return BROTLI_LAST_TEXT[last] | BROTLI_SECOND_TEXT[second];
-               });
-        break;
-    case NContextMode::SIGNED:
-        decode([&]
-               {
-                   return (SIGNED_SIZES[last] << 3) | SIGNED_SIZES[second];
-               });
-        break;
-    }
+    quint8* const out = this->window + this->writePos;
+    NLsbBitReader reader = this->bits;
+    WriteLiterals(reader, out, out + size, this->produced);
+    this->bits = reader;
     this->writePos += size;
     this->insertLeft -= size;
     this->literalSwitch.left -= static_cast<quint32>(size);
@@ -533,6 +580,43 @@ size_t NBrotliDecoder::GetNearDistance(quint32 symbol) const
     return isLess ? base - change : base + change;
 }
 
+inline quint32 NBrotliDecoder::TakeDistanceSymbol(NLsbBitReader& reader, size_t copySize) const
+{
+    const size_t context = std::min(copySize - 2, BROTLI_DISTANCE_CONTEXTS - 1);
+    const size_t table = this->distanceMap[this->distanceSwitch.type * BROTLI_DISTANCE_CONTEXTS + context];
+    reader.Fill();
+    const quint32 symbol = this->distanceTables[table].Decode(reader);
+    return symbol;
+}
+
+inline size_t NBrotliDecoder::TakeDistance(NLsbBitReader& reader, quint32 symbol) const
+{
+    size_t result = 0;
+    if(symbol < BROTLI_NEAR_DISTANCES)
+    {
+        result = GetNearDistance(symbol);
+    }
+    else if(symbol < BROTLI_NEAR_DISTANCES + this->directCount)
+    {
+        result = symbol - BROTLI_NEAR_DISTANCES + 1;
+    }
+    else
+    {
+        const quint32 value = symbol - BROTLI_NEAR_DISTANCES - this->directCount;
+        const quint32 high = value >> this->postfixBits;
+        const quint32 low = value & ((1U << this->postfixBits) - 1);
+        const unsigned extraBits = 1 + (high >> 1);
+        const size_t offset = ((size_t{ 2 } + (high & 1)) << extraBits) - 4;
+        result = ((offset + reader.Take(extraBits)) << this->postfixBits) + low + this->directCount + 1;
+    }
+    return result;
+}
+
+inline void NBrotliDecoder::RememberDistance(size_t newDistance)
+{
+    this->distances = { newDistance, this->distances[0], this->distances[1], this->distances[2] };
+}
+
 void NBrotliDecoder::ReadDistance()
 {
     quint32 symbol = 0;
@@ -543,28 +627,9 @@ void NBrotliDecoder::ReadDistance()
             NextType(this->distanceSwitch);
         }
         this->distanceSwitch.left--;
-        const size_t context = std::min(this->copyLeft - 2, BROTLI_DISTANCE_CONTEXTS - 1);
-        const size_t table = this->distanceMap[this->distanceSwitch.type * BROTLI_DISTANCE_CONTEXTS + context];
-        this->bits.Fill();
-        symbol = this->distanceTables[table].Decode(this->bits);
+        symbol = TakeDistanceSymbol(this->bits, this->copyLeft);
     }
-    if(symbol < BROTLI_NEAR_DISTANCES)
-    {
-        this->distance = GetNearDistance(symbol);
-    }
-    else if(symbol < BROTLI_NEAR_DISTANCES + this->directCount)
-    {
-        this->distance = symbol - BROTLI_NEAR_DISTANCES + 1;
-    }
-    else
-    {
-        const quint32 value = symbol - BROTLI_NEAR_DISTANCES - this->directCount;
-        const quint32 high = value >> this->postfixBits;
-        const quint32 low = value & ((1U << this->postfixBits) - 1);
-        const unsigned extraBits = 1 + (high >> 1);
-        const size_t offset = ((size_t{ 2 } + (high & 1)) << extraBits) - 4;
-        this->distance = ((offset + this->bits.Read(extraBits)) << this->postfixBits) + low + this->directCount + 1;
-    }
+    this->distance = TakeDistance(this->bits, symbol);
 
     const size_t maxDistance = static_cast<size_t>(std::min<quint64>(this->windowSize, this->produced));
     if(this->distance > maxDistance)
@@ -575,8 +640,7 @@ void NBrotliDecoder::ReadDistance()
     }
     if(symbol != 0)
     {
-        std::copy_backward(this->distances.begin(), this->distances.end() - 1, this->distances.end());
-        this->distances.front() = this->distance;
+        RememberDistance(this->distance);
     }
     if(this->copyLeft > this->blockLeft)
     {
@@ -639,6 +703,93 @@ void NBrotliDecoder::WriteWord(size_t wordId)
     Count(size);
 }
 
+// Decodes whole commands while they are simple. The other functions take over where this one stops.
+void NBrotliDecoder::DecodeCommands()
+{
+    constexpr size_t MAX_SIZE = MAX_STEP / 2; // of each part of a command
+    NLsbBitReader reader = this->bits;
+    quint8* out = this->window + this->writePos;
+    const quint8* const limit = this->window + this->writeLimit;
+    const quint64 writtenBefore = this->produced - this->writePos; // more than the window holds
+    const auto save = [&]
+    {
+        const size_t size = static_cast<size_t>(out - this->window) - this->writePos;
+        this->bits = reader;
+        this->writePos += size;
+        Count(size);
+    };
+    while(out < limit && this->commandSwitch.left > 0)
+    {
+        const size_t left = this->blockLeft - (static_cast<size_t>(out - this->window) - this->writePos);
+        if(left == 0)
+        {
+            break;
+        }
+        this->commandSwitch.left--;
+        reader.Fill();
+        const quint32 commandSymbol = this->commandTables[this->commandSwitch.type].Decode(reader);
+        const NCommand& command = COMMANDS[commandSymbol];
+        const size_t insertSize = command.insert.base + reader.Take(command.insert.extraBits);
+        if(command.copy.extraBits > 0)
+        {
+            reader.Fill();
+        }
+        const size_t copySize = command.copy.base + reader.Take(command.copy.extraBits);
+        const bool isSame = commandSymbol < SAME_DISTANCE_LIMIT;
+        if(insertSize > std::min<size_t>(this->literalSwitch.left, MAX_SIZE) || copySize > MAX_SIZE || insertSize + copySize > left || (!isSame && this->distanceSwitch.left == 0)) [[unlikely]]
+        {
+            if(insertSize > left)
+            {
+                ThrowDamaged();
+            }
+            save();
+            this->insertLeft = insertSize;
+            this->copyLeft = copySize;
+            this->isSameDistance = isSame;
+            this->state = insertSize > 0 ? NState::LITERALS : NState::DISTANCE;
+            return;
+        }
+
+        if(insertSize > 0)
+        {
+            WriteLiterals(reader, out, out + insertSize, writtenBefore + static_cast<quint64>(out - this->window));
+            out += insertSize;
+            this->literalSwitch.left -= static_cast<quint32>(insertSize);
+        }
+        quint32 symbol = 0;
+        if(!isSame)
+        {
+            this->distanceSwitch.left--;
+            symbol = TakeDistanceSymbol(reader, copySize);
+        }
+        const size_t newDistance = TakeDistance(reader, symbol);
+        const size_t written = static_cast<size_t>(out - this->window);
+        const size_t maxDistance = static_cast<size_t>(std::min<quint64>(this->windowSize, writtenBefore + written));
+        if(newDistance > maxDistance)
+        {
+            save();
+            this->bits.CheckEnd(); // A word can be empty, so the output does not limit how many there are.
+            this->copyLeft = copySize;
+            WriteWord(newDistance - maxDistance - 1);
+            reader = this->bits;
+            out = this->window + this->writePos;
+            continue;
+        }
+        if(newDistance > written) [[unlikely]]
+        {
+            ThrowDamaged();
+        }
+        if(symbol != 0)
+        {
+            RememberDistance(newDistance);
+        }
+        CopyMatchTo(out, newDistance, copySize);
+        out += copySize;
+    }
+    save();
+    this->bits.CheckEnd();
+}
+
 void NBrotliDecoder::Decode()
 {
     if(this->windowSize == 0)
@@ -669,7 +820,11 @@ void NBrotliDecoder::Decode()
             break;
         }
         case NState::COMMAND:
-            ReadCommand();
+            DecodeCommands();
+            if(this->state == NState::COMMAND && this->blockLeft > 0 && this->writePos < this->writeLimit)
+            {
+                ReadCommand();
+            }
             break;
         case NState::LITERALS:
             DecodeLiterals();

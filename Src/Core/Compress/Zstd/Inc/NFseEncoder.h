@@ -42,7 +42,8 @@ public:
         return this->states[(value >> bitCount) + static_cast<quint32>(item.stateOffset)];
     }
 
-    inline void Encode(NLsbBitWriter& writer, quint32& state, quint8 symbol) const
+    template <typename TWriter>
+    [[gnu::always_inline]] inline void Encode(TWriter& writer, quint32& state, quint8 symbol) const
     {
         const NSymbol& item = this->symbols[symbol];
         const quint32 bitCount = (state + item.bitOffset) >> 16;
@@ -51,7 +52,8 @@ public:
     }
 
     // Writes the state, which the decoder reads first.
-    void Finish(NLsbBitWriter& writer, quint32 state) const
+    template <typename TWriter>
+    void Finish(TWriter& writer, quint32 state) const
     {
         writer.Write(state & ((1U << this->bits) - 1), this->bits);
     }

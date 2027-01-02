@@ -2,6 +2,8 @@
 
 #include <QtEndian>
 
+#include "NFastBitWriter.h"
+
 namespace NoAdZip
 {
 
@@ -18,6 +20,21 @@ public:
         {
             Flush();
         }
+    }
+
+    // Calls write with a faster writer for up to maxSize bytes. It has to flush at the end.
+    template <typename TWrite>
+    void WriteFast(size_t maxSize, const TWrite& write)
+    {
+        const size_t start = this->bytes.size();
+        this->bytes.resize(start + sizeof(quint32) + maxSize + NFastBitWriter::SLACK);
+        NFastBitWriter writer(this->bytes.data() + start);
+        writer.Write(this->bits, this->bitCount);
+        writer.Flush();
+        write(writer);
+        this->bits = writer.GetBits();
+        this->bitCount = writer.GetBitCount();
+        this->bytes.resize(static_cast<size_t>(writer.GetPos() - this->bytes.data()));
     }
 
     // Fills the last byte with zeros.

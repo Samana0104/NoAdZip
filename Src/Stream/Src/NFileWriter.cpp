@@ -1,7 +1,10 @@
 #include "NFileWriter.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QRandomGenerator>
+#include <QSaveFile>
 
 #include "NArchiveError.h"
 
@@ -9,17 +12,50 @@ namespace NoAdZip
 {
 
 NFileWriter::NFileWriter(const QString& path)
-    : file(path)
+    : path(path)
 {
-    if(!this->file.open(QIODevice::WriteOnly))
+    Open();
+}
+
+NFileWriter::~NFileWriter()
+{
+    if(!this->isCommitted && this->file)
     {
-        ThrowFailed();
+        if(QFile* const newFile = qobject_cast<QFile*>(this->file.get()))
+        {
+            newFile->remove();
+        }
     }
+}
+
+void NFileWriter::Open()
+{
+    if(QFileInfo::exists(this->path))
+    {
+        this->file = std::make_unique<QSaveFile>(this->path);
+        if(!this->file->open(QIODevice::WriteOnly))
+        {
+            ThrowFailed();
+        }
+        return;
+    }
+    constexpr int MAX_ATTEMPTS = 16; // if there is already a file with the same name
+    for(int attempt = 0; attempt < MAX_ATTEMPTS; attempt++)
+    {
+        const QString suffix = QString::number(QRandomGenerator::global()->generate(), 36);
+        auto newFile = std::make_unique<QFile>(this->path + QLatin1Char('.') + suffix);
+        if(newFile->open(QIODevice::WriteOnly | QIODevice::NewOnly))
+        {
+            this->file = std::move(newFile);
+            return;
+        }
+    }
+    ThrowFailed();
 }
 
 void NFileWriter::Write(const quint8* data, size_t size)
 {
-    if(this->file.write(reinterpret_cast<const char*>(data), static_cast<qint64>(size)) != static_cast<qint64>(size))
+    if(this->file->write(reinterpret_cast<const char*>(data), static_cast<qint64>(size)) != static_cast<qint64>(size))
     {
         ThrowFailed();
     }
@@ -38,13 +74,13 @@ void NFileWriter::SetWatcher(std::function<void(std::span<const quint8>)> newWat
 void NFileWriter::WriteAt(quint64 offset, std::span<const quint8> data)
 {
     const quint64 end = this->pos;
-    if(!this->file.seek(static_cast<qint64>(offset)))
+    if(!this->file->seek(static_cast<qint64>(offset)))
     {
         ThrowFailed();
     }
     Write(data.data(), data.size());
     this->pos = end;
-    if(!this->file.seek(static_cast<qint64>(end)))
+    if(!this->file->seek(static_cast<qint64>(end)))
     {
         ThrowFailed();
     }
@@ -57,20 +93,19 @@ quint64 NFileWriter::GetPos() const
 
 NFileWriter& NFileWriter::AddNeighbor(const QString& suffix)
 {
-    const QFileInfo info(this->file.fileName());
-    const QString path = info.path() + QLatin1Char('/') + info.completeBaseName() + QLatin1Char('.') + suffix;
-    if(QFileInfo::exists(path) && !info.exists())
+    const QFileInfo info(this->path);
+    const QString neighborPath = info.path() + QLatin1Char('/') + info.completeBaseName() + QLatin1Char('.') + suffix;
+    if(QFileInfo::exists(neighborPath) && !info.exists())
     {
-        throw NArchiveError(NArchiveErrorKind::WRITE_FAILED, QDir::toNativeSeparators(path));
+        throw NArchiveError(NArchiveErrorKind::WRITE_FAILED, QDir::toNativeSeparators(neighborPath));
     }
-    this->neighbors.push_back(std::make_unique<NFileWriter>(path));
+    this->neighbors.push_back(std::make_unique<NFileWriter>(neighborPath));
     return *this->neighbors.back();
 }
 
 QString NFileWriter::GetPath() const
 {
-    const QString path = this->file.fileName();
-    return path;
+    return this->path;
 }
 
 void NFileWriter::Commit()
@@ -79,15 +114,26 @@ void NFileWriter::Commit()
     {
         neighbor->Commit();
     }
-    if(!this->file.commit())
+    bool isSaved = false;
+    if(QSaveFile* const saveFile = qobject_cast<QSaveFile*>(this->file.get()))
+    {
+        isSaved = saveFile->commit();
+    }
+    else if(QFile* const newFile = qobject_cast<QFile*>(this->file.get()))
+    {
+        newFile->close(); // writes the rest, so it can fail too
+        isSaved = newFile->error() == QFileDevice::NoError && newFile->rename(this->path);
+    }
+    if(!isSaved)
     {
         ThrowFailed();
     }
+    this->isCommitted = true;
 }
 
 void NFileWriter::ThrowFailed() const
 {
-    throw NArchiveError(NArchiveErrorKind::WRITE_FAILED, QDir::toNativeSeparators(this->file.fileName()));
+    throw NArchiveError(NArchiveErrorKind::WRITE_FAILED, QDir::toNativeSeparators(this->path));
 }
 
 }

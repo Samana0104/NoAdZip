@@ -1,5 +1,6 @@
 #include "NZstdEncoder.h"
 
+#include "NFastBitWriter.h"
 #include "NFseEncoder.h"
 #include "NHuffmanLengths.h"
 #include "NMatchFinder.h"
@@ -131,6 +132,56 @@ struct NHuffmanCodes
     }
 };
 
+// Finds matches with two tables that only hold the newest position: one for 8 equal bytes, one for 5.
+class NPairFinder final
+{
+public:
+    static constexpr size_t LONG_BYTES = 8;
+
+    explicit NPairFinder(const quint8* data)
+        : data(data)
+        , longPlaces(size_t{ 1 } << LONG_BITS)
+        , shortPlaces(size_t{ 1 } << SHORT_BITS)
+    {
+    }
+
+    [[gnu::always_inline]] inline quint32& GetLong(size_t pos)
+    {
+        return this->longPlaces[(Load64(pos) * FACTOR) >> (64 - LONG_BITS)];
+    }
+
+    [[gnu::always_inline]] inline quint32& GetShort(size_t pos)
+    {
+        constexpr unsigned UNUSED_BITS = 24; // of the 8 bytes
+        return this->shortPlaces[((Load64(pos) << UNUSED_BITS) * FACTOR) >> (64 - SHORT_BITS)];
+    }
+
+    [[gnu::always_inline]] inline void Add(size_t pos)
+    {
+        GetLong(pos) = static_cast<quint32>(pos);
+        GetShort(pos) = static_cast<quint32>(pos);
+    }
+
+    [[gnu::always_inline]] [[nodiscard]] inline quint64 Load64(size_t pos) const
+    {
+        return qFromLittleEndian<quint64>(this->data + pos);
+    }
+
+    [[gnu::always_inline]] [[nodiscard]] inline quint32 Load32(size_t pos) const
+    {
+        return qFromLittleEndian<quint32>(this->data + pos);
+    }
+
+private:
+    static constexpr unsigned LONG_BITS = 17; // both tables fit into the second level of the cache
+    static constexpr unsigned SHORT_BITS = 16;
+    static constexpr quint64 FACTOR = 0x9E3779B97F4A7C15;
+
+    const quint8* data;
+    std::vector<quint32> longPlaces;
+    std::vector<quint32> shortPlaces;
+};
+
 // The tables of the last compressed block, which the next one can use again
 struct NTables
 {
@@ -145,7 +196,6 @@ class NZstdPacker final
 public:
     NZstdPacker(std::span<const quint8> data, NPackLevel level, const NPackMonitor* monitor)
         : data(data)
-        , level(level)
         , monitor(monitor)
     {
         if(level == NPackLevel::BEST)
@@ -153,11 +203,16 @@ public:
             const quint32 windowSize = static_cast<quint32>(std::max<size_t>(data.size(), 2)) - 1; // needs half of the memory for a power of two
             this->treeFinder.emplace(data, NTreeFinder::NSettings{ windowSize, TREE_DEPTH, LONG_MATCH, MIN_MATCH_BEST });
         }
+        else if(level == NPackLevel::FAST)
+        {
+            this->pairFinder.emplace(data.data());
+        }
         else
         {
-            this->rowFinder.emplace(data, GetFinderSettings(data.size(), level));
+            this->rowFinder.emplace(data, GetFinderSettings(data.size()));
         }
         this->out.reserve(data.size() / 2 + 32);
+        this->literalBuffer.resize(std::min(data.size(), MAX_BLOCK_SIZE) + LITERAL_SLACK);
     }
 
     [[nodiscard]] std::vector<quint8> Pack()
@@ -182,12 +237,12 @@ public:
     }
 
 private:
-    [[nodiscard]] static NRowFinder::NSettings GetFinderSettings(size_t size, NPackLevel level)
+    [[nodiscard]] static NRowFinder::NSettings GetFinderSettings(size_t size)
     {
-        const quint32 depth = level == NPackLevel::FAST ? 3 : NRowFinder::ROW_SIZE;
-        const unsigned maxRowBits = level == NPackLevel::FAST ? 14 : 16; // larger tables find a little more, but do not fit into the cache
-        const quint32 niceLength = level == NPackLevel::FAST ? 32 : 96;
-        return { static_cast<quint32>(std::max<size_t>(size, 1)), depth, niceLength, static_cast<quint32>(MAX_BLOCK_SIZE), maxRowBits };
+        constexpr unsigned MAX_ROW_BITS = 16; // larger tables find a little more, but do not fit into the cache
+        constexpr quint32 NICE_LENGTH = 96;
+        constexpr unsigned HASH_BYTES = 5;
+        return { static_cast<quint32>(std::max<size_t>(size, 1)), NRowFinder::ROW_SIZE, NICE_LENGTH, static_cast<quint32>(MAX_BLOCK_SIZE), MAX_ROW_BITS, HASH_BYTES };
     }
 
     static void AddLe(std::vector<quint8>& bytes, quint64 value, size_t size)
@@ -235,11 +290,14 @@ private:
         }
 
         const NReps oldReps = this->reps;
-        this->literals.clear();
-        this->sequences.clear();
+        StartSequences();
         if(this->treeFinder)
         {
             FindCheapest(start, start + size);
+        }
+        else if(this->pairFinder)
+        {
+            FindPairs(start, start + size);
         }
         else
         {
@@ -264,13 +322,145 @@ private:
         }
     }
 
+    void StartSequences()
+    {
+        this->literalEnd = this->literalBuffer.data();
+        this->sequences.clear();
+    }
+
+    [[nodiscard]] std::span<const quint8> GetLiterals() const
+    {
+        return { this->literalBuffer.data(), static_cast<size_t>(this->literalEnd - this->literalBuffer.data()) };
+    }
+
+    // May read and write a little too far, so this is not for the end of the data.
+    [[gnu::always_inline]] inline void AddShortLiterals(const quint8* from, size_t size)
+    {
+        constexpr size_t STEP = 16;
+        static_assert(LITERAL_SLACK >= STEP);
+        quint8* const target = this->literalEnd;
+        this->literalEnd += size;
+        for(size_t index = 0; index < size; index += STEP)
+        {
+            std::array<quint8, STEP> part;
+            std::memcpy(part.data(), from + index, STEP);
+            std::memcpy(target + index, part.data(), STEP);
+        }
+    }
+
+    void AddLiterals(const quint8* from, size_t size)
+    {
+        std::copy_n(from, size, this->literalEnd);
+        this->literalEnd += size;
+    }
+
+    // Takes the first match that it finds. Looks at the next position while the memory for this one is on its way.
+    void FindPairs(size_t start, size_t end)
+    {
+        constexpr unsigned STEP_SHIFT = 8; // bigger steps after this many bytes without a match, as a power of two
+        constexpr size_t TAIL = 16;        // that is not searched, so that everything can read and copy in large steps
+        NPairFinder& finder = *this->pairFinder;
+        const quint8* const bytes = this->data.data();
+        size_t literalStart = start;
+        const size_t limit = end - start > TAIL ? end - TAIL : start;
+        size_t pos = std::max<size_t>(start, 1); // A table that is still empty points to 0.
+        const auto store = [&](size_t length, quint32 distance)
+        {
+            const size_t literalLength = pos - literalStart;
+            AddShortLiterals(bytes + literalStart, literalLength);
+            this->sequences.push_back({ static_cast<quint32>(literalLength), static_cast<quint32>(length), UseDistance(this->reps, distance, literalLength > 0) });
+            pos += length;
+            literalStart = pos;
+        };
+        while(pos < limit)
+        {
+            size_t matchPos = 0;
+            size_t length = 0;
+            size_t next = pos + 1;
+            size_t longPlace = finder.GetLong(pos);
+            const size_t rep = this->reps[0];
+            while(true)
+            {
+                finder.GetLong(pos) = static_cast<quint32>(pos);
+                quint32& shortItem = finder.GetShort(pos);
+                const size_t shortPlace = shortItem;
+                shortItem = static_cast<quint32>(pos);
+                if(rep <= pos && finder.Load32(pos + 1) == finder.Load32(pos + 1 - rep))
+                {
+                    pos++;
+                    matchPos = pos - rep;
+                    length = MIN_MATCH + NMatchFinder::CountEqual(bytes + matchPos + MIN_MATCH, bytes + pos + MIN_MATCH, end - pos - MIN_MATCH);
+                    break;
+                }
+                if(finder.Load64(longPlace) == finder.Load64(pos))
+                {
+                    matchPos = longPlace;
+                    length = NPairFinder::LONG_BYTES + NMatchFinder::CountEqual(bytes + matchPos + NPairFinder::LONG_BYTES, bytes + pos + NPairFinder::LONG_BYTES, end - pos - NPairFinder::LONG_BYTES);
+                    break;
+                }
+                const size_t nextLongPlace = next < limit ? finder.GetLong(next) : 0;
+                if(finder.Load32(shortPlace) == finder.Load32(pos))
+                {
+                    matchPos = shortPlace;
+                    length = MIN_MATCH + NMatchFinder::CountEqual(bytes + matchPos + MIN_MATCH, bytes + pos + MIN_MATCH, end - pos - MIN_MATCH);
+                    // A long match at the next position is often better.
+                    if(next < limit && finder.Load64(nextLongPlace) == finder.Load64(next))
+                    {
+                        const size_t nextLength = NPairFinder::LONG_BYTES + NMatchFinder::CountEqual(bytes + nextLongPlace + NPairFinder::LONG_BYTES, bytes + next + NPairFinder::LONG_BYTES, end - next - NPairFinder::LONG_BYTES);
+                        if(nextLength > length)
+                        {
+                            pos = next;
+                            matchPos = nextLongPlace;
+                            length = nextLength;
+                        }
+                    }
+                    break;
+                }
+                if(next >= limit)
+                {
+                    break;
+                }
+                pos = next;
+                longPlace = nextLongPlace;
+                next += 1 + ((next - literalStart) >> STEP_SHIFT);
+            }
+            if(length == 0)
+            {
+                break;
+            }
+            const size_t foundPos = pos;
+            while(pos > literalStart && matchPos > 0 && bytes[pos - 1] == bytes[matchPos - 1])
+            {
+                pos--;
+                matchPos--;
+                length++;
+            }
+            store(length, static_cast<quint32>(pos - matchPos));
+            if(pos < limit)
+            {
+                finder.Add(foundPos + 2);
+                finder.GetLong(pos - 2) = static_cast<quint32>(pos - 2);
+                finder.GetShort(pos - 1) = static_cast<quint32>(pos - 1);
+            }
+            // The distance before the last one often goes on.
+            while(pos < limit && this->reps[1] <= pos && finder.Load32(pos) == finder.Load32(pos - this->reps[1]))
+            {
+                const size_t distance = this->reps[1];
+                finder.Add(pos);
+                store(MIN_MATCH + NMatchFinder::CountEqual(bytes + pos - distance + MIN_MATCH, bytes + pos + MIN_MATCH, end - pos - MIN_MATCH), static_cast<quint32>(distance));
+            }
+        }
+        AddLiterals(bytes + literalStart, end - literalStart);
+    }
+
     struct NCandidate
     {
         NMatch match;
         int gain = 0; // about how many quarter bytes it saves
     };
 
-    [[nodiscard]] NCandidate FindBest(size_t pos, size_t literalStart, size_t end, quint32 minLength)
+    // Not inline, because there are not enough registers for more than this.
+    [[gnu::noinline]] [[nodiscard]] NCandidate FindBest(size_t pos, size_t literalStart, size_t end, quint32 minLength)
     {
         constexpr int BYTE_GAIN = 4;
         NCandidate best;
@@ -284,13 +474,13 @@ private:
         for(size_t rep = firstRep; rep < REP_COUNT; rep++)
         {
             const quint32 distance = this->reps[rep];
-            if(distance > pos)
+            if(distance > pos || std::memcmp(current - distance, current, MIN_MATCH) != 0)
             {
                 continue;
             }
-            const quint32 length = static_cast<quint32>(NMatchFinder::CountEqual(current - distance, current, limit));
+            const quint32 length = MIN_MATCH + static_cast<quint32>(NMatchFinder::CountEqual(current - distance + MIN_MATCH, current + MIN_MATCH, limit - MIN_MATCH));
             const int gain = static_cast<int>(length) * BYTE_GAIN - static_cast<int>(rep);
-            if(length >= MIN_MATCH && gain > best.gain)
+            if(gain > best.gain)
             {
                 best = { { length, distance }, gain };
             }
@@ -308,8 +498,8 @@ private:
     // Finds matches in a block, and collects the literals between them.
     void FindSequences(size_t start, size_t end)
     {
-        constexpr unsigned STEP_SHIFT = 8; // bigger steps after this many bytes without a match, as a power of two
-        const size_t maxWait = this->level == NPackLevel::FAST ? 0 : 2;
+        constexpr unsigned STEP_SHIFT = 7; // bigger steps after this many bytes without a match, as a power of two
+        constexpr size_t MAX_WAIT = 1;
         const quint8* const bytes = this->data.data();
         size_t literalStart = start;
         size_t pos = start;
@@ -323,7 +513,7 @@ private:
             }
             // A later match has to be clearly better, because it adds literals.
             size_t bestPos = pos;
-            for(size_t wait = 1; wait <= maxWait && bestPos + wait + MIN_MATCH <= end; wait++)
+            for(size_t wait = 1; wait <= MAX_WAIT && bestPos + wait + MIN_MATCH <= end; wait++)
             {
                 constexpr int WAIT_COST = 4;
                 const NCandidate next = FindBest(bestPos + wait, literalStart, end, best.match.length - 1);
@@ -343,12 +533,12 @@ private:
                 match.length++;
             }
             const quint32 literalLength = static_cast<quint32>(pos - literalStart);
-            this->literals.insert(this->literals.end(), bytes + literalStart, bytes + pos);
+            AddLiterals(bytes + literalStart, literalLength);
             this->sequences.push_back({ literalLength, match.length, UseDistance(this->reps, match.distance, literalLength > 0) });
             pos += match.length;
             literalStart = pos;
         }
-        this->literals.insert(this->literals.end(), bytes + literalStart, bytes + end);
+        AddLiterals(bytes + literalStart, end - literalStart);
     }
 
     // How many 1/256 bits each choice takes, estimated from data that was packed already
@@ -428,8 +618,7 @@ private:
         for(int attempt = 0; attempt < ATTEMPTS; attempt++)
         {
             this->reps = startReps;
-            this->literals.clear();
-            this->sequences.clear();
+            StartSequences();
             FindPath(start, end);
             UpdatePrices();
         }
@@ -591,7 +780,7 @@ private:
             const NMatch& match = this->path.back();
             if(match.length == 0)
             {
-                this->literals.push_back(bytes[pos]);
+                *this->literalEnd++ = bytes[pos];
                 literalLength++;
                 pos++;
                 continue;
@@ -608,7 +797,7 @@ private:
         std::array<quint32, LITERAL_LENGTH_CODES> literalLengthCounts{};
         std::array<quint32, MATCH_LENGTH_CODES> matchLengthCounts{};
         std::array<quint32, ZSTD_MAX_OFFSET_CODES> offsetCounts{};
-        for(const quint8 literal : this->literals)
+        for(const quint8 literal : GetLiterals())
         {
             literalCounts[literal]++;
         }
@@ -641,18 +830,39 @@ private:
         }
     }
 
+    // Four tables, because the same byte twice in a row would have to wait for its own count.
+    [[nodiscard]] static std::array<quint32, 256> CountBytes(std::span<const quint8> bytes)
+    {
+        constexpr size_t TABLE_COUNT = 4;
+        std::array<std::array<quint32, 256>, TABLE_COUNT> tables{};
+        size_t pos = 0;
+        for(; pos + TABLE_COUNT <= bytes.size(); pos += TABLE_COUNT)
+        {
+            for(size_t table = 0; table < TABLE_COUNT; table++)
+            {
+                tables[table][bytes[pos + table]]++;
+            }
+        }
+        for(; pos < bytes.size(); pos++)
+        {
+            tables[0][bytes[pos]]++;
+        }
+        for(size_t value = 0; value < tables[0].size(); value++)
+        {
+            tables[0][value] += tables[1][value] + tables[2][value] + tables[3][value];
+        }
+        return tables[0];
+    }
+
     void WriteLiterals(NTables& newTables)
     {
-        const size_t count = this->literals.size();
-        std::array<quint32, 256> counts{};
-        for(const quint8 literal : this->literals)
-        {
-            counts[literal]++;
-        }
-        if(count > 1 && counts[this->literals[0]] == count)
+        const std::span<const quint8> literals = GetLiterals();
+        const size_t count = literals.size();
+        const std::array<quint32, 256> counts = CountBytes(literals);
+        if(count > 1 && counts[literals[0]] == count)
         {
             WriteLiteralHeader(ZSTD_LITERALS_REPEAT, count);
-            this->packed.push_back(this->literals[0]);
+            this->packed.push_back(literals[0]);
             return;
         }
 
@@ -686,7 +896,7 @@ private:
             }
         }
         WriteLiteralHeader(ZSTD_LITERALS_RAW, count);
-        this->packed.insert(this->packed.end(), this->literals.begin(), this->literals.end());
+        this->packed.insert(this->packed.end(), literals.begin(), literals.end());
     }
 
     // The longest codes come first, unlike in most other formats.
@@ -788,25 +998,50 @@ private:
 
     void WriteHuffmanLiterals(const NHuffmanCodes& codes, const std::vector<quint8>& description)
     {
-        const size_t count = this->literals.size();
+        const std::span<const quint8> literals = GetLiterals();
+        const size_t count = literals.size();
         const bool isSingle = count < 256;
-        std::vector<quint8> streams;
+        // The code in the low half, its length in the high half
+        std::array<quint32, 256> items;
+        for(size_t symbol = 0; symbol < items.size(); symbol++)
+        {
+            items[symbol] = codes.codes[symbol] | (static_cast<quint32>(codes.lengths[symbol]) << 16);
+        }
+        this->streamBuffer.resize(std::max(this->streamBuffer.size(), count * MAX_HUFFMAN_BITS / 8 + STREAM_COUNT * (NFastBitWriter::SLACK + 1)));
+        quint8* streamEnd = this->streamBuffer.data();
         const auto writeStream = [&](std::span<const quint8> part)
         {
-            NLsbBitWriter writer;
-            writer.GetBytes().reserve(part.size());
-            for(size_t index = part.size(); index-- > 0;)
+            constexpr size_t STEP = 5; // this many codes fit between two flushes
+            static_assert(STEP * MAX_HUFFMAN_BITS <= 56);
+            NFastBitWriter writer(streamEnd);
+            const quint8* pos = part.data() + part.size();
+            const auto writeNext = [&]
             {
-                writer.Write(codes.codes[part[index]], codes.lengths[part[index]]);
+                const quint32 item = items[*--pos];
+                writer.Write(item & 0xFFFF, item >> 16);
+            };
+            for(size_t rest = part.size() % STEP; rest > 0; rest--)
+            {
+                writeNext();
             }
-            const size_t start = streams.size();
-            FinishStream(writer, streams);
-            return streams.size() - start;
+            writer.Flush();
+            while(pos > part.data())
+            {
+                for(size_t index = 0; index < STEP; index++)
+                {
+                    writeNext();
+                }
+                writer.Flush();
+            }
+            writer.Write(1, 1); // The decoder reads backwards and looks for this bit.
+            const quint8* const start = streamEnd;
+            streamEnd = writer.Finish();
+            return static_cast<size_t>(streamEnd - start);
         };
         std::vector<quint8> jumps;
         if(isSingle)
         {
-            writeStream(this->literals);
+            writeStream(literals);
         }
         else
         {
@@ -814,7 +1049,7 @@ private:
             for(size_t stream = 0; stream < STREAM_COUNT; stream++)
             {
                 const size_t start = stream * partSize;
-                const size_t size = writeStream(std::span(this->literals).subspan(start, std::min(partSize, count - start)));
+                const size_t size = writeStream(literals.subspan(start, std::min(partSize, count - start)));
                 if(stream + 1 < STREAM_COUNT)
                 {
                     AddLe(jumps, size, 2);
@@ -822,6 +1057,7 @@ private:
             }
         }
 
+        const std::span<const quint8> streams(this->streamBuffer.data(), streamEnd);
         const size_t packedSize = description.size() + jumps.size() + streams.size();
         const quint64 type = description.empty() ? ZSTD_LITERALS_SAME_TABLE : ZSTD_LITERALS_NEW_TABLE;
         const size_t maxSize = std::max(count, packedSize);
@@ -842,8 +1078,17 @@ private:
         this->packed.insert(this->packed.end(), streams.begin(), streams.end());
     }
 
+    [[nodiscard]] static NFseEncoder MakeDefaultTable(std::span<const qint16> defaultShares, unsigned bits)
+    {
+        NFseEncoder::NShares shares{};
+        std::copy(defaultShares.begin(), defaultShares.end(), shares.begin());
+        NFseEncoder table;
+        table.Build(shares, defaultShares.size(), bits);
+        return table;
+    }
+
     // Chooses the cheapest table for one kind of codes and writes its description. Returns the mode.
-    [[nodiscard]] quint32 ChooseTable(NFseEncoder& table, std::span<const quint32> counts, std::span<const qint16> defaultShares, unsigned defaultBits, unsigned maxBits)
+    [[nodiscard]] quint32 ChooseTable(NFseEncoder& table, std::span<const quint32> counts, const NFseEncoder& defaultTable, unsigned maxBits)
     {
         const quint32 total = static_cast<quint32>(this->sequences.size());
         const auto single = std::find(counts.begin(), counts.end(), total);
@@ -855,10 +1100,6 @@ private:
             return ZSTD_TABLE_SINGLE;
         }
 
-        NFseEncoder::NShares shares{};
-        std::copy(defaultShares.begin(), defaultShares.end(), shares.begin());
-        NFseEncoder defaultTable;
-        defaultTable.Build(shares, defaultShares.size(), defaultBits);
         const double defaultCost = defaultTable.GetCost(counts);
         const double oldCost = table.IsValid() ? table.GetCost(counts) : std::numeric_limits<double>::infinity();
 
@@ -914,13 +1155,8 @@ private:
             return;
         }
 
-        struct NCodes
-        {
-            quint8 literalLength;
-            quint8 offset;
-            quint8 matchLength;
-        };
-        std::vector<NCodes> codes(count);
+        std::vector<NCodes>& codes = this->sequenceCodes;
+        codes.resize(count);
         std::array<quint32, LITERAL_LENGTH_CODES> literalCounts{};
         std::array<quint32, ZSTD_MAX_OFFSET_CODES> offsetCounts{};
         std::array<quint32, MATCH_LENGTH_CODES> matchCounts{};
@@ -933,24 +1169,31 @@ private:
             matchCounts[codes[index].matchLength]++;
         }
 
+        static const NFseEncoder DEFAULT_LITERAL_LENGTHS = MakeDefaultTable(ZSTD_DEFAULT_LITERAL_COUNTS, 6);
+        static const NFseEncoder DEFAULT_OFFSETS = MakeDefaultTable(ZSTD_DEFAULT_OFFSET_COUNTS, 5);
+        static const NFseEncoder DEFAULT_MATCH_LENGTHS = MakeDefaultTable(ZSTD_DEFAULT_MATCH_COUNTS, 6);
         const size_t modePos = this->packed.size();
         this->packed.push_back(0);
-        const quint32 literalMode = ChooseTable(newTables.literalLengths, literalCounts, ZSTD_DEFAULT_LITERAL_COUNTS, 6, 9);
-        const quint32 offsetMode = ChooseTable(newTables.offsets, offsetCounts, ZSTD_DEFAULT_OFFSET_COUNTS, 5, 8);
-        const quint32 matchMode = ChooseTable(newTables.matchLengths, matchCounts, ZSTD_DEFAULT_MATCH_COUNTS, 6, 9);
+        const quint32 literalMode = ChooseTable(newTables.literalLengths, literalCounts, DEFAULT_LITERAL_LENGTHS, 9);
+        const quint32 offsetMode = ChooseTable(newTables.offsets, offsetCounts, DEFAULT_OFFSETS, 8);
+        const quint32 matchMode = ChooseTable(newTables.matchLengths, matchCounts, DEFAULT_MATCH_LENGTHS, 9);
         this->packed[modePos] = static_cast<quint8>((literalMode << 6) | (offsetMode << 4) | (matchMode << 2));
 
         // Everything goes from the last sequence to the first, and in the opposite order of the decoder.
-        NLsbBitWriter writer;
-        writer.GetBytes().reserve(count * 3);
+        constexpr size_t MAX_SEQUENCE_SIZE = 12; // three codes and their extra bits
+        const size_t start = this->packed.size();
+        this->packed.resize(start + (count + 1) * MAX_SEQUENCE_SIZE + NFastBitWriter::SLACK);
+        NFastBitWriter writer(this->packed.data() + start);
         const auto writeExtra = [&](size_t index)
         {
             const NSequence& sequence = this->sequences[index];
             const NZstdLengthCode& literalCode = ZSTD_LITERAL_LENGTHS[codes[index].literalLength];
             const NZstdLengthCode& matchCode = ZSTD_MATCH_LENGTHS[codes[index].matchLength];
             writer.Write(sequence.literalLength - literalCode.base, literalCode.extraBits);
+            writer.Flush();
             writer.Write(sequence.matchLength - matchCode.base, matchCode.extraBits);
             writer.Write(sequence.offset - (1U << codes[index].offset), codes[index].offset);
+            writer.Flush();
         };
         const NCodes& last = codes[count - 1];
         quint32 literalState = newTables.literalLengths.Start(last.literalLength);
@@ -967,18 +1210,29 @@ private:
         newTables.matchLengths.Finish(writer, matchState);
         newTables.offsets.Finish(writer, offsetState);
         newTables.literalLengths.Finish(writer, literalState);
-        FinishStream(writer, this->packed);
+        writer.Write(1, 1); // The decoder reads backwards and looks for this bit.
+        this->packed.resize(static_cast<size_t>(writer.Finish() - this->packed.data()));
     }
 
     std::span<const quint8> data;
-    NPackLevel level;
-    const NPackMonitor* monitor; // may be nullptr
-    std::optional<NRowFinder> rowFinder;
+    const NPackMonitor* monitor;           // may be nullptr
+    std::optional<NPairFinder> pairFinder; // for the fast level
+    std::optional<NRowFinder> rowFinder;   // for the normal level
     std::optional<NTreeFinder> treeFinder; // only for the best level
     std::vector<quint8> out;
     std::vector<quint8> packed; // the current block
-    std::vector<quint8> literals;
+    static constexpr size_t LITERAL_SLACK = 16;
+    std::vector<quint8> literalBuffer;
+    quint8* literalEnd = nullptr;
+    std::vector<quint8> streamBuffer;
     std::vector<NSequence> sequences;
+    struct NCodes
+    {
+        quint8 literalLength;
+        quint8 offset;
+        quint8 matchLength;
+    };
+    std::vector<NCodes> sequenceCodes;
     NReps reps{ 1, 4, 8 };
     NTables tables;
 

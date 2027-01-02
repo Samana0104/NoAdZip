@@ -122,7 +122,7 @@ void NSqueezeWriter::Write(const NPackJob& job, const NPackInput& input, NFileWr
     {
         header.AddLe(MAGIC_2);
         header.AddBytes(name);
-        header.AddBytes(item.modified.toString(QStringLiteral("MM/dd/yy hh:mm")).toLatin1() + '\0');
+        header.AddBytes(item.modified.toLocalTime().toString(QStringLiteral("MM/dd/yy hh:mm")).toLatin1() + '\0');
         header.AddLe(quint16{ 0 });
         header.AddLe(sum);
         header.AddLe(quint32{ 0 });

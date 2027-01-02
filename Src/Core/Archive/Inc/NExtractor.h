@@ -35,8 +35,18 @@ public:
     void WriteEntry(qsizetype index, NByteSource& data) override;
 
 private:
+    // The groups that a thread has taken but not started.
+    struct NGroupRange
+    {
+        size_t next = 0;
+        size_t end = 0;
+    };
+
     [[nodiscard]] size_t GetThreadCount() const;
-    void RunGroups();
+    void RunGroups(size_t thread);
+    // Returns the next group for a thread, or nothing if all are taken.
+    // Threads take neighbors together: files in one folder can only be made one after another, so each thread should have its own.
+    [[nodiscard]] std::optional<size_t> TakeGroup(size_t thread);
     void CreateDirectories();
     void CreateLinks();
     void CreateLink(const NArchiveEntry& entry, const QString& target);
@@ -56,9 +66,12 @@ private:
     const NArchiveReader& reader;
     QString targetDir; // canonical path
     NProgressCallback onProgress;
-    std::atomic<size_t> nextGroup = 0;
     std::atomic_bool isAborted = false; // no sense in trying the other entries
     std::vector<quint8> isDone;         // one flag for each entry, set by the thread that handles it
+
+    std::mutex groupMutex; // guards the next two
+    size_t nextGroup = 0;
+    std::vector<NGroupRange> ranges; // by thread
 
     std::mutex mutex; // guards everything below
     std::optional<NArchiveError> firstError;

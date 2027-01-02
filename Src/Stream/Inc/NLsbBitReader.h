@@ -73,6 +73,8 @@ public:
     }
 
 private:
+    friend class NLsbFastReader;
+
     NInputBuffer* input;
     quint64 bits = 0;
     unsigned count = 0;

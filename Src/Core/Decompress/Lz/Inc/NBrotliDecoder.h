@@ -58,8 +58,14 @@ private:
     [[nodiscard]] quint32 ReadSwitchSize(const NSwitch& target);
     void NextType(NSwitch& target);
 
+    void DecodeCommands();
     void ReadCommand();
     void DecodeLiterals();
+    // before: how many bytes there are before out, which the contexts depend on
+    void WriteLiterals(NLsbBitReader& reader, quint8* out, const quint8* end, quint64 before) const;
+    [[nodiscard]] quint32 TakeDistanceSymbol(NLsbBitReader& reader, size_t copySize) const;
+    [[nodiscard]] size_t TakeDistance(NLsbBitReader& reader, quint32 symbol) const;
+    void RememberDistance(size_t newDistance);
     void ReadDistance();
     [[nodiscard]] size_t GetNearDistance(quint32 symbol) const;
     void WriteWord(size_t wordId);
@@ -81,6 +87,8 @@ private:
     std::vector<quint8> literalMap;
     std::vector<quint8> distanceMap;
     std::vector<NLsbHuffmanTable> literalTables;
+    std::vector<const NLsbHuffmanTable*> contextTables; // for each place in literalMap
+    std::vector<quint8> plainTypes;                     // 1 if all contexts of a type have the same table
     std::vector<NLsbHuffmanTable> commandTables;
     std::vector<NLsbHuffmanTable> distanceTables;
     unsigned postfixBits = 0;

@@ -33,7 +33,7 @@ NLzmaPacker::NSettings NLzmaPacker::GetSettings(NPackLevel level)
     switch(level)
     {
     case NPackLevel::FAST:
-        settings = { {}, 4 * MEGA, 8 * MEGA, 64, 12, true };
+        settings = { {}, 4 * MEGA, 8 * MEGA, 64, 8, true };
         break;
     case NPackLevel::NORMAL:
         settings = { {}, 8 * MEGA, 16 * MEGA, 48, 36, false };
@@ -62,7 +62,8 @@ NLzmaPacker::NLzmaPacker(std::span<const quint8> data, const NSettings& settings
     const quint32 windowSize = settings.dictionarySize - 1; // needs half of the memory for a power of two
     if(settings.isFast)
     {
-        this->rowFinder.emplace(data, NRowFinder::NSettings{ windowSize, settings.depth, settings.niceLength, MAX_MATCH, MAX_ROW_BITS });
+        constexpr unsigned HASH_BYTES = 5;
+        this->rowFinder.emplace(data, NRowFinder::NSettings{ windowSize, settings.depth, settings.niceLength, MAX_MATCH, MAX_ROW_BITS, HASH_BYTES });
     }
     else
     {
@@ -195,6 +196,12 @@ void NLzmaPacker::Parse()
     }
 }
 
+NMatch NLzmaPacker::FindRow(size_t position)
+{
+    const NMatch match = this->rowFinder->Find(position, 0);
+    return match;
+}
+
 void NLzmaPacker::ParseFast()
 {
     constexpr quint32 MIN_FAR_LENGTH = 4;
@@ -204,14 +211,19 @@ void NLzmaPacker::ParseFast()
     while(this->parsePos < this->data.size() && this->steps.size() < FAST_STEPS)
     {
         const quint32 limit = static_cast<quint32>(std::min<size_t>(MAX_MATCH, this->data.size() - this->parsePos));
-        const NMatch match = hasNext ? next : this->rowFinder->Find(this->parsePos, 0);
+        const NMatch match = hasNext ? next : FindRow(this->parsePos);
         hasNext = false;
 
         quint32 repLength = 0;
         size_t rep = 0;
         for(size_t index = 0; index < distances.size(); index++)
         {
-            const quint32 length = GetRepLength(this->parsePos, distances[index], limit);
+            const quint8* const current = this->data.data() + this->parsePos;
+            if(distances[index] >= this->parsePos || limit < MIN_MATCH || std::memcmp(current, current - distances[index] - 1, MIN_MATCH) != 0)
+            {
+                continue;
+            }
+            const quint32 length = static_cast<quint32>(NMatchFinder::CountEqual(current - distances[index] - 1, current, limit));
             if(length > repLength)
             {
                 repLength = length;
@@ -233,7 +245,7 @@ void NLzmaPacker::ParseFast()
         if(isMatchUsed && match.length < this->settings.niceLength && this->parsePos + 1 < this->data.size())
         {
             // Wait if the next position has something better.
-            next = this->rowFinder->Find(this->parsePos + 1, 0);
+            next = FindRow(this->parsePos + 1);
             hasNext = true;
             const bool isNextBetter = next.length > match.length + 1 || (next.length > match.length && next.distance / 4 < match.distance) || (next.length == match.length && next.distance < match.distance / 64);
             isMatchUsed = !isNextBetter;

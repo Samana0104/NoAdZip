@@ -22,18 +22,16 @@ public:
 
     [[gnu::always_inline]] inline void EncodeBit(NProb& prob, quint32 bit)
     {
-        const quint32 bound = (this->range >> NLzmaModel::PROB_BITS) * prob;
-        if(bit == 0)
-        {
-            this->range = bound;
-            prob = static_cast<NProb>(prob + (((1U << NLzmaModel::PROB_BITS) - prob) >> NLzmaModel::MOVE_BITS));
-        }
-        else
-        {
-            this->low += bound;
-            this->range -= bound;
-            prob = static_cast<NProb>(prob - (prob >> NLzmaModel::MOVE_BITS));
-        }
+        // Without a decision, because the processor can not guess the bits
+        constexpr int ZERO_TARGET = 1 << NLzmaModel::PROB_BITS;
+        constexpr int ONE_TARGET = (1 << NLzmaModel::MOVE_BITS) - 1; // rounds like prob - (prob >> MOVE_BITS)
+        const int oldProb = prob;
+        const quint32 mask = 0 - bit;
+        const quint32 bound = (this->range >> NLzmaModel::PROB_BITS) * static_cast<quint32>(oldProb);
+        const int target = ZERO_TARGET + (static_cast<int>(mask) & (ONE_TARGET - ZERO_TARGET));
+        prob = static_cast<NProb>(oldProb + ((target - oldProb) >> NLzmaModel::MOVE_BITS));
+        this->low += bound & mask;
+        this->range = bound + (mask & (this->range - 2 * bound));
         Normalize();
     }
 

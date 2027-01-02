@@ -3,9 +3,9 @@
 #include <QtEndian>
 
 #include "NCrc32.h"
+#include "NFastBitWriter.h"
 #include "NHuffmanLengths.h"
-#include "NLazyParser.h"
-#include "NMatchFinder.h"
+#include "NNearFinder.h"
 
 namespace NoAdZip
 {
@@ -82,12 +82,69 @@ struct NDistanceCode
     return result;
 }
 
-// A literal if distance is 0. Then length holds the byte.
-struct NToken
+// A literal or a match in 32 bits, from the lowest one: the kind, the symbol of the distance, and the extra bits of the distance.
+// Counting and writing do the same for both, because the processor can not guess which one comes next.
+class NToken final
 {
-    quint16 length;
-    quint16 distance;
+public:
+    static constexpr quint32 KINDS = 512; // 256 literals, then the lengths from MIN_MATCH on
+    static constexpr quint32 LENGTH_KIND = 256;
+    static constexpr quint32 DISTANCES = 32;
+    static constexpr quint32 NO_DISTANCE = 30; // the symbol for a literal
+
+    NToken() = default;
+
+    explicit NToken(quint8 literal)
+        : bits(literal | (NO_DISTANCE << SYMBOL_POS))
+    {
+    }
+
+    NToken(quint32 length, const NDistanceCode& distance)
+        : bits((LENGTH_KIND + length - MIN_MATCH) | (distance.code << SYMBOL_POS) | (distance.extra << EXTRA_POS))
+    {
+    }
+
+    [[nodiscard]] quint32 GetKind() const
+    {
+        return this->bits % KINDS;
+    }
+
+    [[nodiscard]] quint32 GetSymbol() const
+    {
+        return (this->bits >> SYMBOL_POS) % DISTANCES;
+    }
+
+    [[nodiscard]] quint32 GetExtra() const
+    {
+        return this->bits >> EXTRA_POS;
+    }
+
+    // How many bytes it stands for
+    [[nodiscard]] quint32 GetSize() const
+    {
+        const quint32 kind = GetKind();
+        return kind < LENGTH_KIND ? 1 : kind - LENGTH_KIND + MIN_MATCH;
+    }
+
+private:
+    static constexpr unsigned SYMBOL_POS = 9;
+    static constexpr unsigned EXTRA_POS = 14;
+
+    quint32 bits;
 };
+
+// Nearly exact, but much faster than std::log2. value must not be 0.
+[[gnu::always_inline]] inline float GetLog2(quint32 value)
+{
+    constexpr unsigned MANTISSA_BITS = 23;
+    constexpr quint32 EXPONENT_OF_ONE = 127U << MANTISSA_BITS;
+    const quint32 bits = std::bit_cast<quint32>(static_cast<float>(value));
+    const float exponent = static_cast<float>(static_cast<qint32>(bits >> MANTISSA_BITS) - 127);
+    const float part = std::bit_cast<float>((bits & ((1U << MANTISSA_BITS) - 1)) | EXPONENT_OF_ONE); // from 1 to 2
+    // A curve through log2 with an error below 0.0002
+    const float log = ((((-0.0800109F * part + 0.6355111F) * part - 2.0994023F) * part + 4.0496169F) * part) - 2.5056147F;
+    return exponent + log;
+}
 
 struct NCounts
 {
@@ -95,18 +152,29 @@ struct NCounts
     std::array<quint32, DISTANCE_SYMBOLS> distances{};
     size_t size = 0; // original bytes
 
-    void Add(const NToken& token)
+    void Add(std::span<const NToken> tokens)
     {
-        if(token.distance == 0)
+        std::array<quint32, NToken::KINDS> kinds{};
+        std::array<quint32, NToken::DISTANCES> symbols{};
+        for(const NToken& token : tokens)
         {
-            this->literals[token.length]++;
-            this->size++;
+            kinds[token.GetKind()]++;
+            symbols[token.GetSymbol()]++;
         }
-        else
+        for(quint32 literal = 0; literal < NToken::LENGTH_KIND; literal++)
         {
-            this->literals[FIRST_LENGTH_SYMBOL + LENGTH_CODE_OF[token.length]]++;
-            this->distances[GetDistanceCode(token.distance).code]++;
-            this->size += token.length;
+            this->literals[literal] += kinds[literal];
+            this->size += kinds[literal];
+        }
+        for(quint32 length = MIN_MATCH; length <= MAX_MATCH; length++)
+        {
+            const quint32 count = kinds[NToken::LENGTH_KIND + length - MIN_MATCH];
+            this->literals[FIRST_LENGTH_SYMBOL + LENGTH_CODE_OF[length]] += count;
+            this->size += size_t{ count } * length;
+        }
+        for(size_t symbol = 0; symbol < DISTANCE_SYMBOLS; symbol++)
+        {
+            this->distances[symbol] += symbols[symbol];
         }
     }
 
@@ -126,28 +194,103 @@ struct NCounts
     // About how many bits the block takes, with its header
     [[nodiscard]] double Estimate() const
     {
-        constexpr double SYMBOL_BITS = 3.5; // for the code length of a symbol in the header
+        constexpr float SYMBOL_BITS = 3.5F; // for the code length of a symbol in the header
         const auto addTable = [](const auto& counts)
         {
-            double total = 0;
-            double bits = 0;
+            quint32 total = 0;
+            float bits = 0;
             for(const quint32 count : counts)
             {
                 if(count > 0)
                 {
                     total += count;
-                    bits += SYMBOL_BITS - count * std::log2(static_cast<double>(count));
+                    bits += SYMBOL_BITS - static_cast<float>(count) * GetLog2(count);
                 }
             }
             if(total > 0)
             {
-                bits += total * std::log2(total);
+                bits += static_cast<float>(total) * GetLog2(total);
             }
-            return bits;
+            return static_cast<double>(bits);
         };
         const double estimate = addTable(this->literals) + addTable(this->distances);
         return estimate;
     }
+};
+
+// Says if a short match takes fewer bits than its literals. In text it often does not. Learns from the tokens that were found so far.
+class NShortMatchPrices final
+{
+public:
+    static constexpr quint32 MAX_LENGTH = 4; // longer matches are always worth it
+
+    // Starts with the bytes that are common in the data.
+    explicit NShortMatchPrices(std::span<const quint8> data)
+    {
+        constexpr size_t SAMPLE_COUNT = 16 * 1024;
+        constexpr float FIRST_LENGTH_BITS = 6;
+        constexpr float FIRST_DISTANCE_BITS = 4;
+        std::array<quint32, LITERALS> counts{};
+        const size_t step = data.size() / SAMPLE_COUNT + 1;
+        for(size_t pos = 0; pos < data.size(); pos += step)
+        {
+            counts[data[pos]]++;
+        }
+        SetBits(this->literals, counts, static_cast<quint32>(data.size() / step));
+        this->lengths.fill(FIRST_LENGTH_BITS);
+        this->distances.fill(FIRST_DISTANCE_BITS);
+        AddExtraBits();
+    }
+
+    void Learn(std::span<const NToken> tokens)
+    {
+        NCounts counts;
+        counts.Add(tokens);
+        const quint32 total = static_cast<quint32>(tokens.size());
+        const quint32 literalCount = std::accumulate(counts.literals.begin(), counts.literals.begin() + LITERALS, 0U);
+        SetBits(this->literals, counts.literals, total);
+        SetBits(this->lengths, std::span(counts.literals).subspan(FIRST_LENGTH_SYMBOL), total);
+        SetBits(this->distances, counts.distances, total - literalCount);
+        AddExtraBits();
+    }
+
+    // original: the bytes of the match. Its length must be at most MAX_LENGTH.
+    [[gnu::always_inline]] [[nodiscard]] inline bool IsWorth(const NMatch& match, const quint8* original) const
+    {
+        float literalBits = 0;
+        for(quint32 index = 0; index < match.length; index++)
+        {
+            literalBits += this->literals[original[index]];
+        }
+        return this->lengths[match.length - MIN_MATCH] + this->distances[GetDistanceCode(match.distance).code] <= literalBits;
+    }
+
+private:
+    static constexpr size_t LITERALS = 256;
+    static constexpr size_t LENGTHS = MAX_LENGTH - MIN_MATCH + 1;
+
+    // A symbol that did not appear counts as half a symbol.
+    template <size_t SIZE>
+    static void SetBits(std::array<float, SIZE>& bits, std::span<const quint32> counts, quint32 total)
+    {
+        const float totalBits = GetLog2(2 * total + static_cast<quint32>(SIZE));
+        for(size_t symbol = 0; symbol < SIZE; symbol++)
+        {
+            bits[symbol] = totalBits - GetLog2(2 * counts[symbol] + 1);
+        }
+    }
+
+    void AddExtraBits()
+    {
+        for(size_t symbol = 4; symbol < DISTANCE_SYMBOLS; symbol++)
+        {
+            this->distances[symbol] += static_cast<float>(symbol / 2 - 1);
+        }
+    }
+
+    std::array<float, LITERALS> literals;
+    std::array<float, LENGTHS> lengths;
+    std::array<float, DISTANCE_SYMBOLS> distances;
 };
 
 struct NCodes
@@ -332,6 +475,7 @@ public:
     NDeflatePacker(std::span<const quint8> data, size_t historySize)
         : data(data)
         , historySize(historySize)
+        , tokens(GetTokenBuffer(data.size() - historySize)) // never more than one for each byte
     {
     }
 
@@ -371,23 +515,97 @@ private:
     static constexpr size_t PART_TOKENS = 4096; // the smallest block that gets codes of its own
     static constexpr size_t MAX_BLOCK_TOKENS = 128 * 1024;
 
-    void ParseLazy(NPackLevel level)
+    // Each thread keeps its buffer, because new memory from the system is slow. Only one packer at a time can use it.
+    [[nodiscard]] static NToken* GetTokenBuffer(size_t count)
     {
-        this->tokens.reserve((this->data.size() - this->historySize) / 4);
-        NLazyParser::Parse(
-            this->data, this->historySize, WINDOW_SIZE, MAX_MATCH, level, [this](size_t pos)
-            {
-                AddLiteral(pos);
-            },
-            [this](const NMatch& match)
-            {
-                this->tokens.push_back({ static_cast<quint16>(match.length), static_cast<quint16>(match.distance) });
-            });
+        static thread_local std::unique_ptr<NToken[]> buffer;
+        static thread_local size_t size = 0;
+        if(size < count)
+        {
+            buffer = std::make_unique_for_overwrite<NToken[]>(count);
+            size = count;
+        }
+        return buffer.get();
     }
 
-    void AddLiteral(size_t pos)
+    // The first match is taken, unless there is a better one a byte later.
+    void ParseLazy(NPackLevel level)
     {
-        this->tokens.push_back({ this->data[pos], 0 });
+        constexpr quint32 NICE_LENGTH = 32;
+        constexpr ptrdiff_t FIRST_TOKENS = 256; // after these, the prices are set for the first time
+        constexpr ptrdiff_t PRICE_TOKENS = 4096;
+        constexpr unsigned MISS_BITS = 6; // After each 64 bytes without a match, one more byte is left out between two searches.
+        constexpr size_t MAX_JUMP = 15;
+        const bool isFast = level == NPackLevel::FAST;
+        const quint32 depth = isFast ? 1 : 8;
+        const size_t size = this->data.size();
+        size_t pos = this->historySize;
+        NToken* out = this->tokens;
+        const auto addLiteral = [&]
+        {
+            *out++ = NToken(this->data[pos++]);
+        };
+        NNearFinder finder(this->data, MAX_MATCH, NICE_LENGTH);
+        finder.Skip(pos);
+        size_t missCount = 0;
+        NShortMatchPrices prices(this->data.subspan(pos));
+        const NToken* lastPriced = out;
+        const NToken* nextPriced = out + FIRST_TOKENS;
+        while(finder.CanFind())
+        {
+            if(out >= nextPriced) [[unlikely]]
+            {
+                prices.Learn({ lastPriced, out });
+                lastPriced = out;
+                nextPriced = out + std::min<ptrdiff_t>(out - this->tokens, PRICE_TOKENS);
+            }
+            NMatch match = finder.Find(MIN_MATCH - 1, depth);
+            if(match.length == 0 || (match.length <= NShortMatchPrices::MAX_LENGTH && !prices.IsWorth(match, this->data.data() + pos)))
+            {
+                addLiteral();
+                missCount++;
+                const size_t jump = std::min({ missCount >> MISS_BITS, MAX_JUMP, size - pos });
+                if(jump > 0) [[unlikely]]
+                {
+                    // Data that is already compressed
+                    for(size_t count = 0; count < jump; count++)
+                    {
+                        addLiteral();
+                    }
+                    finder.Jump(jump);
+                }
+                continue;
+            }
+            missCount = 0;
+            size_t passed = 1;
+            while(!isFast && match.length < NICE_LENGTH && finder.CanFind())
+            {
+                const NMatch next = finder.Find(match.length - 1, depth / 2);
+                passed = 2;
+                if(next.length == 0 || !IsBetter(next, match))
+                {
+                    break;
+                }
+                addLiteral();
+                match = next;
+                passed = 1;
+            }
+            *out++ = NToken(match.length, GetDistanceCode(match.distance));
+            pos += match.length;
+            finder.Skip(match.length - passed);
+        }
+        while(pos < size)
+        {
+            addLiteral();
+        }
+        this->tokenCount = static_cast<size_t>(out - this->tokens);
+    }
+
+    // Accepts a match one byte later only if it saves enough. Far matches cost more bits.
+    [[nodiscard]] static bool IsBetter(const NMatch& next, const NMatch& match)
+    {
+        const int gain = 4 * (static_cast<int>(next.length) - static_cast<int>(match.length)) + static_cast<int>(std::bit_width(match.distance)) - static_cast<int>(std::bit_width(next.distance));
+        return gain > 2;
     }
 
     // Finds the cheapest way through the data, with the costs that the previous attempt led to.
@@ -424,7 +642,7 @@ private:
         for(int attempt = 1; attempt < ATTEMPTS; attempt++)
         {
             const std::vector<NBlock> blocks = SplitBlocks();
-            this->tokens.clear();
+            this->tokenCount = 0;
             size_t pos = 0;
             for(const NBlock& block : blocks)
             {
@@ -496,14 +714,15 @@ private:
             NNode* const node = &nodes[pos - begin];
             const quint8 literal = this->data[this->historySize + pos];
             node->cost = node[1].cost + costs.literals[literal];
-            node->token = { literal, 0 };
+            node->token = NToken(literal);
 
             quint32 length = MIN_MATCH;
             const quint32 limit = static_cast<quint32>(std::min<size_t>(end - pos, MAX_MATCH));
             for(size_t index = pos > 0 ? matchEnds[pos - 1] : 0; index < matchEnds[pos]; index++)
             {
                 const NMatch& match = matches[index];
-                const quint32 distanceCost = costs.distances[GetDistanceCode(match.distance).code];
+                const NDistanceCode distance = GetDistanceCode(match.distance);
+                const quint32 distanceCost = costs.distances[distance.code];
                 const quint32 maxLength = std::min(match.length, limit);
                 for(; length <= maxLength; length++)
                 {
@@ -511,7 +730,7 @@ private:
                     if(cost < node->cost)
                     {
                         node->cost = cost;
-                        node->token = { static_cast<quint16>(length), static_cast<quint16>(match.distance) };
+                        node->token = NToken(length, distance);
                     }
                 }
             }
@@ -519,8 +738,8 @@ private:
         for(size_t pos = 0; pos < end - begin;)
         {
             const NToken& token = nodes[pos].token;
-            this->tokens.push_back(token);
-            pos += token.distance == 0 ? 1 : token.length;
+            this->tokens[this->tokenCount++] = token;
+            pos += token.GetSize();
         }
     }
 
@@ -536,15 +755,12 @@ private:
         std::vector<NBlock> blocks;
         double lastEstimate = 0;
         size_t blockStart = 0;
-        for(size_t start = 0; start < this->tokens.size(); start += PART_TOKENS)
+        for(size_t start = 0; start < this->tokenCount; start += PART_TOKENS)
         {
-            const size_t end = std::min(start + PART_TOKENS, this->tokens.size());
+            const size_t end = std::min(start + PART_TOKENS, this->tokenCount);
             NBlock part;
             part.tokenEnd = end;
-            for(size_t index = start; index < end; index++)
-            {
-                part.counts.Add(this->tokens[index]);
-            }
+            part.counts.Add(std::span<const NToken>(this->tokens + start, end - start));
             const double estimate = part.counts.Estimate();
             bool isJoined = false;
             if(!blocks.empty() && end - blockStart <= MAX_BLOCK_TOKENS)
@@ -577,7 +793,7 @@ private:
         for(size_t index = 0; index < blocks.size(); index++)
         {
             const NBlock& block = blocks[index];
-            const std::span<const NToken> blockTokens = std::span(this->tokens).subspan(tokenStart, block.tokenEnd - tokenStart);
+            const std::span<const NToken> blockTokens = std::span<const NToken>(this->tokens + tokenStart, block.tokenEnd - tokenStart);
             WriteBlock(block.counts, blockTokens, this->data.subspan(pos, block.counts.size), isLast && index + 1 == blocks.size());
             tokenStart = block.tokenEnd;
             pos += block.counts.size;
@@ -602,14 +818,14 @@ private:
         else if(fixedSize <= dynamicSize)
         {
             this->writer.Write(lastBit | (BLOCK_FIXED << 1), 3);
-            WriteTokens(fixedCodes, blockTokens);
+            WriteTokens(fixedCodes, blockTokens, fixedSize);
         }
         else
         {
             codes.MakeCodes();
             this->writer.Write(lastBit | (BLOCK_DYNAMIC << 1), 3);
             header.Write(this->writer);
-            WriteTokens(codes, blockTokens);
+            WriteTokens(codes, blockTokens, dynamicSize);
         }
     }
 
@@ -627,29 +843,53 @@ private:
         }
     }
 
-    void WriteTokens(const NCodes& codes, std::span<const NToken> blockTokens)
+    // bitCount: what the tokens take with these codes
+    void WriteTokens(const NCodes& codes, std::span<const NToken> blockTokens, quint64 bitCount)
     {
-        for(const NToken& token : blockTokens)
+        // What to write for each kind. The highest byte holds the number of bits.
+        constexpr unsigned COUNT_POS = 24;
+        constexpr quint32 BITS_MASK = (1U << COUNT_POS) - 1;
+        std::array<quint32, NToken::KINDS> kinds;
+        for(quint32 literal = 0; literal < NToken::LENGTH_KIND; literal++)
         {
-            if(token.distance == 0)
-            {
-                this->writer.Write(codes.literalCodes[token.length], codes.literalLengths[token.length]);
-                continue;
-            }
-            const quint32 lengthCode = LENGTH_CODE_OF[token.length];
-            const quint32 symbol = FIRST_LENGTH_SYMBOL + lengthCode;
-            const unsigned symbolBits = codes.literalLengths[symbol];
-            this->writer.Write(codes.literalCodes[symbol] | (static_cast<quint32>(token.length - LENGTH_BASES[lengthCode]) << symbolBits), symbolBits + LENGTH_EXTRA[lengthCode]);
-            const NDistanceCode distance = GetDistanceCode(token.distance);
-            const unsigned distanceBits = codes.distanceLengths[distance.code];
-            this->writer.Write(codes.distanceCodes[distance.code] | (distance.extra << distanceBits), distanceBits + distance.extraBits);
+            kinds[literal] = codes.literalCodes[literal] | (static_cast<quint32>(codes.literalLengths[literal]) << COUNT_POS);
         }
-        this->writer.Write(codes.literalCodes[END_OF_BLOCK], codes.literalLengths[END_OF_BLOCK]);
+        for(quint32 length = MIN_MATCH; length <= MAX_MATCH; length++)
+        {
+            const size_t code = LENGTH_CODE_OF[length];
+            const quint32 codeBits = codes.literalLengths[FIRST_LENGTH_SYMBOL + code];
+            const quint32 extra = length - LENGTH_BASES[code];
+            kinds[NToken::LENGTH_KIND + length - MIN_MATCH] = codes.literalCodes[FIRST_LENGTH_SYMBOL + code] | (extra << codeBits) | ((codeBits + LENGTH_EXTRA[code]) << COUNT_POS);
+        }
+        // For distances, there is also the number of bits without the extra ones. Nothing is written for a literal.
+        constexpr unsigned CODE_COUNT_POS = 16;
+        constexpr quint32 CODE_MASK = (1U << CODE_COUNT_POS) - 1;
+        std::array<quint32, NToken::DISTANCES> distances{};
+        for(quint32 symbol = 0; symbol < DISTANCE_SYMBOLS; symbol++)
+        {
+            const quint32 codeBits = codes.distanceLengths[symbol];
+            const quint32 extraBits = symbol < 4 ? 0 : symbol / 2 - 1;
+            distances[symbol] = codes.distanceCodes[symbol] | (codeBits << CODE_COUNT_POS) | ((codeBits + extraBits) << COUNT_POS);
+        }
+        this->writer.WriteFast(static_cast<size_t>(bitCount / 8 + 1), [&](NFastBitWriter& out)
+                               {
+                                   for(const NToken& token : blockTokens)
+                                   {
+                                       const quint32 kind = kinds[token.GetKind()];
+                                       const quint32 distance = distances[token.GetSymbol()];
+                                       out.Write(kind & BITS_MASK, kind >> COUNT_POS);
+                                       out.Write((distance & CODE_MASK) | (quint64{ token.GetExtra() } << ((distance >> CODE_COUNT_POS) & 0xFF)), distance >> COUNT_POS);
+                                       out.Flush();
+                                   }
+                                   out.Write(codes.literalCodes[END_OF_BLOCK], codes.literalLengths[END_OF_BLOCK]);
+                                   out.Flush();
+                               });
     }
 
     std::span<const quint8> data;
     size_t historySize;
-    std::vector<NToken> tokens;
+    NToken* tokens;
+    size_t tokenCount = 0;
     NLsbBitWriter writer;
 };
 

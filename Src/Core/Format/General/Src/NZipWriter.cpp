@@ -55,6 +55,7 @@ struct NZipRecord
     bool isEncrypted = false;
     bool isStored = false; // must not be packed
     bool hasTime = true;
+    quint32 dosTime = 0;
     size_t alignment = 1;
     quint16 paddingId = 0;
     bool isLarge = false; // the local header has room for 64 bits
@@ -108,9 +109,11 @@ public:
             }
             else
             {
+                FinishBatch();
                 AddBig(record);
             }
         }
+        FinishBatch();
         this->pool.Finish();
         WriteDirectory();
     }
@@ -146,53 +149,98 @@ private:
         return std::move(sink.GetBytes());
     }
 
-    // One thread does everything for a small file.
+    // One thread does everything for a small file. It gets a few of them at once, because handing over the work takes longer than
+    // packing a tiny file.
     void AddSmall(NZipRecord& record)
     {
-        this->pool.Add([this, &record]
+        constexpr quint64 MAX_BATCH_SIZE = 256 * 1024;
+        constexpr size_t MAX_BATCH_COUNT = 32;
+        this->batch.push_back(&record);
+        this->batchSize += record.size;
+        if(this->batchSize >= MAX_BATCH_SIZE || this->batch.size() >= MAX_BATCH_COUNT)
+        {
+            FinishBatch();
+        }
+    }
+
+    void FinishBatch()
+    {
+        if(this->batch.empty())
+        {
+            return;
+        }
+        this->pool.Add([this, files = std::exchange(this->batch, {})]
                        {
-                           std::vector<quint8> data(static_cast<size_t>(record.size));
-                           if(!data.empty())
+                           std::vector<std::vector<quint8>> packed;
+                           packed.reserve(files.size());
+                           for(NZipRecord* const record : files)
                            {
-                               this->input.Open(*record.item)->ReadExact(data.data(), data.size());
-                               record.crc = NCrc32::Update(0, data.data(), data.size());
-                               std::vector<quint8> packed;
-                               if(record.isStored)
-                               {
-                                   this->input.GetMonitor().Advance(data.size());
-                               }
-                               else
-                               {
-                                   packed = PackSmall(data);
-                               }
-                               if(!packed.empty() && packed.size() < data.size())
-                               {
-                                   data = std::move(packed);
-                                   record.method = this->method;
-                               }
+                               packed.push_back(PackRecord(*record));
                            }
-                           if(record.isEncrypted)
+                           return [this, files, packed = std::move(packed)]
                            {
-                               NVectorSink encrypted;
-                               NSaltedSink sink(encrypted, this->password);
-                               sink.Write(data);
-                               sink.Finish();
-                               data = std::move(encrypted.GetBytes());
-                           }
-                           record.packedSize = data.size();
-                           return [this, &record, data = std::move(data)]
-                           {
-                               record.offset = this->out.GetPos() - this->start;
-                               this->out.Write(MakeLocalHeader(record));
-                               this->out.Write(data);
+                               for(size_t index = 0; index < files.size(); index++)
+                               {
+                                   NZipRecord& record = *files[index];
+                                   record.offset = this->out.GetPos() - this->start;
+                                   // The padding depends on the offset.
+                                   if(record.alignment > 1)
+                                   {
+                                       this->out.Write(MakeLocalHeader(record));
+                                   }
+                                   this->out.Write(packed[index]);
+                               }
                            };
                        });
+        this->batchSize = 0;
+    }
+
+    // Returns the data of a small file, after its header if that does not depend on the offset.
+    [[nodiscard]] std::vector<quint8> PackRecord(NZipRecord& record) const
+    {
+        record.dosTime = NTimeEncoder::ToDos(record.item->modified);
+        std::vector<quint8> data(static_cast<size_t>(record.size));
+        if(!data.empty())
+        {
+            this->input.Open(*record.item)->ReadExact(data.data(), data.size());
+            record.crc = NCrc32::Update(0, data.data(), data.size());
+            std::vector<quint8> packed;
+            if(record.isStored)
+            {
+                this->input.GetMonitor().Advance(data.size());
+            }
+            else
+            {
+                packed = PackSmall(data);
+            }
+            if(!packed.empty() && packed.size() < data.size())
+            {
+                data = std::move(packed);
+                record.method = this->method;
+            }
+        }
+        if(record.isEncrypted)
+        {
+            NVectorSink encrypted;
+            NSaltedSink sink(encrypted, this->password);
+            sink.Write(data);
+            sink.Finish();
+            data = std::move(encrypted.GetBytes());
+        }
+        record.packedSize = data.size();
+        if(record.alignment <= 1)
+        {
+            const std::vector<quint8> header = MakeLocalHeader(record);
+            data.insert(data.begin(), header.begin(), header.end());
+        }
+        return data;
     }
 
     // Several threads work on one file. Its header is completed at the end.
     void AddBig(NZipRecord& record)
     {
         record.method = record.isStored ? METHOD_STORED : this->method;
+        record.dosTime = NTimeEncoder::ToDos(record.item->modified);
         struct NChain
         {
             NChain(NByteSink& sink, NBlockEncoderPtr encoder, const NPackMonitor& monitor)
@@ -245,14 +293,13 @@ private:
                                          {
                                              return static_cast<quint8>(letter) < 0x80;
                                          });
-        const quint32 time = NTimeEncoder::ToDos(record.item->modified);
         builder.AddLe(record.method == METHOD_XZ ? VERSION_XZ : record.isEncrypted ? VERSION_AES
                                                             : is64                 ? VERSION_64
                                                                                    : VERSION_DEFLATE);
         builder.AddLe(static_cast<quint16>((record.isEncrypted ? FLAG_ENCRYPTED : 0) | (isAscii ? 0 : FLAG_UTF8)));
         builder.AddLe(record.isEncrypted ? METHOD_AES : record.method);
-        builder.AddLe(static_cast<quint16>(time));
-        builder.AddLe(static_cast<quint16>(time >> 16));
+        builder.AddLe(static_cast<quint16>(record.dosTime));
+        builder.AddLe(static_cast<quint16>(record.dosTime >> 16));
         builder.AddLe(GetStoredCrc(record));
     }
 
@@ -411,6 +458,8 @@ private:
     QByteArray password;
     quint16 method; // of files that get smaller
     std::vector<NZipRecord> records;
+    std::vector<NZipRecord*> batch; // small files that wait for a thread
+    quint64 batchSize = 0;
     NOrderedPool pool; // the last member, because its work uses the others
 };
 

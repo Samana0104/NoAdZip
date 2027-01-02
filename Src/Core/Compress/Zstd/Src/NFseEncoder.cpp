@@ -12,7 +12,7 @@ NFseEncoder::NShares NFseEncoder::MakeShares(std::span<const quint32> counts, qu
     {
         if(counts[symbol] > 0)
         {
-            const quint32 share = static_cast<quint32>(static_cast<quint64>(counts[symbol]) * size / total);
+            const quint32 share = static_cast<quint32>((static_cast<quint64>(counts[symbol]) * size + total / 2) / total);
             shares[symbol] = static_cast<qint16>(std::max(share, 1U));
             left -= shares[symbol];
         }
@@ -29,7 +29,8 @@ NFseEncoder::NShares NFseEncoder::MakeShares(std::span<const quint32> counts, qu
             {
                 continue;
             }
-            const double gain = counts[symbol] * std::log2(static_cast<double>(shares[symbol] + change) / shares[symbol]);
+            // About counts * log2((share + change) / share), up to a constant factor
+            const double gain = change * static_cast<double>(counts[symbol]) / (shares[symbol] + change * 0.5);
             if(gain > bestGain)
             {
                 bestGain = gain;

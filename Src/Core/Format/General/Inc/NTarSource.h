@@ -14,6 +14,7 @@ public:
     NTarSource(const QList<NPackItem>& items, const NPackInput& input);
 
     [[nodiscard]] size_t Read(quint8* out, size_t size) override;
+    [[nodiscard]] std::optional<NTakenPart> Take(size_t size) override;
 
 private:
     static constexpr size_t BLOCK_SIZE = 512;
@@ -26,8 +27,9 @@ private:
     const QList<NPackItem>& items;
     const NPackInput& input;
     qsizetype nextItem = 0;
-    NSourcePtr current; // the data of the current file
-    size_t padding = 0; // zeros after it
+    NPackInput::NReadPart current; // the data of the current file
+    quint64 currentPos = 0;
+    quint64 currentSize = 0;
     QByteArray pending; // headers and padding that come before the data
     qsizetype pendingPos = 0;
     quint64 writtenSize = 0;

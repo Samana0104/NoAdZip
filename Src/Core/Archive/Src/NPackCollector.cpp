@@ -1,6 +1,7 @@
 #include "NPackCollector.h"
 
 #include <QDir>
+#include <QTimeZone>
 
 #include "NArchiveError.h"
 
@@ -62,7 +63,7 @@ void NPackCollector::Add(const QFileInfo& info, const QString& path)
     NPackItem item;
     item.source = info.absoluteFilePath();
     item.path = path;
-    item.modified = info.lastModified();
+    item.modified = info.lastModified(QTimeZone::UTC); // local time takes long
     // Links are stored as links, so they can neither lead in a circle nor to files outside.
     if(info.isSymbolicLink() || info.isJunction())
     {

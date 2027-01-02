@@ -3,87 +3,107 @@
 namespace NoAdZip
 {
 
+namespace
+{
+
+quint32 Reverse(quint32 code, unsigned length)
+{
+    quint32 reversed = 0;
+    for(unsigned bit = 0; bit < length; bit++)
+    {
+        reversed = (reversed << 1) | (code & 1);
+        code >>= 1;
+    }
+    return reversed;
+}
+
+}
+
 void NLsbHuffmanTable::Build(std::span<const quint8> lengths, bool isInverted)
 {
-    this->flippedBits = isInverted ? ~quint32{ 0 } : 0;
-    this->counts.fill(0);
+    std::array<quint32, MAX_BITS + 1> counts{};
     for(const quint8 length : lengths)
     {
-        this->counts[length]++;
+        counts[length]++;
     }
-    this->counts[0] = 0;
+    counts[0] = 0;
 
-    std::array<quint32, MAX_BITS + 2> nextCodes{};
-    std::array<size_t, MAX_BITS + 2> nextIndexes{};
+    std::array<quint32, MAX_BITS + 1> firstCodes{};
     quint32 code = 0;
+    unsigned maxLength = 0;
     for(unsigned length = 1; length <= MAX_BITS; length++)
     {
-        code = (code + this->counts[length - 1]) << 1;
-        nextCodes[length] = code;
-        nextIndexes[length + 1] = nextIndexes[length] + this->counts[length];
-        if(code + this->counts[length] > (1U << length))
+        code = (code + counts[length - 1]) << 1;
+        firstCodes[length] = code;
+        maxLength = counts[length] > 0 ? length : maxLength;
+        if(code + counts[length] > (1U << length))
         {
             ThrowDamaged();
         }
     }
-    if(isInverted && code + this->counts[MAX_BITS] != (1U << MAX_BITS))
+    if(isInverted && code + counts[MAX_BITS] != (1U << MAX_BITS))
     {
         ThrowDamaged();
     }
 
-    this->fast.fill(NO_ENTRY);
-    this->symbols.resize(nextIndexes[MAX_BITS + 1]);
-    for(size_t symbol = 0; symbol < lengths.size(); symbol++)
+    // Calls use(symbol, length, bits) with the bits of each code as they are in the data.
+    const auto forEachCode = [&](unsigned minLength, const auto& use)
     {
-        const unsigned length = lengths[symbol];
-        if(length == 0)
+        std::array<quint32, MAX_BITS + 1> nextCodes = firstCodes;
+        for(size_t symbol = 0; symbol < lengths.size(); symbol++)
         {
-            continue;
-        }
-        this->symbols[nextIndexes[length]++] = static_cast<quint16>(symbol);
-        quint32 bits = nextCodes[length]++;
-        if(length <= FAST_BITS)
-        {
-            quint32 reversed = 0;
-            for(unsigned bit = 0; bit < length; bit++)
+            const unsigned length = lengths[symbol];
+            if(length >= minLength)
             {
-                reversed = (reversed << 1) | (bits & 1);
-                bits >>= 1;
+                const quint32 bits = Reverse(nextCodes[length]++, length) ^ (isInverted ? (1U << length) - 1 : 0);
+                use(symbol, length, bits);
             }
-            reversed ^= this->flippedBits & ((1U << length) - 1);
-            const quint32 entry = (static_cast<quint32>(symbol) << SYMBOL_SHIFT) | length;
-            for(size_t index = reversed; index < this->fast.size(); index += size_t{ 1 } << length)
+        }
+    };
+
+    this->more.assign(1, NO_ENTRY); // Codes that do not exist lead here.
+    this->fast.fill(LONG_CODE);
+    if(maxLength > FAST_BITS)
+    {
+        // Each second table is as large as the longest code with its start needs.
+        std::array<quint8, size_t{ 1 } << FAST_BITS> moreBits{};
+        forEachCode(FAST_BITS + 1, [&](size_t, unsigned length, quint32 bits)
+                    {
+                        quint8& size = moreBits[bits & FAST_MASK];
+                        size = std::max(size, static_cast<quint8>(length - FAST_BITS));
+                    });
+        for(size_t start = 0; start < moreBits.size(); start++)
+        {
+            if(moreBits[start] > 0)
             {
-                this->fast[index] = entry;
+                this->fast[start] = (static_cast<quint32>(this->more.size()) << SYMBOL_SHIFT) | LONG_CODE | moreBits[start];
+                this->more.resize(this->more.size() + (size_t{ 1 } << moreBits[start]), NO_ENTRY);
             }
         }
     }
+    forEachCode(1, [&](size_t symbol, unsigned length, quint32 bits)
+                {
+                    const quint32 entry = (static_cast<quint32>(symbol) << SYMBOL_SHIFT) | length;
+                    if(length <= FAST_BITS)
+                    {
+                        for(size_t index = bits; index < this->fast.size(); index += size_t{ 1 } << length)
+                        {
+                            this->fast[index] = entry;
+                        }
+                        return;
+                    }
+                    const quint32 second = this->fast[bits & FAST_MASK];
+                    const size_t size = size_t{ 1 } << (second & LENGTH_MASK);
+                    for(size_t index = bits >> FAST_BITS; index < size; index += size_t{ 1 } << (length - FAST_BITS))
+                    {
+                        this->more[(second >> SYMBOL_SHIFT) + index] = entry;
+                    }
+                });
 }
 
 void NLsbHuffmanTable::SetSingle(quint16 symbol)
 {
     this->fast.fill(static_cast<quint32>(symbol) << SYMBOL_SHIFT);
-}
-
-quint32 NLsbHuffmanTable::DecodeLong(NLsbBitReader& reader) const
-{
-    quint32 bits = reader.Peek(MAX_BITS) ^ this->flippedBits;
-    quint32 code = 0;
-    quint32 first = 0; // code of the current length
-    size_t index = 0;
-    for(unsigned length = 1; length <= MAX_BITS; length++)
-    {
-        code = (code << 1) | (bits & 1);
-        bits >>= 1;
-        first = (first + this->counts[length - 1]) << 1;
-        index += this->counts[length - 1];
-        if(code < first + this->counts[length])
-        {
-            reader.Drop(length);
-            return this->symbols[index + code - first];
-        }
-    }
-    ThrowDamaged();
 }
 
 }

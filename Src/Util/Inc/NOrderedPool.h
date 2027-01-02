@@ -2,6 +2,8 @@
 
 #include <QThreadPool>
 
+#include "NBufferPool.h"
+
 namespace NoAdZip
 {
 
@@ -27,12 +29,15 @@ public:
     void AddStep(NStep step);
     // Runs all steps.
     void Finish();
+    // For the data of the work. Blocks have much the same size, so their buffers are used again.
+    [[nodiscard]] NBufferPool& GetBuffers();
 
 private:
     void RunFirst();
 
     std::deque<std::future<NStep>> steps;
     size_t maxWaiting;
+    NBufferPool buffers;
     QThreadPool pool; // the last member, so that its threads end before the others are destroyed
 };
 

@@ -31,6 +31,11 @@ bool NByteSource::IsReady() const
     return false;
 }
 
+std::optional<NTakenPart> NByteSource::Take([[maybe_unused]] size_t size)
+{
+    return std::nullopt;
+}
+
 size_t NByteSource::ReadFully(quint8* out, size_t size)
 {
     size_t done = 0;

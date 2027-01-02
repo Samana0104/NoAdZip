@@ -24,6 +24,7 @@ constexpr size_t WRITE_SIZE = 256 * 1024;
 constexpr quint64 MAX_TOTAL_MEMORY = 3ULL * 1024 * 1024 * 1024; // for the decoders of all threads
 constexpr size_t MAX_LINK_SIZE = 32 * 1024;
 constexpr int MAX_NAME_NUMBER = 10000;
+constexpr size_t MAX_TAKEN_GROUPS = 64;
 
 // "folder/name.txt" → "folder/name (2).txt"
 QString AddNumber(const QString& path, int number)
@@ -90,18 +91,19 @@ NExtractResult NExtractor::Run()
 
         CreateDirectories();
         const size_t threadCount = GetThreadCount();
+        this->ranges.resize(threadCount);
         {
             // Threads of Qt, not std::jthread: QFile makes Qt watch foreign threads, which takes long for each of them.
             QThreadPool pool;
             pool.setMaxThreadCount(static_cast<int>(threadCount));
             for(size_t index = 1; index < threadCount; index++)
             {
-                pool.start([this]
+                pool.start([this, index]
                            {
-                               RunGroups();
+                               RunGroups(index);
                            });
             }
-            RunGroups();
+            RunGroups(0);
             pool.waitForDone();
         }
         // Links come last, so no file is ever written through a link from the archive.
@@ -134,20 +136,19 @@ size_t NExtractor::GetThreadCount() const
     return count;
 }
 
-void NExtractor::RunGroups()
+void NExtractor::RunGroups(size_t thread)
 {
     const NSpareThreads::NBusy busy;
-    const size_t groupCount = this->reader.GetGroupCount();
     while(!this->isAborted)
     {
-        const size_t group = this->nextGroup++;
-        if(group >= groupCount)
+        const std::optional<size_t> group = TakeGroup(thread);
+        if(!group)
         {
             break;
         }
         try
         {
-            this->reader.ReadGroup(group, *this);
+            this->reader.ReadGroup(*group, *this);
         }
         catch(const NArchiveError& error)
         {
@@ -158,6 +159,36 @@ void NExtractor::RunGroups()
             ReportError(NArchiveError(NArchiveErrorKind::TOO_LARGE));
         }
     }
+}
+
+std::optional<size_t> NExtractor::TakeGroup(size_t thread)
+{
+    const size_t groupCount = this->reader.GetGroupCount();
+    const std::scoped_lock lock(this->groupMutex);
+    NGroupRange& own = this->ranges[thread];
+    if(own.next == own.end && this->nextGroup < groupCount)
+    {
+        const size_t count = std::clamp<size_t>((groupCount - this->nextGroup) / this->ranges.size(), 1, MAX_TAKEN_GROUPS);
+        own = { this->nextGroup, this->nextGroup + count };
+        this->nextGroup += count;
+    }
+    if(own.next == own.end)
+    {
+        // Take half of what the thread with the most work has left.
+        NGroupRange& longest = *std::ranges::max_element(this->ranges, {}, [](const NGroupRange& range)
+                                                         {
+                                                             return range.end - range.next;
+                                                         });
+        const size_t middle = longest.next + (longest.end - longest.next) / 2;
+        own = { middle, std::exchange(longest.end, middle) };
+    }
+
+    std::optional<size_t> group;
+    if(own.next < own.end)
+    {
+        group = own.next++;
+    }
+    return group;
 }
 
 void NExtractor::WriteEntry(qsizetype index, NByteSource& data)

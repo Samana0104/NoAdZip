@@ -1,5 +1,7 @@
 #include "NInflateDecoder.h"
 
+#include "NLsbFastReader.h"
+
 namespace NoAdZip
 {
 
@@ -18,8 +20,8 @@ constexpr unsigned DISTANCE_TABLE_BITS = 8;
 constexpr unsigned PRE_TABLE_BITS = 7;
 
 // A table entry says what to do next, so the decoder does not look at the symbol itself:
-//   bits 0-4   bits of the code to drop
-//   bits 5-9   number of extra bits, or the index size of the second table
+//   bits 0-4   bits to drop: the code and its extra bits
+//   bits 5-9   bits of the code alone, or the index size of the second table
 //   bits 10-13 one NEntryType flag, 0 for a match length or distance
 //   bits 16-31 literal, base value, or the start of the second table
 enum NEntryType : quint32
@@ -29,9 +31,9 @@ enum NEntryType : quint32
     TYPE_SUBTABLE = 1U << 12,
     TYPE_INVALID = 1U << 13
 };
-constexpr quint32 CODE_BITS_MASK = 0x1F;
-constexpr unsigned EXTRA_SHIFT = 5;
-constexpr quint32 EXTRA_MASK = 0x1F;
+constexpr quint32 DROP_MASK = 0x1F;
+constexpr unsigned CODE_SHIFT = 5;
+constexpr quint32 CODE_MASK = 0x1F;
 constexpr unsigned VALUE_SHIFT = 16;
 
 constexpr quint32 END_OF_BLOCK = 256;
@@ -39,9 +41,15 @@ constexpr size_t FIRST_LENGTH_SYMBOL = 257;
 constexpr size_t LENGTH_SYMBOLS = 29;
 constexpr size_t PRE_SYMBOLS = 19;
 
+// An entry without the length of the code, which AddCode adds
 constexpr quint32 MakeEntry(quint32 value, quint32 extraBits, quint32 type = 0)
 {
-    return (value << VALUE_SHIFT) | (extraBits << EXTRA_SHIFT) | type;
+    return (value << VALUE_SHIFT) | type | extraBits;
+}
+
+constexpr quint32 AddCode(quint32 entry, quint32 codeBits)
+{
+    return entry + codeBits + (codeBits << CODE_SHIFT);
 }
 
 constexpr std::array<quint8, LENGTH_SYMBOLS> LENGTH_EXTRA{ 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 };
@@ -50,7 +58,6 @@ constexpr std::array<quint8, PRE_SYMBOLS> PRE_ORDER{ 16, 17, 18, 0, 8, 7, 9, 6, 
 constexpr size_t MAX_LITERALS = 288;
 constexpr size_t MAX_DISTANCES = 32;
 
-// Entries without the code length, which the table builder adds
 constexpr std::array<quint32, MAX_LITERALS> MakeLiteralValues(bool is64)
 {
     std::array<quint32, MAX_LITERALS> values{};
@@ -160,7 +167,7 @@ void BuildTable(std::span<quint32> table, unsigned tableBits, std::span<const qu
             {
                 for(size_t slot = reversed; slot < tableSize; slot += size_t{ 1 } << length)
                 {
-                    table[slot] = values[symbol] | length;
+                    table[slot] = AddCode(values[symbol], length);
                 }
                 counts[length]--;
                 continue;
@@ -182,14 +189,14 @@ void BuildTable(std::span<quint32> table, unsigned tableBits, std::span<const qu
                     ThrowDamaged();
                 }
                 std::fill_n(table.begin() + static_cast<ptrdiff_t>(nextFree), size_t{ 1 } << subBits, static_cast<quint32>(TYPE_INVALID));
-                table[prefix] = MakeEntry(static_cast<quint32>(nextFree), subBits, TYPE_SUBTABLE) | tableBits;
+                table[prefix] = (static_cast<quint32>(nextFree) << VALUE_SHIFT) | TYPE_SUBTABLE | (subBits << CODE_SHIFT) | tableBits;
                 nextFree += size_t{ 1 } << subBits;
             }
             const size_t start = table[prefix] >> VALUE_SHIFT;
-            const size_t subSize = size_t{ 1 } << ((table[prefix] >> EXTRA_SHIFT) & EXTRA_MASK);
+            const size_t subSize = size_t{ 1 } << ((table[prefix] >> CODE_SHIFT) & CODE_MASK);
             for(size_t slot = reversed >> tableBits; slot < subSize; slot += size_t{ 1 } << (length - tableBits))
             {
-                table[start + slot] = values[symbol] | (length - tableBits);
+                table[start + slot] = AddCode(values[symbol], length - tableBits);
             }
             counts[length]--;
         }
@@ -316,7 +323,7 @@ void NInflateDecoder::ReadDynamicCodes()
         {
             ThrowDamaged();
         }
-        this->bits.Drop(entry & CODE_BITS_MASK);
+        this->bits.Drop(entry & DROP_MASK);
         const quint32 symbol = entry >> VALUE_SHIFT;
         if(symbol < 16)
         {
@@ -377,71 +384,101 @@ void NInflateDecoder::CopyStored()
 
 void NInflateDecoder::DecodeSymbols()
 {
-    // Work on copies, so the compiler can keep them in registers.
-    NLsbBitReader reader = this->bits;
+    const quint32* const literals = this->literalTable.data();
+    const quint32* const distances = this->distanceTable.data();
     quint8* const start = this->window;
     quint8* out = start + this->writePos;
     quint8* const limit = start + this->writeLimit;
+    NLsbFastReader reader(this->bits);
+    // The value of an entry with its extra bits
+    const auto takeValue = [&reader](quint32 entry)
+    {
+        const quint32 dropped = reader.Peek(entry & DROP_MASK);
+        reader.Drop(entry & DROP_MASK);
+        return size_t{ entry >> VALUE_SHIFT } + (dropped >> ((entry >> CODE_SHIFT) & CODE_MASK));
+    };
+    const auto takeSecond = [&reader](const quint32* table, quint32 entry)
+    {
+        reader.Drop(entry & DROP_MASK);
+        return table[(entry >> VALUE_SHIFT) + reader.Peek((entry >> CODE_SHIFT) & CODE_MASK)];
+    };
+
+    reader.CheckInput();
+    reader.Fill();
+    // The entry for the next symbol is always looked up early, so that it is there when the bits before it are done.
+    quint32 entry = literals[reader.Peek(LITERAL_TABLE_BITS)];
     while(out < limit)
     {
+        reader.CheckInput();
         reader.Fill();
-        quint32 entry = this->literalTable[reader.Peek(LITERAL_TABLE_BITS)];
-        // Two literals and the code of the next symbol fit in the bits of one Fill.
+        // Two literals and the next symbol fit in the bits of one Fill. So do three literals and the code after them.
         if(entry & TYPE_LITERAL)
         {
-            reader.Drop(entry & CODE_BITS_MASK);
+            reader.Drop(entry & DROP_MASK);
             *out++ = static_cast<quint8>(entry >> VALUE_SHIFT);
-            entry = this->literalTable[reader.Peek(LITERAL_TABLE_BITS)];
+            entry = literals[reader.Peek(LITERAL_TABLE_BITS)];
             if(entry & TYPE_LITERAL)
             {
-                reader.Drop(entry & CODE_BITS_MASK);
+                reader.Drop(entry & DROP_MASK);
                 *out++ = static_cast<quint8>(entry >> VALUE_SHIFT);
-                entry = this->literalTable[reader.Peek(LITERAL_TABLE_BITS)];
+                entry = literals[reader.Peek(LITERAL_TABLE_BITS)];
+                if(entry & TYPE_LITERAL)
+                {
+                    reader.Drop(entry & DROP_MASK);
+                    *out++ = static_cast<quint8>(entry >> VALUE_SHIFT);
+                    entry = literals[reader.Peek(LITERAL_TABLE_BITS)];
+                    continue;
+                }
             }
         }
-        reader.Drop(entry & CODE_BITS_MASK);
-        if(entry & TYPE_SUBTABLE)
+        if(entry & (TYPE_SUBTABLE | TYPE_END | TYPE_INVALID)) [[unlikely]]
         {
-            entry = this->literalTable[(entry >> VALUE_SHIFT) + reader.Peek((entry >> EXTRA_SHIFT) & EXTRA_MASK)];
-            reader.Drop(entry & CODE_BITS_MASK);
-        }
-        if(entry & (TYPE_LITERAL | TYPE_END | TYPE_INVALID))
-        {
+            if(entry & TYPE_SUBTABLE)
+            {
+                entry = takeSecond(literals, entry);
+            }
             if(entry & TYPE_LITERAL)
             {
+                reader.Drop(entry & DROP_MASK);
                 *out++ = static_cast<quint8>(entry >> VALUE_SHIFT);
+                entry = literals[reader.Peek(LITERAL_TABLE_BITS)];
                 continue;
             }
             if(entry & TYPE_INVALID)
             {
                 ThrowDamaged();
             }
-            this->blockState = NBlockState::HEADER;
-            break;
+            if(entry & TYPE_END)
+            {
+                reader.Drop(entry & DROP_MASK);
+                this->blockState = NBlockState::HEADER;
+                break;
+            }
         }
-
+        const size_t length = takeValue(entry);
         reader.Fill();
-        const size_t length = (entry >> VALUE_SHIFT) + reader.Take((entry >> EXTRA_SHIFT) & EXTRA_MASK);
-        entry = this->distanceTable[reader.Peek(DISTANCE_TABLE_BITS)];
-        reader.Drop(entry & CODE_BITS_MASK);
-        if(entry & TYPE_SUBTABLE)
+        entry = distances[reader.Peek(DISTANCE_TABLE_BITS)];
+        if(entry & (TYPE_SUBTABLE | TYPE_INVALID)) [[unlikely]]
         {
-            entry = this->distanceTable[(entry >> VALUE_SHIFT) + reader.Peek((entry >> EXTRA_SHIFT) & EXTRA_MASK)];
-            reader.Drop(entry & CODE_BITS_MASK);
+            if(entry & TYPE_SUBTABLE)
+            {
+                entry = takeSecond(distances, entry);
+            }
+            if(entry & TYPE_INVALID)
+            {
+                ThrowDamaged();
+            }
         }
-        if(entry & TYPE_INVALID)
-        {
-            ThrowDamaged();
-        }
-        const size_t distance = (entry >> VALUE_SHIFT) + reader.Take((entry >> EXTRA_SHIFT) & EXTRA_MASK);
-        if(distance > static_cast<size_t>(out - start))
+        const size_t distance = takeValue(entry);
+        entry = literals[reader.Peek(LITERAL_TABLE_BITS)];
+        if(distance > static_cast<size_t>(out - start)) [[unlikely]]
         {
             ThrowDamaged();
         }
         CopyMatchTo(out, distance, length);
         out += length;
     }
-    this->bits = reader;
+    reader.Store();
     this->writePos = static_cast<size_t>(out - start);
 }
 

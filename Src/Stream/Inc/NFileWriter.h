@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QSaveFile>
+#include <QFileDevice>
 
 #include "NByteSink.h"
 
@@ -12,6 +12,7 @@ class NFileWriter final : public NByteSink
 {
 public:
     explicit NFileWriter(const QString& path);
+    ~NFileWriter() override;
 
     using NByteSink::Write;
     void Write(const quint8* data, size_t size) override;
@@ -30,9 +31,14 @@ public:
     void Commit();
 
 private:
+    void Open();
     [[noreturn]] void ThrowFailed() const;
 
-    QSaveFile file;
+    // A QSaveFile to replace an older file. It waits until everything is on the disk, so that there is always one that is complete.
+    // Without an older file there is nothing to lose. Then this is a file with another name, until Commit.
+    std::unique_ptr<QFileDevice> file;
+    QString path;
+    bool isCommitted = false;
     std::vector<std::unique_ptr<NFileWriter>> neighbors;
     std::function<void(std::span<const quint8>)> watcher;
     quint64 pos = 0;

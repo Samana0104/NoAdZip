@@ -76,7 +76,7 @@ QStringList NSlotFiller::Fill(const QList<NPackSlot>& places, QList<NPackItem>& 
 
 void NSlotFiller::SortByName(QList<NPackItem>& items, std::vector<qsizetype> places)
 {
-    QCollator collator(QLocale::c());
+    QCollator collator{ QLocale(QLocale::English) }; // The C locale ignores the numeric mode.
     collator.setNumericMode(true);
     std::ranges::sort(places);
     std::vector<NPackItem> sorted;

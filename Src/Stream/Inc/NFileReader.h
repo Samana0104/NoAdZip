@@ -5,6 +5,8 @@
 #include <QFile>
 #include <QString>
 
+#include "NKeyRing.h"
+
 namespace NoAdZip
 {
 
@@ -45,6 +47,14 @@ public:
     void SetPassword(const QString& newPassword);
     // Throws ENCRYPTED if there is none.
     [[nodiscard]] QString GetPassword() const;
+
+    // Keys for games and consoles. Set them before opening the archive.
+    void SetKeys(const NKeyRing& newKeys);
+    // The keys with this name. "3ds/generator" stands for a key of a set that only works together. For other names, a password
+    // that is written like a key counts too. Throws KEY_NEEDED if there are none.
+    [[nodiscard]] QList<QByteArray> GetKeys(const QString& name) const;
+    // The same, but only keys of this size
+    [[nodiscard]] QList<QByteArray> GetKeys(const QString& name, qsizetype size) const;
 
     // Closes the files, so that other programs can move or delete them. The next read opens them again.
     void Release() const;
@@ -90,6 +100,7 @@ private:
     NReadAt read; // empty if the pieces are used
     std::vector<NPart> parts;
     QString password;
+    NKeyRing keys;
     quint64 totalSize = 0;
     const std::atomic_bool* isCanceled = nullptr;
     mutable std::mutex fileMutex;

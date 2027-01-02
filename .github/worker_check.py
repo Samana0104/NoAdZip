@@ -63,7 +63,7 @@ def check_rights_windows(pid, target):
 
 def run(program, archive, target):
     worker = subprocess.Popen([program, "--archive-worker"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    request = pack_string(archive) + pack_string(target) + pack_string("") + pack_string("en-us") + b"\x00"
+    request = pack_string(archive) + pack_string(target) + pack_string("") + pack_string("en-us") + pack_string("") + b"\x00"
     worker.stdin.write(struct.pack("<I", len(request)) + request)
     worker.stdin.flush()
     messages = []

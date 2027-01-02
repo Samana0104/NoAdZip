@@ -110,6 +110,11 @@ void NArchiveClient::Pack(const NPackRequest& request)
     StartWorker(workerRequest, NJobState::PACKING);
 }
 
+void NArchiveClient::SetKeys(const NKeyRing& newKeys)
+{
+    this->keys = newKeys;
+}
+
 void NArchiveClient::EnterPassword(const QString& newPassword)
 {
     if(this->state != NJobState::IDLE || this->lastArchive.isEmpty())
@@ -153,7 +158,7 @@ void NArchiveClient::StartJob(const QString& archivePath, const QString& targetD
     this->lastTargetDir = targetDir;
     // Absolute paths, because the worker may not have the same current folder.
     const NWorkerRequest request{ QFileInfo(archivePath).absoluteFilePath(), targetDir.isEmpty() ? QString() : QFileInfo(targetDir).absoluteFilePath(), this->password,
-                                  NDataManager::GetInstance().GetLanguage(), std::nullopt };
+                                  NDataManager::GetInstance().GetLanguage(), this->keys.ToText(), std::nullopt };
     StartWorker(request, targetDir.isEmpty() ? NJobState::LISTING : NJobState::EXTRACTING);
 }
 

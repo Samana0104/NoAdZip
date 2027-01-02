@@ -25,6 +25,12 @@ QString NAppPaths::GetConfigFile()
     return configFile;
 }
 
+QString NAppPaths::GetKeyFile()
+{
+    const QString keyFile = QDir(GetDataRoot()).filePath(QStringLiteral("keys.txt"));
+    return keyFile;
+}
+
 QString NAppPaths::GetUiSettingsFile()
 {
     const QString uiSettingsFile = QDir(GetDataRoot()).filePath(QStringLiteral("ui.ini"));

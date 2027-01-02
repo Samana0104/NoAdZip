@@ -13,6 +13,8 @@ enum class NArchiveErrorKind
     UNSUPPORTED,     // valid, but uses something this app cannot read
     ENCRYPTED,       // needs a password
     WRONG_PASSWORD,  // or damaged. Some formats cannot tell the difference.
+    KEY_NEEDED,      // encrypted with a key of a game or a console. The detail is its name, as in NFileReader::GetKeys.
+    WRONG_KEY,       // none of the keys with this name works
     READ_FAILED,     // the archive file cannot be read
     WRITE_FAILED,    // the output file cannot be written
     UNSAFE_PATH,     // the entry would be written outside the target folder
@@ -34,6 +36,8 @@ public:
     [[nodiscard]] NArchiveErrorKind GetKind() const;
     [[nodiscard]] QString GetDetail() const; // a method name or a path, may be empty
     [[nodiscard]] QString GetMessageText() const;
+    // The same for an error while a new archive is made, where it is about the files that go in
+    [[nodiscard]] QString GetPackMessageText() const;
     [[nodiscard]] const char* what() const noexcept override;
 
 private:
@@ -44,5 +48,6 @@ private:
 // Kept out of line so that decoder loops stay small
 [[noreturn]] void ThrowDamaged();
 [[noreturn]] void ThrowUnsupported(const QString& detail);
+[[noreturn]] void ThrowWrongKey(const QString& name);
 
 }

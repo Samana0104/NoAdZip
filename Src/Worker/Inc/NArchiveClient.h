@@ -32,6 +32,8 @@ public:
     // Makes a new archive from files and folders.
     void Pack(const NoAdZip::NPackRequest& request);
     void Cancel();
+    // Keys for games and consoles, for all jobs
+    void SetKeys(const NKeyRing& newKeys);
     // Answers passwordNeeded: does the last job again with this password.
     void EnterPassword(const QString& newPassword);
 
@@ -68,6 +70,7 @@ private:
     QString lastArchive;
     QString lastTargetDir; // empty if the last job was to open the archive
     QString password;      // for the archive in lastArchive
+    NKeyRing keys;
     QString packedArchive; // what the last Pack makes
     NJobState state = NJobState::IDLE;
     bool isCancelRequested = false;

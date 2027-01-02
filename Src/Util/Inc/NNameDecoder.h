@@ -16,6 +16,7 @@ public:
     static constexpr unsigned TRADITIONAL_CHINESE = 950;
     static constexpr unsigned MS_DOS = 437;
     static constexpr unsigned WESTERN = 1252;
+    static constexpr unsigned MAC = 10000; // the western letters of old Macs
 
     NNameDecoder() = delete;
 

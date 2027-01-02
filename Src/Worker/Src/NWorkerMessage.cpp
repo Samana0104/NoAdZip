@@ -11,7 +11,7 @@ QByteArray NWorkerMessage::PackRequest(const NWorkerRequest& request)
     QByteArray data;
     QDataStream stream(&data, QIODevice::WriteOnly);
     stream.setVersion(STREAM_VERSION);
-    stream << request.archivePath << request.targetDir << request.password << request.language << request.pack.has_value();
+    stream << request.archivePath << request.targetDir << request.password << request.language << request.keys << request.pack.has_value();
     if(request.pack)
     {
         const NPackRequest& pack = *request.pack;
@@ -27,7 +27,7 @@ std::optional<NWorkerRequest> NWorkerMessage::ReadRequest(const QByteArray& data
     stream.setVersion(STREAM_VERSION);
     NWorkerRequest request;
     bool isPacking = false;
-    stream >> request.archivePath >> request.targetDir >> request.password >> request.language >> isPacking;
+    stream >> request.archivePath >> request.targetDir >> request.password >> request.language >> request.keys >> isPacking;
     if(isPacking)
     {
         NPackRequest pack;

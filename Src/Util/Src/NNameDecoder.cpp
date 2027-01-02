@@ -120,7 +120,7 @@ std::optional<QByteArray> RunIconv(const QByteArray& text, const QByteArray& fro
 
 QByteArray GetPageName(unsigned codePage)
 {
-    return "CP" + QByteArray::number(codePage);
+    return codePage == NNameDecoder::MAC ? QByteArrayLiteral("MACINTOSH") : "CP" + QByteArray::number(codePage);
 }
 
 }

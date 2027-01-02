@@ -127,6 +127,47 @@ QString NFileReader::GetPassword() const
     return result;
 }
 
+void NFileReader::SetKeys(const NKeyRing& newKeys)
+{
+    this->keys = newKeys;
+}
+
+QList<QByteArray> NFileReader::GetKeys(const QString& name) const
+{
+    const NFileReader* owner = this;
+    while(owner->container)
+    {
+        owner = owner->container.get();
+    }
+    QList<QByteArray> result = owner->keys.GetKeys(name.section(QLatin1Char('/'), -1));
+    const bool isSet = name.contains(QLatin1Char('/'));
+    const std::optional<QByteArray> typed = isSet ? std::nullopt : NKeyRing::ReadKey(owner->password);
+    if(typed)
+    {
+        result.removeAll(*typed);
+        result.prepend(*typed);
+    }
+    if(result.isEmpty())
+    {
+        throw NArchiveError(isSet || owner->password.isEmpty() ? NArchiveErrorKind::KEY_NEEDED : NArchiveErrorKind::WRONG_KEY, name);
+    }
+    return result;
+}
+
+QList<QByteArray> NFileReader::GetKeys(const QString& name, qsizetype size) const
+{
+    QList<QByteArray> result = GetKeys(name);
+    result.removeIf([size](const QByteArray& key)
+                    {
+                        return key.size() != size;
+                    });
+    if(result.isEmpty())
+    {
+        ThrowWrongKey(name);
+    }
+    return result;
+}
+
 void NFileReader::Release() const
 {
     const std::scoped_lock lock(this->fileMutex);

@@ -123,11 +123,28 @@ quint64 NTripleDes::RunRounds(quint64 block, const NRoundKeys& keys, bool isDecr
     return result;
 }
 
+quint64 NTripleDes::RunOnce(quint64 block)
+{
+    const quint64 ordered = Reorder(block, 64, FIRST_ORDER);
+    const quint32 right = static_cast<quint32>(ordered);
+    const quint32 left = static_cast<quint32>(ordered >> 32) ^ Mix(right, 0);
+    const quint64 result = Reorder(quint64{ left } << 32 | right, 64, LAST_ORDER);
+    return result;
+}
+
+quint64 NTripleDes::Encrypt(quint64 block) const
+{
+    block = RunRounds(block, this->keys[0], false);
+    block = RunRounds(block, this->keys[1], true);
+    block = RunRounds(block, this->keys[2], false);
+    return block;
+}
+
 QByteArray NTripleDes::DecryptChain(const QByteArray& data, const QByteArray& startBlock) const
 {
-    QByteArray result(data.size() / BLOCK_SIZE * BLOCK_SIZE, Qt::Uninitialized);
+    QByteArray result(data.size() / static_cast<qsizetype>(BLOCK_SIZE) * static_cast<qsizetype>(BLOCK_SIZE), Qt::Uninitialized);
     quint64 previous = qFromBigEndian<quint64>(startBlock.constData());
-    for(qsizetype pos = 0; pos < result.size(); pos += BLOCK_SIZE)
+    for(qsizetype pos = 0; pos < result.size(); pos += static_cast<qsizetype>(BLOCK_SIZE))
     {
         const quint64 encrypted = qFromBigEndian<quint64>(data.constData() + pos);
         quint64 block = RunRounds(encrypted, this->keys[2], true);

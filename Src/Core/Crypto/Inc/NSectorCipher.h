@@ -5,7 +5,7 @@
 namespace NoAdZip
 {
 
-// Decrypts sectors of a disk, each on its own (AES-XTS).
+// Encrypts and decrypts sectors of a disk, each on its own (AES-XTS).
 class NSectorCipher final
 {
 public:
@@ -17,9 +17,11 @@ public:
     // size: whole sectors
     void Decrypt(quint8* data, size_t size, quint64 firstSector) const;
 
-private:
-    static constexpr size_t BLOCKS = SECTOR_SIZE / NBlockCipher::BLOCK_SIZE;
+    // One sector of any size that a disk can have
+    void DecryptSector(std::span<quint8> sector, quint64 number) const;
+    void EncryptSector(std::span<quint8> sector, quint64 number) const;
 
+private:
     NAes aes;
     NAes numberAes;
 };

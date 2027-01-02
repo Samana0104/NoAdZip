@@ -9,6 +9,7 @@ namespace NoAdZip
 // Can be changed with the NOADZIP_HOME environment variable.
 //
 //   <root>/config.json            settings
+//   <root>/keys.txt               keys of the user for games and consoles (NKeyRing). The app never makes this file.
 //   <root>/ui.ini                 window size and position
 class NAppPaths final
 {
@@ -17,6 +18,7 @@ public:
 
     static QString GetDataRoot();
     static QString GetConfigFile();
+    static QString GetKeyFile();
     static QString GetUiSettingsFile();
 };
 

@@ -46,6 +46,13 @@ bool NApplication::Initialize()
 
     this->archiveClient = new NArchiveClient(QCoreApplication::applicationFilePath(), this);
 
+    QFile keyFile(NAppPaths::GetKeyFile());
+    if(keyFile.open(QIODevice::ReadOnly | QIODevice::Text))
+    {
+        constexpr qint64 MAX_KEY_FILE_SIZE = 16LL * 1024 * 1024;
+        this->archiveClient->SetKeys(NKeyRing::FromText(QString::fromUtf8(keyFile.read(MAX_KEY_FILE_SIZE))));
+    }
+
     ApplyStyle();
     this->mainWindow = std::make_unique<NMainWindow>(this->archiveClient, &this->appConfig);
     this->mainWindow->show();

@@ -40,34 +40,71 @@ NSectorCipher::NSectorCipher(const QByteArray& key, const QByteArray& numberKey)
 
 void NSectorCipher::Decrypt(quint8* data, size_t size, quint64 firstSector) const
 {
-    for(size_t pos = 0; pos < size; pos += SECTOR_SIZE)
+    for(size_t pos = 0; pos + SECTOR_SIZE <= size; pos += SECTOR_SIZE)
     {
-        std::array<NBlock, BLOCKS> masks{};
-        qToLittleEndian<quint64>(firstSector + pos / SECTOR_SIZE, masks[0].data());
-        this->numberAes.Encrypt(std::span(masks).first(1));
+        DecryptSector({ data + pos, SECTOR_SIZE }, firstSector + pos / SECTOR_SIZE);
+    }
+}
+
+void NSectorCipher::DecryptSector(std::span<quint8> sector, quint64 number) const
+{
+    constexpr size_t BLOCKS = 32;
+    NBlock mask{};
+    qToLittleEndian<quint64>(number, mask.data());
+    this->numberAes.Encrypt(std::span(&mask, 1));
+    NBlock last{};
+    NBlock previous{};
+    for(size_t pos = 0; pos < sector.size(); pos += BLOCKS * NBlockCipher::BLOCK_SIZE)
+    {
+        const size_t size = std::min(sector.size() - pos, BLOCKS * NBlockCipher::BLOCK_SIZE);
+        const size_t count = size / NBlockCipher::BLOCK_SIZE;
+        std::array<NBlock, BLOCKS> masks;
         std::array<NBlock, BLOCKS> blocks;
-        std::memcpy(blocks.data(), data + pos, SECTOR_SIZE);
-        for(size_t index = 0; index < BLOCKS; index++)
+        std::memcpy(blocks.data(), sector.data() + pos, size);
+        for(size_t index = 0; index < count; index++)
         {
-            if(index > 0)
-            {
-                masks[index] = Double(masks[index - 1]);
-            }
-            XorBlock(blocks[index], masks[index]);
+            masks[index] = mask;
+            XorBlock(blocks[index], mask);
+            mask = Double(mask);
         }
         // The chain also mixes in the encrypted block before each one. Take it out again.
         const std::array<NBlock, BLOCKS> encrypted = blocks;
-        NBlock previous{};
-        this->aes.DecryptChain(blocks, previous);
-        for(size_t index = 0; index < BLOCKS; index++)
+        this->aes.DecryptChain(std::span(blocks).first(count), previous);
+        for(size_t index = 0; index < count; index++)
         {
             XorBlock(blocks[index], masks[index]);
-            if(index > 0)
-            {
-                XorBlock(blocks[index], encrypted[index - 1]);
-            }
+            XorBlock(blocks[index], index > 0 ? encrypted[index - 1] : last);
         }
-        std::memcpy(data + pos, blocks.data(), SECTOR_SIZE);
+        last = encrypted[count - 1];
+        std::memcpy(sector.data() + pos, blocks.data(), size);
+    }
+}
+
+void NSectorCipher::EncryptSector(std::span<quint8> sector, quint64 number) const
+{
+    constexpr size_t BLOCKS = 32;
+    NBlock mask{};
+    qToLittleEndian<quint64>(number, mask.data());
+    this->numberAes.Encrypt(std::span(&mask, 1));
+    for(size_t pos = 0; pos < sector.size(); pos += BLOCKS * NBlockCipher::BLOCK_SIZE)
+    {
+        const size_t size = std::min(sector.size() - pos, BLOCKS * NBlockCipher::BLOCK_SIZE);
+        const size_t count = size / NBlockCipher::BLOCK_SIZE;
+        std::array<NBlock, BLOCKS> masks;
+        std::array<NBlock, BLOCKS> blocks;
+        std::memcpy(blocks.data(), sector.data() + pos, size);
+        for(size_t index = 0; index < count; index++)
+        {
+            masks[index] = mask;
+            XorBlock(blocks[index], mask);
+            mask = Double(mask);
+        }
+        this->aes.Encrypt(std::span(blocks).first(count));
+        for(size_t index = 0; index < count; index++)
+        {
+            XorBlock(blocks[index], masks[index]);
+        }
+        std::memcpy(sector.data() + pos, blocks.data(), size);
     }
 }
 

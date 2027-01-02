@@ -38,6 +38,16 @@ public:
     [[nodiscard]] bool CanEncrypt(const QString& archivePath) const;
     [[nodiscard]] NJobState GetState() const;
 
+    // The first format that knows the file, or nullptr
+    [[nodiscard]] const NArchiveFormat* FindFormat(const NFileReader& file) const;
+    struct NWriterChoice
+    {
+        const NArchiveWriter* writer = nullptr;
+        QString suffix;
+    };
+    // The writer for the extension of the path
+    [[nodiscard]] NWriterChoice FindWriter(const QString& archivePath) const;
+
     void OpenArchive(const QString& archivePath);
     void Extract(const QString& archivePath, const QString& targetDir);
     // Makes a new archive from files and folders.
@@ -46,6 +56,8 @@ public:
     void Cancel();
     // The password for the next job, if that is about this archive
     void SetPassword(const QString& archivePath, const QString& newPassword);
+    // Keys for games and consoles, for all jobs
+    void SetKeys(const NKeyRing& newKeys);
     // Answers passwordNeeded: does the last job again with this password.
     void EnterPassword(const QString& newPassword);
 
@@ -77,16 +89,9 @@ private:
     };
 
     // These run on the worker thread. Open throws NArchiveError.
-    [[nodiscard]] NOpenArchivePtr Open(const QString& archivePath, const QString& archivePassword) const;
-    [[nodiscard]] const NArchiveFormat* FindFormat(const NFileReader& file) const;
-    [[nodiscard]] NExtractResult RunExtract(NOpenArchivePtr archive, const QString& archivePath, const QString& targetDir, const QString& archivePassword);
+    [[nodiscard]] NOpenArchivePtr Open(const QString& archivePath, const QString& archivePassword, const NKeyRing& archiveKeys) const;
+    [[nodiscard]] NExtractResult RunExtract(NOpenArchivePtr archive, const QString& archivePath, const QString& targetDir, const QString& archivePassword, const NKeyRing& archiveKeys);
 
-    struct NWriterChoice
-    {
-        const NArchiveWriter* writer = nullptr;
-        QString suffix;
-    };
-    [[nodiscard]] NWriterChoice FindWriter(const QString& archivePath) const;
     // Returns an error message, or an empty string.
     [[nodiscard]] QString RunPack(const NPackRequest& request);
     [[nodiscard]] NPackJob MakeJob(const NPackRequest& request, const NWriterChoice& choice) const;
@@ -104,6 +109,7 @@ private:
     std::vector<std::unique_ptr<NArchiveWriter>> writers;
     NOpenArchivePtr openArchive; // the last opened archive, so extracting does not have to read the list again
     QString password;            // for the archive in lastArchive
+    NKeyRing keys;
     QString lastArchive;
     QString lastTargetDir; // empty if the last job was to open the archive
     NJobState state = NJobState::IDLE;

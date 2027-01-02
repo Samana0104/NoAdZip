@@ -44,6 +44,12 @@ QString NArchiveError::GetMessageText() const
     case NArchiveErrorKind::WRONG_PASSWORD:
         message = Text("error.wrongPassword");
         break;
+    case NArchiveErrorKind::KEY_NEEDED:
+        message = Text("error.keyNeeded", this->detail);
+        break;
+    case NArchiveErrorKind::WRONG_KEY:
+        message = Text("error.wrongKey", this->detail);
+        break;
     case NArchiveErrorKind::READ_FAILED:
         message = Text("error.readFailed", this->detail);
         break;
@@ -78,6 +84,27 @@ QString NArchiveError::GetMessageText() const
     return message;
 }
 
+QString NArchiveError::GetPackMessageText() const
+{
+    QString message;
+    switch(this->kind)
+    {
+    case NArchiveErrorKind::DAMAGED:
+        message = Text("error.damagedInput");
+        break;
+    case NArchiveErrorKind::UNSUPPORTED:
+        message = Text("error.cannotPack", this->detail);
+        break;
+    case NArchiveErrorKind::TOO_LARGE:
+        message = Text("error.tooLargeToPack");
+        break;
+    default:
+        message = GetMessageText();
+        break;
+    }
+    return message;
+}
+
 const char* NArchiveError::what() const noexcept
 {
     return "archive error";
@@ -91,6 +118,11 @@ void ThrowDamaged()
 void ThrowUnsupported(const QString& detail)
 {
     throw NArchiveError(NArchiveErrorKind::UNSUPPORTED, detail);
+}
+
+void ThrowWrongKey(const QString& name)
+{
+    throw NArchiveError(NArchiveErrorKind::WRONG_KEY, name);
 }
 
 }

@@ -34,6 +34,11 @@ std::optional<NArchiveErrorKind> GetPasswordProblem(const NArchiveError& error)
     {
         problem = kind;
     }
+    else if((kind == NArchiveErrorKind::KEY_NEEDED || kind == NArchiveErrorKind::WRONG_KEY) && !error.GetDetail().contains(QLatin1Char('/')))
+    {
+        // A single key can be entered like a password.
+        problem = kind == NArchiveErrorKind::KEY_NEEDED ? NArchiveErrorKind::ENCRYPTED : NArchiveErrorKind::WRONG_PASSWORD;
+    }
     return problem;
 }
 
@@ -109,12 +114,12 @@ void NArchiveHub::OpenArchive(const QString& archivePath)
     }
     this->openArchive.reset();
     this->lastTargetDir.clear();
-    this->workerPool.start([this, archivePath, archivePassword = this->password]
+    this->workerPool.start([this, archivePath, archivePassword = this->password, archiveKeys = this->keys]
                            {
                                NOpenResult result;
                                try
                                {
-                                   result.archive = Open(archivePath, archivePassword);
+                                   result.archive = Open(archivePath, archivePassword, archiveKeys);
                                }
                                catch(const NArchiveError& error)
                                {
@@ -141,9 +146,9 @@ void NArchiveHub::Extract(const QString& archivePath, const QString& targetDir)
         return;
     }
     this->lastTargetDir = targetDir;
-    this->workerPool.start([this, archive = this->openArchive, archivePath, targetDir, archivePassword = this->password]
+    this->workerPool.start([this, archive = this->openArchive, archivePath, targetDir, archivePassword = this->password, archiveKeys = this->keys]
                            {
-                               const NExtractResult result = RunExtract(archive, archivePath, targetDir, archivePassword);
+                               const NExtractResult result = RunExtract(archive, archivePath, targetDir, archivePassword, archiveKeys);
                                QMetaObject::invokeMethod(
                                    this, [this, targetDir, result]
                                    {
@@ -185,6 +190,11 @@ void NArchiveHub::SetPassword(const QString& archivePath, const QString& newPass
     this->password = newPassword;
 }
 
+void NArchiveHub::SetKeys(const NKeyRing& newKeys)
+{
+    this->keys = newKeys;
+}
+
 void NArchiveHub::EnterPassword(const QString& newPassword)
 {
     if(this->state != NJobState::IDLE || this->lastArchive.isEmpty())
@@ -210,12 +220,13 @@ void NArchiveHub::Cancel()
     this->isCancelRequested = true;
 }
 
-NArchiveHub::NOpenArchivePtr NArchiveHub::Open(const QString& archivePath, const QString& archivePassword) const
+NArchiveHub::NOpenArchivePtr NArchiveHub::Open(const QString& archivePath, const QString& archivePassword, const NKeyRing& archiveKeys) const
 {
     auto archive = std::make_shared<NOpenArchive>();
     archive->path = archivePath;
     archive->file = std::make_shared<NFileReader>(archivePath, &this->isCancelRequested);
     archive->file->SetPassword(archivePassword);
+    archive->file->SetKeys(archiveKeys);
     const NArchiveFormat* format = FindFormat(*archive->file);
     if(!format)
     {
@@ -239,14 +250,14 @@ const NArchiveFormat* NArchiveHub::FindFormat(const NFileReader& file) const
 }
 
 NExtractResult NArchiveHub::RunExtract(NOpenArchivePtr archive, const QString& archivePath, const QString& targetDir,
-                                       const QString& archivePassword)
+                                       const QString& archivePassword, const NKeyRing& archiveKeys)
 {
     NExtractResult result;
     try
     {
         if(!archive || archive->path != archivePath)
         {
-            archive = Open(archivePath, archivePassword);
+            archive = Open(archivePath, archivePassword, archiveKeys);
         }
         archive->file->SetPassword(archivePassword);
         // Ask before any file is written, so that trying again does not write files twice.
@@ -392,7 +403,7 @@ QString NArchiveHub::RunPack(const NPackRequest& request)
     }
     catch(const NArchiveError& exception)
     {
-        error = exception.GetMessageText();
+        error = exception.GetPackMessageText();
     }
     catch(const std::exception&)
     {

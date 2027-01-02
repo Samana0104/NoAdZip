@@ -137,6 +137,7 @@ int NArchiveWorker::RunJob(const NWorkerRequest& request)
                 return;
             }
             this->hub.SetPassword(request.archivePath, request.password);
+            this->hub.SetKeys(NKeyRing::FromText(request.keys));
             if(request.targetDir.isEmpty())
             {
                 this->hub.OpenArchive(request.archivePath);

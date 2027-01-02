@@ -17,6 +17,7 @@ struct NWorkerRequest
     QString targetDir; // empty: only read the list of entries
     QString password;
     QString language;                 // for the error messages
+    QString keys;                     // for games and consoles, as in NKeyRing::ToText
     std::optional<NPackRequest> pack; // Makes a new archive instead. Then only this and the language count.
 };
 

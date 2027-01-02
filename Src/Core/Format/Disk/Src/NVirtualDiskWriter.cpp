@@ -4,6 +4,7 @@
 
 #include "NArchiveError.h"
 #include "NByteBuilder.h"
+#include "NCrc32c.h"
 #include "NDiskLayout.h"
 #include "NTimeEncoder.h"
 
@@ -159,6 +160,134 @@ void WriteVhd(const NPackLayout& disk, const NPackInput& input, NFileWriter& out
         table.AddBe(place ? static_cast<quint32>((dataStart + *place * (BITMAP_SIZE + BLOCK_SIZE)) / SECTOR_SIZE) : UNUSED);
     }
     out.WriteAt(TABLE_POS, table.GetBytes());
+}
+
+void AddSum(std::vector<quint8>& bytes)
+{
+    constexpr size_t SUM_OFFSET = 4; // It is zero at that time.
+    const quint32 sum = NCrc32c::Update(0, bytes.data(), bytes.size());
+    qToLittleEndian(sum, bytes.data() + SUM_OFFSET);
+}
+
+void WriteVhdx(const NPackLayout& disk, const NPackInput& input, NFileWriter& out)
+{
+    constexpr quint64 MEGABYTE = 1024 * 1024;
+    constexpr quint64 BLOCK_SIZE = 2 * MEGABYTE;
+    constexpr quint64 PART_SIZE = 64 * 1024; // of the start of the file
+    constexpr size_t HEAD_SIZE = 4096;
+    constexpr size_t VALUES_HEAD_SIZE = 32;
+    constexpr quint64 LOG_START = MEGABYTE;
+    constexpr quint64 VALUES_START = 2 * MEGABYTE;
+    constexpr quint64 TABLE_START = 3 * MEGABYTE;
+    constexpr quint64 SECTORS_PER_BITS = 1ULL << 23;
+    constexpr quint64 IS_FULL = 6;
+    constexpr quint64 IS_ZERO = 2;
+    constexpr quint32 BIG_SECTOR = 4096;
+    constexpr quint32 REQUIRED = 4;
+    constexpr quint32 FOR_DISK = 2; // not for the file
+    const quint64 blockCount = CountBlocks(disk.GetSize(), BLOCK_SIZE);
+    const quint64 perBits = SECTORS_PER_BITS * SECTOR_SIZE / BLOCK_SIZE;
+    const quint64 tableSize = CountBlocks((blockCount + blockCount / perBits) * sizeof(quint64), MEGABYTE) * MEGABYTE;
+    const quint64 dataStart = TABLE_START + tableSize;
+    out.Write(std::vector<quint8>(dataStart));
+    const NPlaces places = CopyBlocks(disk, input, BLOCK_SIZE, [&out](std::span<const quint8> block)
+                                      {
+                                          out.Write(block);
+                                      });
+
+    NByteBuilder start;
+    start.AddBytes(QByteArrayLiteral("vhdxfile"));
+    for(const QChar letter : QStringLiteral("NoAdZip"))
+    {
+        start.AddLe(quint16{ letter.unicode() });
+    }
+    start.Pad(PART_SIZE);
+    const QUuid fileId = QUuid::createUuid();
+    for(const quint64 number : { 1, 2 }) // The second header counts.
+    {
+        NByteBuilder head;
+        head.AddBytes(QByteArrayLiteral("head"));
+        head.AddLe(quint32{ 0 });
+        head.AddLe(number);
+        AddId(head, fileId);
+        AddId(head, QUuid::createUuid());
+        AddId(head, QUuid()); // nothing is in the log
+        head.AddLe(quint16{ 0 });
+        head.AddLe(quint16{ 1 });
+        head.AddLe(static_cast<quint32>(MEGABYTE));
+        head.AddLe(LOG_START);
+        head.Pad(HEAD_SIZE);
+        std::vector<quint8> bytes = head.GetBytes();
+        AddSum(bytes);
+        start.AddBytes(bytes);
+        start.Pad(PART_SIZE);
+    }
+    NByteBuilder regions;
+    regions.AddBytes(QByteArrayLiteral("regi"));
+    regions.AddLe(quint32{ 0 });
+    regions.AddLe(quint32{ 2 });
+    regions.AddLe(quint32{ 0 });
+    const auto addRegion = [&regions](const QString& id, quint64 offset, quint64 size)
+    {
+        AddId(regions, QUuid(id));
+        regions.AddLe(offset);
+        regions.AddLe(static_cast<quint32>(size));
+        regions.AddLe(quint32{ 1 });
+    };
+    addRegion(QStringLiteral("{2DC27766-F623-4200-9D64-115E9BFD4A08}"), TABLE_START, tableSize);
+    addRegion(QStringLiteral("{8B7CA206-4790-4B9A-B8FE-575F050F886E}"), VALUES_START, MEGABYTE);
+    regions.Pad(PART_SIZE);
+    std::vector<quint8> regionBytes = regions.GetBytes();
+    AddSum(regionBytes);
+    start.AddBytes(regionBytes);
+    start.AddBytes(regionBytes);
+
+    NByteBuilder values;
+    NByteBuilder list;
+    quint16 valueCount = 0;
+    const auto addValue = [&](const QString& id, quint32 flags, auto value)
+    {
+        AddId(list, QUuid(id));
+        list.AddLe(static_cast<quint32>(PART_SIZE + values.GetBytes().size()));
+        list.AddLe(static_cast<quint32>(sizeof(value)));
+        list.AddLe(flags);
+        list.AddLe(quint32{ 0 });
+        if constexpr(std::is_same_v<decltype(value), QUuid>)
+        {
+            AddId(values, value);
+        }
+        else
+        {
+            values.AddLe(value);
+        }
+        valueCount++;
+    };
+    addValue(QStringLiteral("{CAA16737-FA36-4D43-B3B6-33F0AA44E76B}"), REQUIRED, BLOCK_SIZE); // and no flags
+    addValue(QStringLiteral("{2FA54224-CD1B-4876-B211-5DBED83BF4B8}"), REQUIRED | FOR_DISK, disk.GetSize());
+    addValue(QStringLiteral("{BECA12AB-B2E6-4523-93EF-C309E000C746}"), REQUIRED | FOR_DISK, QUuid::createUuid());
+    addValue(QStringLiteral("{8141BF1D-A96F-4709-BA47-F233A8FAAB5F}"), REQUIRED | FOR_DISK, static_cast<quint32>(SECTOR_SIZE));
+    addValue(QStringLiteral("{CDA348C7-445D-4471-9CC9-E9885251C556}"), REQUIRED | FOR_DISK, BIG_SECTOR);
+    NByteBuilder valuesHead;
+    valuesHead.AddBytes(QByteArrayLiteral("metadata"));
+    valuesHead.AddLe(quint16{ 0 });
+    valuesHead.AddLe(valueCount);
+    valuesHead.Pad(VALUES_HEAD_SIZE);
+    valuesHead.AddBytes(list.GetBytes());
+
+    NByteBuilder table;
+    for(quint64 block = 0; block < blockCount; block++)
+    {
+        if(block > 0 && block % perBits == 0)
+        {
+            table.AddLe(quint64{ 0 }); // the place of bits, which are only for disks that are based on others
+        }
+        const std::optional<quint32> place = places[block];
+        table.AddLe(place ? (dataStart + *place * BLOCK_SIZE) | IS_FULL : IS_ZERO);
+    }
+    out.WriteAt(0, start.GetBytes());
+    out.WriteAt(VALUES_START, valuesHead.GetBytes());
+    out.WriteAt(VALUES_START + PART_SIZE, values.GetBytes());
+    out.WriteAt(TABLE_START, table.GetBytes());
 }
 
 void WriteVdi(const NPackLayout& disk, const NPackInput& input, NFileWriter& out)
@@ -359,7 +488,7 @@ void WriteVmdk(const NPackLayout& disk, const NPackInput& input, NFileWriter& ou
 
 QStringList NVirtualDiskWriter::GetSuffixes() const
 {
-    return { QStringLiteral("vhd"), QStringLiteral("vdi"), QStringLiteral("qcow2"), QStringLiteral("vmdk") };
+    return { QStringLiteral("vhd"), QStringLiteral("vhdx"), QStringLiteral("vdi"), QStringLiteral("qcow2"), QStringLiteral("vmdk") };
 }
 
 QList<NPackSlot> NVirtualDiskWriter::GetSlots([[maybe_unused]] const QString& suffix) const
@@ -379,6 +508,10 @@ void NVirtualDiskWriter::Write(const NPackJob& job, const NPackInput& input, NFi
     if(job.suffix == QLatin1StringView("vhd"))
     {
         WriteVhd(disk, input, out);
+    }
+    else if(job.suffix == QLatin1StringView("vhdx"))
+    {
+        WriteVhdx(disk, input, out);
     }
     else if(job.suffix == QLatin1StringView("vdi"))
     {

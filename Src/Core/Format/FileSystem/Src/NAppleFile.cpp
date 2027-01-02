@@ -4,6 +4,7 @@
 #include "NBlockSource.h"
 #include "NByteParser.h"
 #include "NInflateDecoder.h"
+#include "NLzBitmapBlock.h"
 #include "NLzfseBlock.h"
 #include "NMemorySource.h"
 
@@ -21,7 +22,8 @@ enum class NMethod
     STORED,
     ZLIB,
     LZVN,
-    LZFSE
+    LZFSE,
+    LZ_BITMAP
 };
 
 struct NKind
@@ -31,7 +33,7 @@ struct NKind
     bool isInResource;
 };
 
-constexpr std::array<NKind, 8> KINDS{ {
+constexpr std::array<NKind, 10> KINDS{ {
     { 3, NMethod::ZLIB, false },
     { 4, NMethod::ZLIB, true },
     { 7, NMethod::LZVN, false },
@@ -40,6 +42,8 @@ constexpr std::array<NKind, 8> KINDS{ {
     { 10, NMethod::STORED, true },
     { 11, NMethod::LZFSE, false },
     { 12, NMethod::LZFSE, true },
+    { 13, NMethod::LZ_BITMAP, false },
+    { 14, NMethod::LZ_BITMAP, true },
 } };
 
 NBlockSource::NBlock Unpack(NMethod method, const QByteArray& packed, quint64 size)
@@ -70,6 +74,10 @@ NBlockSource::NBlock Unpack(NMethod method, const QByteArray& packed, quint64 si
     else if(method == NMethod::LZVN)
     {
         NLzfseBlock::UnpackLzvn(data, block);
+    }
+    else if(method == NMethod::LZ_BITMAP)
+    {
+        NLzBitmapBlock::Unpack(data, block);
     }
     else
     {

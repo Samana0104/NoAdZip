@@ -61,7 +61,7 @@ std::optional<NKeys> ReadKeys(const NFileReader& file, quint64 pos, qsizetype ke
     const QByteArray mark("CKIE\0", 5);
     const qsizetype padding = plain.back();
     std::optional<NKeys> keys;
-    if(padding > 0 && padding <= NTripleDes::BLOCK_SIZE && plain.endsWith(mark + QByteArray(padding, static_cast<char>(padding))) &&
+    if(padding > 0 && padding <= static_cast<qsizetype>(NTripleDes::BLOCK_SIZE) && plain.endsWith(mark + QByteArray(padding, static_cast<char>(padding))) &&
        plain.size() - padding - mark.size() >= keySize + MAC_KEY_SIZE)
     {
         keys = { plain.first(keySize), plain.sliced(keySize, MAC_KEY_SIZE) };

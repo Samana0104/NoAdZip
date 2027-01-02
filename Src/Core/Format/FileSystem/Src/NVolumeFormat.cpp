@@ -1,6 +1,8 @@
 #include "NVolumeFormat.h"
 
+#include "NAmigaVolume.h"
 #include "NBtrfsVolume.h"
+#include "NCommodoreVolume.h"
 #include "NErofsVolume.h"
 #include "NExfatVolume.h"
 #include "NF2fsVolume.h"
@@ -21,7 +23,7 @@ namespace
 struct NKind
 {
     NVolumeKind kind;
-    QLatin1String suffix;
+    QLatin1String suffixes; // with spaces between them
     bool (*isMatch)(const NFileReader& file);
     NVolumePtr (*open)(const NFileReaderPtr& file);
 };
@@ -34,9 +36,9 @@ template <typename VOLUME>
 }
 
 template <typename VOLUME>
-[[nodiscard]] constexpr NKind MakeKind(NVolumeKind kind, QLatin1String suffix)
+[[nodiscard]] constexpr NKind MakeKind(NVolumeKind kind, QLatin1String suffixes)
 {
-    return { kind, suffix, &VOLUME::IsMatch, &OpenVolume<VOLUME> };
+    return { kind, suffixes, &VOLUME::IsMatch, &OpenVolume<VOLUME> };
 }
 
 const std::array KINDS{
@@ -50,6 +52,8 @@ const std::array KINDS{
     MakeKind<NUfsVolume>(NVolumeKind::UFS, QLatin1String("ufs")),
     MakeKind<NZfsVolume>(NVolumeKind::ZFS, QLatin1String("zfs")),
     MakeKind<NRefsVolume>(NVolumeKind::REFS, QLatin1String("refs")),
+    MakeKind<NAmigaVolume>(NVolumeKind::AMIGA, QLatin1String("adf hdf")),
+    MakeKind<NCommodoreVolume>(NVolumeKind::COMMODORE, QLatin1String("d64 d71 d81")),
 };
 
 [[nodiscard]] const NKind& FindKind(NVolumeKind kind)
@@ -66,7 +70,14 @@ NVolumeFormat::NVolumeFormat(NVolumeKind kind)
 
 QStringList NVolumeFormat::GetSuffixes() const
 {
-    return { FindKind(this->kind).suffix, QStringLiteral("img"), QStringLiteral("raw") };
+    const QStringList suffixes = GetOwnSuffixes(this->kind) + QStringList{ QStringLiteral("img"), QStringLiteral("raw") };
+    return suffixes;
+}
+
+QStringList NVolumeFormat::GetOwnSuffixes(const NVolumeKind kind)
+{
+    const QStringList suffixes = QString(FindKind(kind).suffixes).split(QLatin1Char(' '));
+    return suffixes;
 }
 
 bool NVolumeFormat::IsMatch(const NFileReader& file) const

@@ -1,6 +1,8 @@
 #include "NVolumeWriter.h"
 
+#include "NAmigaLayout.h"
 #include "NBtrfsBuilder.h"
+#include "NCommodoreBuilder.h"
 #include "NDiskLayout.h"
 #include "NErofsBuilder.h"
 #include "NExfatLayout.h"
@@ -57,6 +59,8 @@ constexpr std::array KINDS{
     NKind{ NVolumeKind::UBIFS, NKind::NExtra::FLASH, &NUbifsBuilder::WriteImage, &NUbifsBuilder::GetMethods },
     NKind{ NVolumeKind::ZFS, NKind::NExtra::SIZE, &WriteBuilder<NZfsBuilder>, &NZfsBuilder::GetMethods },
     NKind{ NVolumeKind::UFS, NKind::NExtra::SIZE, &WriteLayout<NUfsLayout> },
+    NKind{ NVolumeKind::AMIGA, NKind::NExtra::SIZE, &WriteLayout<NAmigaLayout> },
+    NKind{ NVolumeKind::COMMODORE, NKind::NExtra::NONE, &WriteBuilder<NCommodoreBuilder> },
 };
 
 [[nodiscard]] const NKind& FindKind(NVolumeKind kind)
@@ -73,7 +77,8 @@ NVolumeWriter::NVolumeWriter(NVolumeKind kind)
 
 QStringList NVolumeWriter::GetSuffixes() const
 {
-    return { NVolumeFormat(this->kind).GetSuffixes().first() };
+    const QStringList suffixes = NVolumeFormat::GetOwnSuffixes(this->kind);
+    return suffixes;
 }
 
 QList<NPackSlot> NVolumeWriter::GetSlots(const QString& suffix) const

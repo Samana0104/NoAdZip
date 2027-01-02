@@ -2,6 +2,7 @@
 
 #include <QSet>
 
+#include "NAmigaPartitions.h"
 #include "NByteParser.h"
 #include "NCrc32.h"
 #include "NDiskVolumes.h"
@@ -191,7 +192,8 @@ bool NPartitionFormat::IsMatch(const NFileReader& file) const
     auto parts = ReadMbr(file, isGpt);
     if(!isGpt && parts.empty())
     {
-        return false;
+        const bool isAmiga = !NAmigaPartitions::Read(file).empty();
+        return isAmiga;
     }
     // Preserve direct FAT browsing. If there are other partitions, expose all of them.
     const auto fat = NFatParser::FindAll(file);
@@ -225,6 +227,10 @@ NArchiveReaderPtr NPartitionFormat::Open(const NFileReaderPtr& file) const
     }
     std::ranges::sort(parts, {}, &NPartition::first);
     std::vector<NDiskVolumes::NPartition> places;
+    if(parts.empty())
+    {
+        places = NAmigaPartitions::Read(*file);
+    }
     quint64 previous = 0;
     for(const auto& part : parts)
     {

@@ -16,7 +16,9 @@ enum class NVolumeKind
     UBIFS,
     UFS,
     ZFS,
-    REFS
+    REFS,
+    AMIGA,
+    COMMODORE
 };
 
 // The file systems that are read through NVolume
@@ -29,6 +31,8 @@ public:
     [[nodiscard]] bool IsMatch(const NFileReader& file) const override;
     [[nodiscard]] NArchiveReaderPtr Open(const NFileReaderPtr& file) const override;
 
+    // The names that only this file system has
+    [[nodiscard]] static QStringList GetOwnSuffixes(NVolumeKind kind);
     [[nodiscard]] static std::span<const NVolumeKind> GetKinds();
 
 private:

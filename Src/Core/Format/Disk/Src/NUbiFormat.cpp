@@ -198,7 +198,7 @@ NArchiveReaderPtr NUbiFormat::Open(const NFileReaderPtr& file) const
             continue;
         }
         const auto name = names.find(id);
-        found.push_back({ name == names.end() || name->second.isEmpty() ? QStringLiteral("volume-%1").arg(id) : NGamePack::CleanPath(name->second), MakeVolume(file, pieces, pieceSize) });
+        found.push_back({ name == names.end() || name->second.isEmpty() ? QStringLiteral("volume-%1").arg(id) : NGamePack::CleanPath(name->second), MakeVolume(file, pieces, pieceSize), std::nullopt });
     }
     if(found.empty())
     {

@@ -3,6 +3,7 @@
 #include "NAppleFile.h"
 #include "NByteParser.h"
 #include "NNameDecoder.h"
+#include "NOldMacDisk.h"
 #include "NRunSource.h"
 #include "NTimeDecoder.h"
 #include "NUnixMode.h"
@@ -382,18 +383,23 @@ private:
 
 QStringList NHfsFormat::GetSuffixes() const
 {
-    return { QStringLiteral("hfs"), QStringLiteral("hfsx") };
+    return { QStringLiteral("hfs"), QStringLiteral("hfsx"), QStringLiteral("dsk"), QStringLiteral("mfs") };
 }
 
 bool NHfsFormat::IsMatch(const NFileReader& file) const
 {
-    const bool isMatch = FindVolume(file).has_value();
+    const bool isMatch = FindVolume(file).has_value() || NOldMacDisk::IsMatch(file);
     return isMatch;
 }
 
 NArchiveReaderPtr NHfsFormat::Open(const NFileReaderPtr& file) const
 {
     const std::optional<quint64> start = FindVolume(*file);
+    if(!start && NOldMacDisk::IsMatch(*file))
+    {
+        NArchiveReaderPtr old = NOldMacDisk::Open(file);
+        return old;
+    }
     if(!start || *start >= file->GetSize())
     {
         ThrowDamaged();

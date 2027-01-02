@@ -14,6 +14,8 @@
 #include "NAceFormat.h"
 #include "NAceWriter.h"
 #include "NAdditiveFormat.h"
+#include "NAesCryptFormat.h"
+#include "NAesCryptWriter.h"
 #include "NAlembicFormat.h"
 #include "NAlembicWriter.h"
 #include "NAlzFormat.h"
@@ -25,6 +27,8 @@
 #include "NAndroidSparseWriter.h"
 #include "NApfsFormat.h"
 #include "NApfsWriter.h"
+#include "NAppleArchiveFormat.h"
+#include "NAppleArchiveWriter.h"
 #include "NArFormat.h"
 #include "NArWriter.h"
 #include "NArcFormat.h"
@@ -58,6 +62,8 @@
 #include "NCloneCdWriter.h"
 #include "NColladaFormat.h"
 #include "NColladaWriter.h"
+#include "NCompactProFormat.h"
+#include "NCompactProWriter.h"
 #include "NCompoundFormat.h"
 #include "NCompoundWriter.h"
 #include "NCpioFormat.h"
@@ -116,6 +122,8 @@
 #include "NLossyFormat.h"
 #include "NLzhFormat.h"
 #include "NLzhWriter.h"
+#include "NMacWrapFormat.h"
+#include "NMacWrapWriter.h"
 #include "NMachFormat.h"
 #include "NMd5Format.h"
 #include "NMd5Writer.h"
@@ -158,6 +166,8 @@
 #include "NPbpFormat.h"
 #include "NPbpWriter.h"
 #include "NPeFormat.h"
+#include "NPgpFormat.h"
+#include "NPgpWriter.h"
 #include "NPlyFormat.h"
 #include "NPlyWriter.h"
 #include "NPsarcFormat.h"
@@ -194,6 +204,8 @@
 #include "NStlWriter.h"
 #include "NStreamFormat.h"
 #include "NStreamWriter.h"
+#include "NStuffItFormat.h"
+#include "NStuffItWriter.h"
 #include "NTarFormat.h"
 #include "NTarWriter.h"
 #include "NTtaFormat.h"
@@ -350,9 +362,15 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NRpmFormat>());
     hub.AddFormat(std::make_unique<NArFormat>());
     hub.AddFormat(std::make_unique<NStreamFormat>());
+    hub.AddFormat(std::make_unique<NAesCryptFormat>());
+    hub.AddFormat(std::make_unique<NPgpFormat>());
     hub.AddFormat(std::make_unique<NCpioFormat>());
+    hub.AddFormat(std::make_unique<NAppleArchiveFormat>());
     hub.AddFormat(std::make_unique<NTarFormat>());
     hub.AddFormat(std::make_unique<NArcFormat>());
+    hub.AddFormat(std::make_unique<NStuffItFormat>());
+    hub.AddFormat(std::make_unique<NCompactProFormat>());
+    hub.AddFormat(std::make_unique<NMacWrapFormat>());
     hub.AddFormat(std::make_unique<NSqueezeFormat>());
     hub.AddFormat(std::make_unique<NZooFormat>());
     hub.AddFormat(std::make_unique<NAmigaLzxFormat>());
@@ -383,6 +401,8 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<N7zWriter>());
     hub.AddWriter(std::make_unique<NTarWriter>());
     hub.AddWriter(std::make_unique<NStreamWriter>());
+    hub.AddWriter(std::make_unique<NAesCryptWriter>());
+    hub.AddWriter(std::make_unique<NPgpWriter>());
     hub.AddWriter(std::make_unique<NIsoWriter>());
     hub.AddWriter(std::make_unique<NWimWriter>());
     hub.AddWriter(std::make_unique<NAlzWriter>());
@@ -390,6 +410,7 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NArWriter>());
     hub.AddWriter(std::make_unique<NDebWriter>());
     hub.AddWriter(std::make_unique<NCpioWriter>());
+    hub.AddWriter(std::make_unique<NAppleArchiveWriter>());
     hub.AddWriter(std::make_unique<NRpmWriter>());
     hub.AddWriter(std::make_unique<NXarWriter>());
     hub.AddWriter(std::make_unique<NSquashWriter>());
@@ -397,6 +418,9 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NCabWriter>());
     hub.AddWriter(std::make_unique<NAsarWriter>());
     hub.AddWriter(std::make_unique<NUueWriter>());
+    hub.AddWriter(std::make_unique<NStuffItWriter>());
+    hub.AddWriter(std::make_unique<NCompactProWriter>());
+    hub.AddWriter(std::make_unique<NMacWrapWriter>());
     hub.AddWriter(std::make_unique<NIntelHexWriter>());
     hub.AddWriter(std::make_unique<NFirmwareWriter>());
     hub.AddWriter(std::make_unique<NPackageWriter>());

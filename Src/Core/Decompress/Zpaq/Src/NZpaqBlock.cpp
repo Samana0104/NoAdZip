@@ -1,6 +1,7 @@
 #include "NZpaqBlock.h"
 
 #include "NArchiveError.h"
+#include "NFuzzMode.h"
 
 namespace NoAdZip
 {
@@ -138,7 +139,7 @@ std::optional<NZpaqBlock::NSegment> NZpaqBlock::Next()
 
 void NZpaqBlock::Prepare()
 {
-    constexpr quint64 MAX_MEMORY = 1536ULL * 1024 * 1024;
+    constexpr quint64 MAX_MEMORY = (IS_FUZZING ? 32ULL : 1536ULL) * 1024 * 1024;
     if(GetMemory() > MAX_MEMORY)
     {
         throw NArchiveError(NArchiveErrorKind::TOO_LARGE);

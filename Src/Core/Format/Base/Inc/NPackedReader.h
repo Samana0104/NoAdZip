@@ -14,7 +14,9 @@ struct NPackedFile
     std::optional<quint64> size; // in the stream. Without it, the file ends where the stream ends.
     std::optional<quint32> crc;
     std::vector<NSparsePiece> pieces; // empty for normal files
-    QByteArray sha1;                  // empty if there is none
+    QByteArray hash;                  // MD5, SHA-1, or SHA-256. Empty if there is none
+    // Changes the data of this file only, without changing its size. The checksums are about the result.
+    std::function<NSourcePtr(NByteSource& data)> filter{};
 };
 
 // The reader that all formats use. The archive is a list of packed streams, and each stream holds one or more files:

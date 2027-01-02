@@ -10,6 +10,7 @@ namespace NoAdZip
 namespace
 {
 
+constexpr quint64 HEAD = 0x1A45DFA3;
 constexpr quint64 SEGMENT = 0x18538067;
 constexpr quint64 TRACKS = 0x1654AE6B;
 constexpr quint64 TRACK = 0xAE;
@@ -94,6 +95,34 @@ void Visit(const NFileReader& file, const NExtent parent, const NVisit& visit)
     }
 }
 
+// Finds where each video starts, for packs of games that only put them behind each other.
+[[nodiscard]] std::vector<quint64> FindVideos(const NFileReader& file)
+{
+    constexpr quint64 MAX_HEAD = 12;
+    std::vector<quint64> starts;
+    quint64 pos = 0;
+    while(pos < file.GetSize())
+    {
+        const QByteArray bytes = file.Peek(pos, MAX_HEAD);
+        if(bytes.size() < static_cast<qsizetype>(MAX_HEAD) || (!bytes.startsWith("\x1A\x45\xDF\xA3") && !bytes.startsWith("\x18\x53\x80\x67")))
+        {
+            break;
+        }
+        NByteParser head(bytes);
+        if(ReadVint(head, true) == HEAD)
+        {
+            starts.push_back(pos);
+        }
+        const quint64 size = ReadVint(head, false);
+        if(size > file.GetSize() - pos - head.GetPos())
+        {
+            break;
+        }
+        pos += head.GetPos() + size;
+    }
+    return starts;
+}
+
 [[nodiscard]] QString ReadTrack(const NFileReader& file, const NExtent part, quint64& number, QByteArray& codec, QByteArray& config)
 {
     constexpr quint64 VIDEO = 1;
@@ -147,6 +176,19 @@ void Visit(const NFileReader& file, const NExtent parent, const NVisit& visit)
 
 NArchiveReaderPtr NVideoParts::ReadMatroska()
 {
+    const std::vector<quint64> starts = FindVideos(*this->file);
+    if(starts.size() > 1)
+    {
+        constexpr size_t PROBE_SIZE = 64;
+        auto videos = std::make_unique<NPackedReader>();
+        for(size_t index = 0; index < starts.size(); index++)
+        {
+            const quint64 end = index + 1 < starts.size() ? starts[index + 1] : this->file->GetSize();
+            const QString suffix = this->file->Peek(starts[index], PROBE_SIZE).contains("webm") ? QStringLiteral("webm") : QStringLiteral("mkv");
+            NGamePack::AddStored(*videos, this->file, QStringLiteral("%1.%2").arg(index + 1, 5, 10, QLatin1Char('0')).arg(suffix), { starts[index], end - starts[index] });
+        }
+        return videos;
+    }
     QHash<quint64, QString> tracks;
     constexpr qsizetype MAX_TRACKS = 127;
     quint32 attachments = 0;

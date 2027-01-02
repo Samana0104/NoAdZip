@@ -11,7 +11,7 @@ class NHuffmanLengths final
 public:
     NHuffmanLengths() = delete;
 
-    static constexpr size_t MAX_SYMBOLS = 512;
+    static constexpr size_t MAX_SYMBOLS = 704;
 
     // Symbols that never appear get length 0. A single used symbol gets length 1.
     // The code is optimal if no length has to be cut to maxBits.

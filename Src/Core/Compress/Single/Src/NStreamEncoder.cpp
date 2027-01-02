@@ -1,11 +1,16 @@
 #include "NStreamEncoder.h"
 
+#include "NBrotliEncoder.h"
 #include "NBzip2Encoder.h"
 #include "NDeflateEncoder.h"
 #include "NLz4Encoder.h"
+#include "NLzfseEncoder.h"
 #include "NLzipEncoder.h"
 #include "NLzmaFileEncoder.h"
+#include "NLzopEncoder.h"
 #include "NLzwEncoder.h"
+#include "NPbzEncoder.h"
+#include "NSnappyEncoder.h"
 #include "NXzEncoder.h"
 #include "NZstdEncoder.h"
 
@@ -37,7 +42,7 @@ public:
 
 QStringList NStreamEncoder::GetSuffixes()
 {
-    return { QStringLiteral("gz"), QStringLiteral("bz2"), QStringLiteral("xz"), QStringLiteral("zst"), QStringLiteral("lz4"), QStringLiteral("lz"), QStringLiteral("lzma"), QStringLiteral("z") };
+    return { QStringLiteral("gz"), QStringLiteral("bz2"), QStringLiteral("xz"), QStringLiteral("zst"), QStringLiteral("lz4"), QStringLiteral("lz"), QStringLiteral("lzma"), QStringLiteral("z"), QStringLiteral("lzfse"), QStringLiteral("sz"), QStringLiteral("pbzx"), QStringLiteral("br"), QStringLiteral("lzo") };
 }
 
 NBlockEncoderPtr NStreamEncoder::Make(const QString& suffix, NPackLevel level)
@@ -78,6 +83,26 @@ NBlockEncoderPtr NStreamEncoder::Make(const QString& suffix, NPackLevel level)
     else if(suffix == QLatin1StringView("z"))
     {
         encoder = std::make_unique<NLzwEncoder>(NLzwEncoder::COMPRESS_BITS, true);
+    }
+    else if(suffix == QLatin1StringView("lzfse"))
+    {
+        encoder = std::make_unique<NLzfseEncoder>(level);
+    }
+    else if(suffix == QLatin1StringView("sz"))
+    {
+        encoder = std::make_unique<NSnappyEncoder>(level);
+    }
+    else if(suffix == QLatin1StringView("pbzx"))
+    {
+        encoder = std::make_unique<NPbzEncoder>(NPbzEncoder::NMethod::LZMA, level);
+    }
+    else if(suffix == QLatin1StringView("br"))
+    {
+        encoder = std::make_unique<NBrotliEncoder>(level);
+    }
+    else if(suffix == QLatin1StringView("lzo"))
+    {
+        encoder = std::make_unique<NLzopEncoder>(level);
     }
     return encoder;
 }

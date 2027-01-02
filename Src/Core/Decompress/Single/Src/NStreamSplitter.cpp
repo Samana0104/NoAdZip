@@ -9,6 +9,7 @@
 #include "NFileSource.h"
 #include "NLzma2Decoder.h"
 #include "NPartSource.h"
+#include "NPbzDecoder.h"
 #include "NSpareThreads.h"
 #include "NXzDecoder.h"
 #include "NZstdDecoder.h"
@@ -291,6 +292,32 @@ NBlockRanges Find(const TFinder& finder, const NFileReader& file, const NPackedR
     return blocks;
 }
 
+// The chunks around the data of Apple. The flags are the letter of the method.
+NBlockRanges FindPbzChunks(const NFileReader& file, const NPackedRange& range)
+{
+    constexpr quint64 LETTER_PLACE = 3;
+    NHeaderReader reader(file, range);
+    const QByteArray letter = reader.Read(LETTER_PLACE, 1).ReadBytes(1);
+    NBlockRanges blocks;
+    quint64 pos = NPbzDecoder::HEADER_SIZE;
+    while(pos < range.size)
+    {
+        NByteParser header = reader.Read(pos, NPbzDecoder::CHUNK_HEADER_SIZE);
+        NBlockRange block;
+        block.size = header.ReadBe64();
+        block.packed.size = header.ReadBe64();
+        block.packed.offset = pos + NPbzDecoder::CHUNK_HEADER_SIZE;
+        block.flags = letter;
+        if(block.packed.size > range.size - block.packed.offset)
+        {
+            ThrowDamaged();
+        }
+        pos = block.packed.offset + block.packed.size;
+        blocks.push_back(std::move(block));
+    }
+    return blocks;
+}
+
 // Throws DAMAGED if a block does not have the size that the file says.
 class NSizeCheck final : public NByteSource
 {
@@ -378,6 +405,17 @@ NSourcePtr NStreamSplitter::Open(NPackerKind kind, const NFileReaderPtr& file, c
                                     const quint64 offset = range.offset + block.packed.offset;
                                     const quint64 paddedSize = (block.packed.size + 3) / 4 * 4;
                                     NSourcePtr decoder = std::make_unique<NXzDecoder>(MakeInput(std::make_unique<NFileSource>(file, offset, paddedSize)), block.flags);
+                                    return decoder;
+                                });
+        }
+        break;
+    case NPackerKind::PBZ:
+        blocks = Find(FindPbzChunks, *file, range);
+        if(!blocks.empty())
+        {
+            source = JoinBlocks(std::move(blocks), true, [file, range](const NBlockRange& block)
+                                {
+                                    NSourcePtr decoder = NPbzDecoder::OpenChunk(block.flags[0], std::make_unique<NFileSource>(file, range.offset + block.packed.offset, block.packed.size), block.packed.size, block.size);
                                     return decoder;
                                 });
         }

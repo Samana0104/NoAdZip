@@ -76,6 +76,11 @@ void NFilePacker::Add(const NPackItem& item, NFile file)
     }
 }
 
+void NFilePacker::AddStep(NOrderedPool::NStep step)
+{
+    this->pool.AddStep(std::move(step));
+}
+
 void NFilePacker::Finish()
 {
     this->pool.Finish();

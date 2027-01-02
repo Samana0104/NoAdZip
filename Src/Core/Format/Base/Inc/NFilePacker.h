@@ -30,6 +30,8 @@ public:
 
     // Files that hardly get smaller are stored. The item has to live until everything is finished.
     void Add(const NPackItem& item, NFile file);
+    // Something between the files
+    void AddStep(NOrderedPool::NStep step);
     void Finish();
 
     // Tries the start of the file. Music and films are packed already.

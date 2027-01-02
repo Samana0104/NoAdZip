@@ -20,6 +20,9 @@ enum class NPackerKind
     LZ4,
     LZOP,
     COMPRESS,
+    LZFSE,
+    SNAPPY,
+    PBZ,   // chunks of Apple with several methods
     BROTLI // has no magic number, so Detect does not find it
 };
 

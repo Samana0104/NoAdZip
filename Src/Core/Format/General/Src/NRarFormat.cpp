@@ -35,6 +35,34 @@ quint64 GetSignatureSize(const NFileReader& file, quint64 offset)
     return size;
 }
 
+// Programs that can open RAR files have the signature in them too, so what comes after it has to fit.
+bool HasFirstHeader(const NFileReader& file, const quint64 offset)
+{
+    constexpr quint64 MAX_HEADER = 16;
+    constexpr quint8 OLD_MAIN = 0x73;
+    constexpr quint8 MAIN = 1;
+    constexpr quint8 CIPHER = 4;
+    constexpr qsizetype SUM_SIZE_5 = 4;
+    constexpr quint8 HAS_MORE = 0x80;
+    const quint64 size = GetSignatureSize(file, offset);
+    const QByteArray head = file.Peek(offset + size, MAX_HEADER);
+    if(size == 0 || head.size() < static_cast<qsizetype>(MAX_HEADER))
+    {
+        return false;
+    }
+    if(size != static_cast<quint64>(SIGNATURE_5.size()))
+    {
+        return static_cast<quint8>(head[2]) == OLD_MAIN;
+    }
+    qsizetype pos = SUM_SIZE_5;
+    while(pos + 2 < head.size() && (static_cast<quint8>(head[pos]) & HAS_MORE) != 0)
+    {
+        pos++;
+    }
+    const auto kind = static_cast<quint8>(head[pos + 1]);
+    return kind == MAIN || kind == CIPHER;
+}
+
 std::optional<quint64> FindStart(const NFileReader& file, quint64 offset)
 {
     std::optional<quint64> start;
@@ -46,7 +74,8 @@ std::optional<quint64> FindStart(const NFileReader& file, quint64 offset)
     {
         start = NProgramFile::FindArchive(file, SIGNATURE_4.first(6), [&file](quint64 position)
                                           {
-                                              return GetSignatureSize(file, position) != 0;
+                                              const bool isArchive = HasFirstHeader(file, position);
+                                              return isArchive;
                                           });
     }
     return start;

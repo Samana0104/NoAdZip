@@ -6,10 +6,13 @@
 #include "NBzip2Decoder.h"
 #include "NGzipDecoder.h"
 #include "NLz4Decoder.h"
+#include "NLzfseDecoder.h"
 #include "NLzipDecoder.h"
 #include "NLzmaDecoder.h"
 #include "NLzopDecoder.h"
 #include "NLzwDecoder.h"
+#include "NPbzDecoder.h"
+#include "NSnappyDecoder.h"
 #include "NXzDecoder.h"
 #include "NZstdDecoder.h"
 
@@ -117,6 +120,18 @@ NPackerKind NStreamPacker::Detect(const QByteArray& head)
     {
         kind = NPackerKind::COMPRESS;
     }
+    else if(NLzfseDecoder::IsMatch(head))
+    {
+        kind = NPackerKind::LZFSE;
+    }
+    else if(head.startsWith(NSnappyDecoder::MAGIC))
+    {
+        kind = NPackerKind::SNAPPY;
+    }
+    else if(NPbzDecoder::IsMatch(head))
+    {
+        kind = NPackerKind::PBZ;
+    }
     else if(IsLzma(head))
     {
         kind = NPackerKind::LZMA;
@@ -165,6 +180,15 @@ NSourcePtr NStreamPacker::Open(NPackerKind kind, NSourcePtr source)
         break;
     case NPackerKind::COMPRESS:
         decoder = OpenCompress(std::move(input));
+        break;
+    case NPackerKind::LZFSE:
+        decoder = std::make_unique<NLzfseDecoder>(std::move(input));
+        break;
+    case NPackerKind::SNAPPY:
+        decoder = std::make_unique<NSnappyDecoder>(std::move(input));
+        break;
+    case NPackerKind::PBZ:
+        decoder = std::make_unique<NPbzDecoder>(std::move(input));
         break;
     }
     return decoder;

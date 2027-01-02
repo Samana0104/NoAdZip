@@ -2,6 +2,7 @@
 
 #include <QFile>
 
+#include "NBrotliTables.h"
 #include "NBrotliWords.h"
 
 namespace NoAdZip
@@ -11,84 +12,9 @@ namespace
 {
 
 constexpr size_t MAX_STEP = 64 * 1024;
-constexpr size_t LITERAL_SYMBOLS = 256;
-constexpr size_t COMMAND_SYMBOLS = 704;
-constexpr size_t COUNT_SYMBOLS = 26;
-constexpr size_t LITERAL_CONTEXTS = 64;
-constexpr size_t DISTANCE_CONTEXTS = 4;
-constexpr quint32 NEAR_SYMBOLS = 16; // distances near one of the last four
 constexpr quint32 NO_SWITCH = std::numeric_limits<quint32>::max();
 
-struct NRange
-{
-    quint32 base = 0;
-    unsigned extraBits = 0;
-};
-
-// Each range starts where the one before ends.
-template <size_t SIZE>
-constexpr std::array<NRange, SIZE> MakeRanges(quint32 first, const std::array<quint8, SIZE>& extraBits)
-{
-    std::array<NRange, SIZE> ranges{};
-    for(size_t index = 0; index < SIZE; index++)
-    {
-        ranges[index] = { first, extraBits[index] };
-        first += 1U << extraBits[index];
-    }
-    return ranges;
-}
-
-constexpr std::array INSERT_RANGES = MakeRanges<24>(0, { 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9, 10, 12, 14, 24 });
-constexpr std::array COPY_RANGES = MakeRanges<24>(2, { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9, 10, 24 });
-constexpr std::array COUNT_RANGES = MakeRanges<COUNT_SYMBOLS>(1, { 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 7, 8, 9, 10, 11, 12, 13, 24 });
-
-// The lookup tables for contexts, from section 7.1
-constexpr std::array<quint8, 128> TEXT_CONTEXTS{
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 4, 0, 0, 4, 0, 0,                 //
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,                 //
-    8, 12, 16, 12, 12, 20, 12, 16, 24, 28, 12, 12, 32, 12, 36, 12,  //
-    44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 32, 32, 24, 40, 28, 12, //
-    12, 48, 52, 52, 52, 48, 52, 52, 52, 48, 52, 52, 52, 52, 52, 48, //
-    52, 52, 52, 52, 52, 48, 52, 52, 52, 52, 52, 24, 12, 28, 12, 12, //
-    12, 56, 60, 60, 60, 56, 60, 60, 60, 56, 60, 60, 60, 60, 60, 56, //
-    60, 60, 60, 60, 60, 56, 60, 60, 60, 60, 60, 24, 12, 28, 12, 0
-};
-
-// For the last byte in a text. Bytes from 128 on belong to letters outside of ASCII.
-constexpr std::array<quint8, 256> LAST_TEXT = []
-{
-    std::array<quint8, 256> table{};
-    for(size_t value = 0; value < table.size(); value++)
-    {
-        const auto high = static_cast<quint8>(value >= 0xC0 ? 2 : 0);
-        table[value] = value < TEXT_CONTEXTS.size() ? TEXT_CONTEXTS[value] : static_cast<quint8>((value & 1) | high);
-    }
-    return table;
-}();
-
-// For the byte before the last one
-constexpr std::array<quint8, 256> SECOND_TEXT = []
-{
-    std::array<quint8, 256> table{};
-    for(size_t value = 0; value < table.size(); value++)
-    {
-        quint8 kind = 0;
-        if(value >= 'a' && value <= 'z')
-        {
-            kind = 3;
-        }
-        else if((value >= 'A' && value <= 'Z') || (value >= '0' && value <= '9') || value >= 0xE0)
-        {
-            kind = 2;
-        }
-        else if(value > ' ' && value < 0x7F)
-        {
-            kind = 1;
-        }
-        table[value] = kind;
-    }
-    return table;
-}();
+constexpr std::array COUNT_RANGES = MakeBrotliRanges<BROTLI_COUNTS>(1, { 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 7, 8, 9, 10, 11, 12, 13, 24 });
 
 constexpr std::array<quint8, 256> SIGNED_SIZES = []
 {
@@ -217,9 +143,6 @@ void NBrotliDecoder::ReadSimpleTable(NLsbHuffmanTable& table, size_t symbolCount
 
 void NBrotliDecoder::ReadComplexTable(NLsbHuffmanTable& table, size_t symbolCount, size_t skipped)
 {
-    constexpr quint32 REPEAT_LAST = 16;
-    constexpr quint32 REPEAT_ZERO = 17;
-    constexpr std::array<quint8, 18> ORDER{ 1, 2, 3, 4, 0, 5, 17, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
     struct NLengthCode
     {
         quint8 length;
@@ -227,16 +150,16 @@ void NBrotliDecoder::ReadComplexTable(NLsbHuffmanTable& table, size_t symbolCoun
     };
     constexpr std::array<NLengthCode, 16> LENGTH_CODES{ { { 0, 2 }, { 4, 2 }, { 3, 2 }, { 2, 3 }, { 0, 2 }, { 4, 2 }, { 3, 2 }, { 1, 4 }, { 0, 2 }, { 4, 2 }, { 3, 2 }, { 2, 3 }, { 0, 2 }, { 4, 2 }, { 3, 2 }, { 5, 4 } } };
 
-    std::array<quint8, ORDER.size()> preLengths{};
+    std::array<quint8, BROTLI_ORDER.size()> preLengths{};
     constexpr quint32 FULL_SPACE = 32;
     quint32 space = 0;
     size_t used = 0;
-    for(size_t index = skipped; index < ORDER.size() && space < FULL_SPACE; index++)
+    for(size_t index = skipped; index < BROTLI_ORDER.size() && space < FULL_SPACE; index++)
     {
         this->bits.Fill();
         const NLengthCode code = LENGTH_CODES[this->bits.Peek(4)];
         this->bits.Drop(code.size);
-        preLengths[ORDER[index]] = code.length;
+        preLengths[BROTLI_ORDER[index]] = code.length;
         if(code.length != 0)
         {
             space += FULL_SPACE >> code.length;
@@ -273,7 +196,7 @@ void NBrotliDecoder::ReadComplexTable(NLsbHuffmanTable& table, size_t symbolCoun
     {
         this->bits.Fill();
         const quint32 symbol = preTable.Decode(this->bits);
-        if(symbol < REPEAT_LAST)
+        if(symbol < BROTLI_REPEAT_LAST)
         {
             repeatCode = 0;
             lengths[index++] = static_cast<quint8>(symbol);
@@ -284,7 +207,7 @@ void NBrotliDecoder::ReadComplexTable(NLsbHuffmanTable& table, size_t symbolCoun
             }
             continue;
         }
-        const unsigned extraBits = symbol == REPEAT_ZERO ? 3 : 2;
+        const unsigned extraBits = symbol == BROTLI_REPEAT_ZERO ? 3 : 2;
         const size_t oldRepeat = symbol == repeatCode ? repeat : 0;
         repeatCode = symbol;
         repeat = (oldRepeat > 0 ? (oldRepeat - 2) << extraBits : 0) + this->bits.Take(extraBits) + 3;
@@ -293,7 +216,7 @@ void NBrotliDecoder::ReadComplexTable(NLsbHuffmanTable& table, size_t symbolCoun
         {
             ThrowDamaged();
         }
-        if(symbol == REPEAT_LAST)
+        if(symbol == BROTLI_REPEAT_LAST)
         {
             std::fill_n(lengths.begin() + static_cast<ptrdiff_t>(index), added, lastLength);
             codeSpace += static_cast<quint32>(added) * (FULL_CODE_SPACE >> lastLength);
@@ -324,7 +247,7 @@ void NBrotliDecoder::ReadTable(NLsbHuffmanTable& table, size_t symbolCount)
 quint32 NBrotliDecoder::ReadSwitchSize(const NSwitch& target)
 {
     this->bits.Fill();
-    const NRange range = COUNT_RANGES[target.countCodes.Decode(this->bits)];
+    const NBrotliRange range = COUNT_RANGES[target.countCodes.Decode(this->bits)];
     return range.base + this->bits.Read(range.extraBits);
 }
 
@@ -337,7 +260,7 @@ void NBrotliDecoder::ReadSwitch(NSwitch& target)
     if(target.typeCount > 1)
     {
         ReadTable(target.typeCodes, target.typeCount + 2);
-        ReadTable(target.countCodes, COUNT_SYMBOLS);
+        ReadTable(target.countCodes, BROTLI_COUNTS);
         target.left = ReadSwitchSize(target);
     }
 }
@@ -432,9 +355,9 @@ void NBrotliDecoder::ReadCodes()
     }
     size_t literalCount = 1;
     size_t distanceCount = 1;
-    this->literalMap.resize(this->literalSwitch.typeCount * LITERAL_CONTEXTS);
+    this->literalMap.resize(this->literalSwitch.typeCount * BROTLI_LITERAL_CONTEXTS);
     ReadContextMap(this->literalMap, literalCount);
-    this->distanceMap.resize(this->distanceSwitch.typeCount * DISTANCE_CONTEXTS);
+    this->distanceMap.resize(this->distanceSwitch.typeCount * BROTLI_DISTANCE_CONTEXTS);
     ReadContextMap(this->distanceMap, distanceCount);
 
     this->literalTables.resize(literalCount);
@@ -442,16 +365,16 @@ void NBrotliDecoder::ReadCodes()
     this->distanceTables.resize(distanceCount);
     for(NLsbHuffmanTable& table : this->literalTables)
     {
-        ReadTable(table, LITERAL_SYMBOLS);
+        ReadTable(table, BROTLI_LITERALS);
     }
     for(NLsbHuffmanTable& table : this->commandTables)
     {
-        ReadTable(table, COMMAND_SYMBOLS);
+        ReadTable(table, BROTLI_COMMANDS);
     }
     constexpr size_t FAR_SYMBOLS = 48;
     for(NLsbHuffmanTable& table : this->distanceTables)
     {
-        ReadTable(table, NEAR_SYMBOLS + this->directCount + (FAR_SYMBOLS << this->postfixBits));
+        ReadTable(table, BROTLI_NEAR_DISTANCES + this->directCount + (FAR_SYMBOLS << this->postfixBits));
     }
 }
 
@@ -519,8 +442,8 @@ void NBrotliDecoder::ReadCommand()
     this->bits.Fill();
     const quint32 symbol = this->commandTables[this->commandSwitch.type].Decode(this->bits);
     const NCell cell = CELLS[symbol >> 6];
-    const NRange insertRange = INSERT_RANGES[cell.insert + ((symbol >> 3) & 7)];
-    const NRange copyRange = COPY_RANGES[cell.copy + (symbol & 7)];
+    const NBrotliRange insertRange = BROTLI_INSERT_RANGES[cell.insert + ((symbol >> 3) & 7)];
+    const NBrotliRange copyRange = BROTLI_COPY_RANGES[cell.copy + (symbol & 7)];
     this->insertLeft = insertRange.base + this->bits.Read(insertRange.extraBits);
     this->copyLeft = copyRange.base + this->bits.Read(copyRange.extraBits);
     this->isSameDistance = symbol < SAME_DISTANCE_LIMIT;
@@ -539,7 +462,7 @@ void NBrotliDecoder::DecodeLiterals()
     }
     const size_t room = this->writeLimit + MAX_STEP - this->writePos;
     const size_t size = std::min({ this->insertLeft, static_cast<size_t>(this->literalSwitch.left), room });
-    const quint8* const map = this->literalMap.data() + this->literalSwitch.type * LITERAL_CONTEXTS;
+    const quint8* const map = this->literalMap.data() + this->literalSwitch.type * BROTLI_LITERAL_CONTEXTS;
     quint8* out = this->window + this->writePos;
     quint8 last = this->produced > 0 ? out[-1] : 0;
     quint8 second = this->produced > 1 ? out[-2] : 0;
@@ -572,7 +495,7 @@ void NBrotliDecoder::DecodeLiterals()
     case NContextMode::TEXT:
         decode([&]
                {
-                   return LAST_TEXT[last] | SECOND_TEXT[second];
+                   return BROTLI_LAST_TEXT[last] | BROTLI_SECOND_TEXT[second];
                });
         break;
     case NContextMode::SIGNED:
@@ -620,22 +543,22 @@ void NBrotliDecoder::ReadDistance()
             NextType(this->distanceSwitch);
         }
         this->distanceSwitch.left--;
-        const size_t context = std::min(this->copyLeft - 2, DISTANCE_CONTEXTS - 1);
-        const size_t table = this->distanceMap[this->distanceSwitch.type * DISTANCE_CONTEXTS + context];
+        const size_t context = std::min(this->copyLeft - 2, BROTLI_DISTANCE_CONTEXTS - 1);
+        const size_t table = this->distanceMap[this->distanceSwitch.type * BROTLI_DISTANCE_CONTEXTS + context];
         this->bits.Fill();
         symbol = this->distanceTables[table].Decode(this->bits);
     }
-    if(symbol < NEAR_SYMBOLS)
+    if(symbol < BROTLI_NEAR_DISTANCES)
     {
         this->distance = GetNearDistance(symbol);
     }
-    else if(symbol < NEAR_SYMBOLS + this->directCount)
+    else if(symbol < BROTLI_NEAR_DISTANCES + this->directCount)
     {
-        this->distance = symbol - NEAR_SYMBOLS + 1;
+        this->distance = symbol - BROTLI_NEAR_DISTANCES + 1;
     }
     else
     {
-        const quint32 value = symbol - NEAR_SYMBOLS - this->directCount;
+        const quint32 value = symbol - BROTLI_NEAR_DISTANCES - this->directCount;
         const quint32 high = value >> this->postfixBits;
         const quint32 low = value & ((1U << this->postfixBits) - 1);
         const unsigned extraBits = 1 + (high >> 1);

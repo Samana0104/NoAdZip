@@ -10,14 +10,16 @@ namespace NoAdZip
 enum class NUuKind
 {
     UU,
-    BASE64
+    XX, // the same with other letters
+    BASE64,
+    YENC // bytes that are nearly as they were, for news groups
 };
 
 // Files that were turned into text for old mail programs
 class NUuDecoder final : public NByteSource
 {
 public:
-    // input: the lines after the one with the name
+    // input: the lines after the one with the name. There has to be an end mark, except for YENC.
     NUuDecoder(NInputPtr input, NUuKind kind);
 
     [[nodiscard]] size_t Read(quint8* out, size_t size) override;

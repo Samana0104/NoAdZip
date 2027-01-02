@@ -5,7 +5,7 @@
 namespace NoAdZip
 {
 
-// Text files with encoded files in them (.uue)
+// Text files with encoded files in them, for mails and news groups (.uue, .xxe, .b64, .yenc)
 class NUueFormat final : public NArchiveFormat
 {
 public:

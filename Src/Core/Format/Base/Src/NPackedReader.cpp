@@ -11,6 +11,23 @@
 namespace NoAdZip
 {
 
+namespace
+{
+
+// The size of a hash says which one it is.
+QCryptographicHash::Algorithm GetAlgorithm(const QByteArray& hash)
+{
+    constexpr std::array ALGORITHMS{ QCryptographicHash::Md5, QCryptographicHash::Sha1, QCryptographicHash::Sha256 };
+    const auto* const algorithm = std::ranges::find(ALGORITHMS, hash.size(), [](QCryptographicHash::Algorithm candidate)
+                                                    {
+                                                        const qsizetype size = QCryptographicHash::hashLength(candidate);
+                                                        return size;
+                                                    });
+    return algorithm == ALGORITHMS.end() ? QCryptographicHash::Sha1 : *algorithm;
+}
+
+}
+
 void NPackedReader::AddStream(NOpenStream open, quint64 memory)
 {
     this->streams.push_back({ std::move(open), {} });
@@ -26,7 +43,7 @@ void NPackedReader::AddFile(NArchiveEntry entry, NPackedFile file)
 void NPackedReader::AddFile(NArchiveEntry entry, std::optional<quint64> size, std::optional<quint32> crc, NOpenStream open, quint64 memory)
 {
     AddStream(std::move(open), memory);
-    AddFile(std::move(entry), NPackedFile{ 0, size, crc, {}, {} });
+    AddFile(std::move(entry), NPackedFile{ 0, size, crc, {}, {}, {} });
 }
 
 void NPackedReader::AddEntry(NArchiveEntry entry)
@@ -178,7 +195,8 @@ void NPackedReader::CheckPassword() const
         {
             throw NArchiveError(NArchiveErrorKind::WRONG_PASSWORD);
         }
-        if(error.GetKind() == NArchiveErrorKind::ENCRYPTED || error.GetKind() == NArchiveErrorKind::WRONG_PASSWORD)
+        const bool isKeyProblem = error.GetKind() == NArchiveErrorKind::KEY_NEEDED || error.GetKind() == NArchiveErrorKind::WRONG_KEY;
+        if(isKeyProblem || error.GetKind() == NArchiveErrorKind::ENCRYPTED || error.GetKind() == NArchiveErrorKind::WRONG_PASSWORD)
         {
             throw;
         }
@@ -208,10 +226,12 @@ void NPackedReader::ReadGroup(size_t group, NEntrySink& sink) const
         {
             source->Skip(item.file.offset - position);
         }
-        NEntrySource data(*source, item.file.size, item.file.crc);
-        if(!item.file.sha1.isEmpty())
+        NEntrySource stored(*source, item.file.size, std::nullopt);
+        const NSourcePtr filtered = item.file.filter ? item.file.filter(stored) : nullptr;
+        NEntrySource data(filtered != nullptr ? *filtered : *source, item.file.size, item.file.crc);
+        if(!item.file.hash.isEmpty())
         {
-            data.SetChecksum(std::make_unique<NHashChecksum>(QCryptographicHash::Sha1, item.file.sha1));
+            data.SetChecksum(std::make_unique<NHashChecksum>(GetAlgorithm(item.file.hash), item.file.hash));
         }
         if(item.file.pieces.empty())
         {
@@ -222,7 +242,14 @@ void NPackedReader::ReadGroup(size_t group, NEntrySink& sink) const
             NSparseSource sparse(data, item.file.pieces, static_cast<quint64>(entry.size));
             sink.WriteEntry(item.entry, sparse);
         }
-        data.SkipRest();
+        if(filtered != nullptr)
+        {
+            stored.SkipRest();
+        }
+        else
+        {
+            data.SkipRest();
+        }
         position = item.file.offset + item.file.size.value_or(0);
     }
 }

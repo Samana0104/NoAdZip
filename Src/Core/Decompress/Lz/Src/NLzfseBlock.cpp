@@ -333,61 +333,68 @@ size_t UnpackCoded(std::span<const quint8> packed, std::span<quint8> out, size_t
 void NLzfseBlock::Unpack(std::span<const quint8> packed, std::span<quint8> out)
 {
     size_t pos = 0;
-    while(true)
+    size_t used = UnpackBlock(packed, out, pos);
+    while(used > 0)
     {
-        const quint32 magic = ReadLe32(packed, 0);
-        if(magic == MAGIC_END)
-        {
-            break;
-        }
-        const size_t blockSize = ReadLe32(packed, 4);
-        if(blockSize > out.size() - pos)
-        {
-            ThrowDamaged();
-        }
-        const size_t start = pos;
-        size_t used = 0;
-        if(magic == MAGIC_STORED)
-        {
-            constexpr size_t HEADER_SIZE = 8;
-            used = HEADER_SIZE + blockSize;
-            if(used > packed.size())
-            {
-                ThrowDamaged();
-            }
-            std::ranges::copy(packed.subspan(HEADER_SIZE, blockSize), out.begin() + static_cast<ptrdiff_t>(pos));
-            pos += blockSize;
-        }
-        else if(magic == MAGIC_LZVN)
-        {
-            constexpr size_t HEADER_SIZE = 12;
-            const size_t packedSize = ReadLe32(packed, 8);
-            if(packedSize > packed.size() - HEADER_SIZE)
-            {
-                ThrowDamaged();
-            }
-            UnpackLzvn(packed.subspan(HEADER_SIZE, packedSize), out.first(pos + blockSize), pos);
-            used = HEADER_SIZE + packedSize;
-            pos += blockSize;
-        }
-        else if(magic == MAGIC_V1 || magic == MAGIC_V2)
-        {
-            used = UnpackCoded(packed, out.first(pos + blockSize), pos);
-        }
-        else
-        {
-            ThrowDamaged();
-        }
-        if(pos - start != blockSize)
-        {
-            ThrowDamaged();
-        }
         packed = packed.subspan(used);
+        used = UnpackBlock(packed, out, pos);
     }
     if(pos != out.size())
     {
         ThrowDamaged();
     }
+}
+
+size_t NLzfseBlock::UnpackBlock(std::span<const quint8> packed, std::span<quint8> out, size_t& pos)
+{
+    const quint32 magic = ReadLe32(packed, 0);
+    if(magic == MAGIC_END)
+    {
+        return 0;
+    }
+    const size_t blockSize = ReadLe32(packed, 4);
+    if(blockSize > out.size() - pos)
+    {
+        ThrowDamaged();
+    }
+    const size_t start = pos;
+    size_t used = 0;
+    if(magic == MAGIC_STORED)
+    {
+        constexpr size_t HEADER_SIZE = 8;
+        used = HEADER_SIZE + blockSize;
+        if(used > packed.size())
+        {
+            ThrowDamaged();
+        }
+        std::ranges::copy(packed.subspan(HEADER_SIZE, blockSize), out.begin() + static_cast<ptrdiff_t>(pos));
+        pos += blockSize;
+    }
+    else if(magic == MAGIC_LZVN)
+    {
+        constexpr size_t HEADER_SIZE = 12;
+        const size_t packedSize = ReadLe32(packed, 8);
+        if(packedSize > packed.size() - HEADER_SIZE)
+        {
+            ThrowDamaged();
+        }
+        UnpackLzvn(packed.subspan(HEADER_SIZE, packedSize), out.first(pos + blockSize), pos);
+        used = HEADER_SIZE + packedSize;
+        pos += blockSize;
+    }
+    else if(magic == MAGIC_V1 || magic == MAGIC_V2)
+    {
+        used = UnpackCoded(packed, out.first(pos + blockSize), pos);
+    }
+    else
+    {
+        ThrowDamaged();
+    }
+    if(pos - start != blockSize)
+    {
+        ThrowDamaged();
+    }
+    return used;
 }
 
 void NLzfseBlock::UnpackLzvn(std::span<const quint8> packed, std::span<quint8> out, size_t start)

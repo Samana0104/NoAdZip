@@ -10,8 +10,10 @@ namespace NoAdZip
 class NCrcEncoder final : public NBlockEncoder
 {
 public:
-    NCrcEncoder(NBlockEncoderPtr inner, const NPackMonitor& monitor)
+    // start: the checksum of data that comes before
+    NCrcEncoder(NBlockEncoderPtr inner, const NPackMonitor& monitor, const quint32 start = 0)
         : inner(std::move(inner))
+        , crc(start)
     {
         this->inner->SetMonitor(monitor);
     }
@@ -63,7 +65,7 @@ public:
 
 private:
     NBlockEncoderPtr inner;
-    quint32 crc = 0;
+    quint32 crc;
 };
 
 }

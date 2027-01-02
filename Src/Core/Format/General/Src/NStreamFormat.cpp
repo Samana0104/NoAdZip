@@ -3,6 +3,7 @@
 #include <QFileInfo>
 
 #include "NAheadSource.h"
+#include "NAppleArchiveParser.h"
 #include "NCpioParser.h"
 #include "NFileSource.h"
 #include "NGzipDecoder.h"
@@ -73,7 +74,7 @@ NArchiveEntry MakeEntry(const NFileReaderPtr& file, NPackerKind kind)
 
 QStringList NStreamFormat::GetSuffixes() const
 {
-    const QString names = QStringLiteral("gz tgz bz2 tbz2 tbz xz txz lzma tlz lz zst tzst lz4 z taz lzo tzo br tbr");
+    const QString names = QStringLiteral("gz tgz bz2 tbz2 tbz xz txz lzma tlz lz zst tzst lz4 z taz lzo tzo br tbr lzfse sz pbzx aar yaa");
     const QStringList suffixes = names.split(QLatin1Char(' '));
     return suffixes;
 }
@@ -104,6 +105,10 @@ NArchiveReaderPtr NStreamFormat::Open(const NFileReaderPtr& file) const
     else if(NCpioParser::IsMatch(head))
     {
         reader = NCpioParser(NContainer(open)).Parse();
+    }
+    else if(NAppleArchiveParser::IsMatch(head))
+    {
+        reader = NAppleArchiveParser(NContainer(open)).Parse();
     }
     else
     {

@@ -9,14 +9,38 @@
 
 #include "N7zWriter.h"
 #include "NAacWriter.h"
+#include "NAdxWriter.h"
+#include "NAesCryptWriter.h"
 #include "NAlzWriter.h"
+#include "NAppleArchiveWriter.h"
+#include "NArchiveError.h"
+#include "NArchiveHub.h"
+#include "NBootWriter.h"
+#include "NBrotliEncoder.h"
 #include "NBzip2Encoder.h"
+#include "NCompactProWriter.h"
+#include "NCpioWriter.h"
+#include "NCrc32.h"
+#include "NCriWriter.h"
 #include "NDeflateEncoder.h"
+#include "NEaPackWriter.h"
 #include "NEggWriter.h"
+#include "NFatWriter.h"
 #include "NFirmwareWriter.h"
 #include "NFlacWriter.h"
+#include "NFloppyWriter.h"
+#include "NFmodWriter.h"
+#include "NFormatRegistry.h"
 #include "NFuzzArchive.h"
+#include "NGameCubeWriter.h"
+#include "NGameMakerWriter.h"
+#include "NGodotWriter.h"
+#include "NGravityWriter.h"
+#include "NHfsWriter.h"
 #include "NLzmaPacker.h"
+#include "NMacWrapWriter.h"
+#include "NMaxisWriter.h"
+#include "NMfsWriter.h"
 #include "NMonkeyWriter.h"
 #include "NMp4Writer.h"
 #include "NMpegWriter.h"
@@ -25,11 +49,19 @@
 #include "NParamWriter.h"
 #include "NPsarcWriter.h"
 #include "NShortenWriter.h"
+#include "NSpikeWriter.h"
+#include "NStuffItWriter.h"
+#include "NSuperWriter.h"
+#include "NSwitchWriter.h"
+#include "NTarWriter.h"
 #include "NTtaWriter.h"
 #include "NUbiWriter.h"
+#include "NUnrealWriter.h"
 #include "NVectorSink.h"
+#include "NVirtualDiskWriter.h"
 #include "NVolumeWriter.h"
 #include "NWavpackWriter.h"
+#include "NWwiseWriter.h"
 #include "NZipWriter.h"
 #include "NZstdEncoder.h"
 
@@ -105,6 +137,25 @@ QByteArray ReadBytes(const QString& path)
     return data;
 }
 
+// The parts of sound files that count from the highest byte
+QByteArray ToBigBytes(quint64 number, qsizetype size)
+{
+    QByteArray bytes(size, '\0');
+    for(qsizetype index = size - 1; index >= 0; index--)
+    {
+        bytes[index] = static_cast<char>(number);
+        number >>= 8;
+    }
+    return bytes;
+}
+
+QByteArray ToBytes(quint64 number, qsizetype size)
+{
+    std::array<char, sizeof(quint64)> bytes;
+    qToLittleEndian(number, bytes.data());
+    return { bytes.data(), size };
+}
+
 // Archives with a folder and two files, made by the writers of the app
 void MakeArchives(const QString& root, const std::vector<quint8>& text, const std::vector<quint8>& mixed)
 {
@@ -155,6 +206,75 @@ void MakeArchives(const QString& root, const std::vector<quint8>& text, const st
     write(N7zWriter(), QStringLiteral("N7zFormatFuzz"));
     write(NAlzWriter(), QStringLiteral("NAlzFormatFuzz"));
     write(NEggWriter(), QStringLiteral("NEggFormatFuzz"));
+    write(NTarWriter(), QStringLiteral("NStreamFormatFuzz"));
+    write(NAppleArchiveWriter(), QStringLiteral("NStreamFormatFuzz"));
+    write(NCpioWriter(), QStringLiteral("NStreamFormatFuzz"));
+    write(NStuffItWriter(), QStringLiteral("NStuffItFormatFuzz"));
+    write(NCompactProWriter(), QStringLiteral("NCompactProFormatFuzz"));
+    const QByteArray zlib = qCompress(QByteArray(100, 'a')).sliced(sizeof(quint32));
+    const auto makeChunk = [](const char method, const int size, const QByteArray& data)
+    {
+        const QByteArray chunk = QByteArrayLiteral("pbz") + method + ToBigBytes(1024 * 1024, 8) + ToBigBytes(static_cast<quint64>(size), 8) + ToBigBytes(static_cast<quint64>(data.size()), 8) + data;
+        return chunk;
+    };
+    const QString streams = root + QStringLiteral("/NStreamFormatFuzz");
+    WriteBytes(streams, QStringLiteral("chunk-zlib"), makeChunk('z', 100, zlib));
+    WriteBytes(streams, QStringLiteral("chunk-lz4"), makeChunk('4', 20, QByteArray::fromHex("1F610100005061616161 61")));
+    WriteBytes(streams, QStringLiteral("chunk-lz4-blocks"), makeChunk('4', 20, QByteArrayLiteral("bv41") + ToBytes(20, 4) + ToBytes(11, 4) + QByteArray::fromHex("1F610100005061616161 61") + "bv4$"));
+    WriteBytes(streams, QStringLiteral("chunk-bitmap"), QByteArray::fromHex("70627a620000000000400000000000000000009400000000000000495a424d093f000094000026000028000028000068656c6c6f206865776f72642c2068656c6f2120776f72062545638793346f0000f4cf3d1d1000ce3ffffcf3cf3f0000060000000000"));
+}
+
+// What a disc for the GameCube needs besides its files: a header, and two programs that do nothing
+QList<NPackItem> MakeDiscStart()
+{
+    constexpr qsizetype HEADER_SIZE = 0x440;
+    constexpr qsizetype MAGIC_START = 0x1C;
+    constexpr qsizetype PROGRAM_SIZE = 0x100;
+    QByteArray header(HEADER_SIZE, '\0');
+    header.replace(MAGIC_START, 4, QByteArray::fromHex("C2339F3D"));
+    const QByteArray program(PROGRAM_SIZE, '\0');
+    QList<NPackItem> items{ NPackItem::Make(QStringLiteral("boot.bin"), header), NPackItem::Make(QStringLiteral("apploader.img"), program), NPackItem::Make(QStringLiteral("main.dol"), program) };
+    items[0].slot = QStringLiteral("discHeader");
+    items[1].slot = QStringLiteral("loader");
+    items[2].slot = QStringLiteral("program");
+    return items;
+}
+
+// Two lists of the Unreal Engine with one file each, and the data behind the list: one is stored, one is packed with Oodle
+void MakeUnrealStores(const QString& root)
+{
+    constexpr quint32 HEADER_SIZE = 144;
+    constexpr quint32 BLOCK_SIZE = 65536;
+    constexpr quint32 BLOCK_ITEM_SIZE = 12;
+    constexpr quint32 METHOD_NAME_SIZE = 32;
+    constexpr quint32 NO_INDEX = 0xFFFFFFFF;
+    const QByteArray stored = QByteArrayLiteral("small");
+    // One chunk: eight plain bytes, then stored arrays with one literal, one command, no distance, and one length, and a byte with other bits
+    constexpr quint32 OODLE_SIZE = 126;
+    const QByteArray oodle = QByteArray::fromHex("8C06 000016 880014") + "abcdefgh" + QByteArray::fromHex("800141 80013D 8000 800164 80");
+    const auto number = [](quint32 value)
+    {
+        std::array<char, sizeof(quint32)> bytes;
+        qToLittleEndian(value, bytes.data());
+        return QByteArray(bytes.data(), bytes.size());
+    };
+    const auto text = [&number](const QByteArray& value)
+    {
+        return number(static_cast<quint32>(value.size()) + 1) + value + '\0';
+    };
+    QByteArray folders = text("../../../") + number(1) + number(NO_INDEX) + number(NO_INDEX) + number(NO_INDEX) + number(0);
+    folders += number(1) + number(0) + number(NO_INDEX) + number(0) + number(1) + text("a.txt");
+    for(const bool isPacked : { false, true })
+    {
+        const QByteArray& data = isPacked ? oodle : stored;
+        const quint32 size = isPacked ? OODLE_SIZE : static_cast<quint32>(stored.size());
+        QByteArray list = QByteArrayLiteral("-==--==--==--==-") + number(5) + number(HEADER_SIZE) + number(1) + number(1) + number(BLOCK_ITEM_SIZE) + number(1) + number(METHOD_NAME_SIZE);
+        list += number(BLOCK_SIZE) + number(static_cast<quint32>(folders.size())) + number(1);
+        list = list.leftJustified(HEADER_SIZE, '\0') + QByteArray(BLOCK_ITEM_SIZE, 'i') + QByteArray(5, '\0') + QByteArray(4, '\0') + static_cast<char>(size);
+        list += QByteArray(5, '\0') + number(static_cast<quint32>(data.size())).first(3) + number(size | (isPacked ? 1U << 24 : 0U)) + QByteArrayLiteral("Oodle").leftJustified(METHOD_NAME_SIZE, '\0');
+        WriteBytes(root + QStringLiteral("/NUnrealStoreFormatFuzz"), isPacked ? QStringLiteral("oodle") : QStringLiteral("stored"), list + folders + data);
+    }
+    WriteBytes(root + QStringLiteral("/NOodleFuzz"), QStringLiteral("kraken"), number(OODLE_SIZE) + oodle);
 }
 
 // Each way to pack that the writers offer, with a few small files
@@ -170,10 +290,10 @@ void MakeImages(const QString& root, const std::vector<quint8>& text)
                                });
     const NPackInput input(monitor);
     const QTemporaryDir temp;
-    const auto write = [&](const NArchiveWriter& writer, const QString& fuzzer, const QList<NPackItem>& items, bool hasBlocks)
+    const auto write = [&](const NArchiveWriter& writer, const QString& fuzzer, const QList<NPackItem>& items, bool hasBlocks, const QString& suffix = QString())
     {
         NPackJob job;
-        job.suffix = writer.GetSuffixes().first();
+        job.suffix = suffix.isEmpty() ? writer.GetSuffixes().first() : suffix;
         job.items = items;
         QString choice;
         QStringList values{ QString() };
@@ -199,7 +319,7 @@ void MakeImages(const QString& root, const std::vector<quint8>& text)
             if(file.open(QIODevice::ReadOnly))
             {
                 const QByteArray image = file.readAll();
-                WriteBytes(root + QLatin1Char('/') + fuzzer, QStringLiteral("made") + value, hasBlocks ? NFuzzArchive::PackBlocks(image) : image);
+                WriteBytes(root + QLatin1Char('/') + fuzzer, QStringLiteral("made") + suffix + value, hasBlocks ? NFuzzArchive::PackBlocks(image) : image);
             }
         }
     };
@@ -214,8 +334,74 @@ void MakeImages(const QString& root, const std::vector<quint8>& text)
         write(NVolumeWriter(kind), QString::fromLatin1(fuzzer), filesAndLink, true);
     }
     write(NVolumeWriter(NVolumeKind::EXFAT), QStringLiteral("NExfatVolumeFuzz"), files, true);
+    for(const QString& suffix : NVirtualDiskWriter().GetSuffixes())
+    {
+        write(NVirtualDiskWriter(), QStringLiteral("NVirtualDiskFormatFuzz"), files, true, suffix);
+    }
     write(NUbiWriter(), QStringLiteral("NUbiFormatFuzz"), filesAndLink, true);
     write(NPsarcWriter(), QStringLiteral("NPsarcFormatFuzz"), files, false);
+    QList<NPackItem> parts = files; // The packs of Chromium and Wwise want numbers, and no texts.
+    for(qsizetype index = 0; index < parts.size(); index++)
+    {
+        parts[index].path = QStringLiteral("parts/%1.bin").arg(index + 1);
+    }
+    write(NUnrealWriter(), QStringLiteral("NUnrealFormatFuzz"), parts, false);
+    write(NGodotWriter(), QStringLiteral("NGodotFormatFuzz"), parts, false);
+    write(NGameCubeWriter(), QStringLiteral("NGameCubeFormatFuzz"), files + MakeDiscStart(), false);
+    write(NCriWriter(), QStringLiteral("NCriFormatFuzz"), files, false);
+    write(NSpikeWriter(), QStringLiteral("NSpikeFormatFuzz"), files, false);
+    write(NEaPackWriter(), QStringLiteral("NEaPackFormatFuzz"), files, false);
+    write(NSwitchWriter(), QStringLiteral("NSwitchFormatFuzz"), files, false);
+    write(NGravityWriter(), QStringLiteral("NGravityFormatFuzz"), files, false);
+    QList<NPackItem> single{ NPackItem::Make(QStringLiteral("a.txt"), content) };
+    single.first().slot = NPackSlot::MAIN;
+    for(const QString& suffix : NMacWrapWriter().GetSuffixes())
+    {
+        write(NMacWrapWriter(), QStringLiteral("NMacWrapFormatFuzz"), single, false, suffix);
+    }
+    const QList<NPackItem> flat{ files.first() }; // Some old disks have no folders.
+    write(NVolumeWriter(NVolumeKind::AMIGA), QStringLiteral("NAmigaVolumeFuzz"), files, true);
+    for(const QString& suffix : NVolumeWriter(NVolumeKind::COMMODORE).GetSuffixes())
+    {
+        write(NVolumeWriter(NVolumeKind::COMMODORE), QStringLiteral("NCommodoreVolumeFuzz"), flat, true, suffix);
+    }
+    write(NHfsWriter(), QStringLiteral("NHfsFormatFuzz"), filesAndLink, true);
+    write(NMfsWriter(), QStringLiteral("NHfsFormatFuzz"), flat, true, QStringLiteral("mfs"));
+    for(const QString& suffix : { QStringLiteral("mbr"), QStringLiteral("gpt") })
+    {
+        write(NFatWriter(), QStringLiteral("NPartitionFormatFuzz"), files, true, suffix);
+    }
+    for(const QString& suffix : NFloppyWriter().GetSuffixes())
+    {
+        write(NFloppyWriter(), QStringLiteral("NFloppyFormatFuzz"), flat, false, suffix);
+    }
+    QList<NPackItem> images{ NPackItem::Make(QStringLiteral("system.img"), content) };
+    images.first().slot = NPackSlot::MAIN;
+    write(NSuperWriter(), QStringLiteral("NSuperFormatFuzz"), images, false);
+    QList<NPackItem> bootParts;
+    for(const QString& name : { QStringLiteral("kernel"), QStringLiteral("ramdisk"), QStringLiteral("dtb") })
+    {
+        bootParts.push_back(NPackItem::Make(name, QByteArrayLiteral("data")));
+        bootParts.back().slot = name;
+    }
+    bootParts.push_back(NPackItem::Make(QStringLiteral("boot.txt"), QByteArrayLiteral("version: 2\ncommand: a\n")));
+    bootParts.back().slot = QStringLiteral("bootSettings");
+    write(NBootWriter(), QStringLiteral("NBootFormatFuzz"), bootParts, false);
+    QList<NPackItem> numbers = files;
+    for(qsizetype index = 0; index < numbers.size(); index++)
+    {
+        numbers[index].path = QStringLiteral("00b2d882/00000000-%1").arg(index, 16, 16, QLatin1Char('0'));
+    }
+    write(NMaxisWriter(), QStringLiteral("NMaxisFormatFuzz"), numbers, false);
+    write(NMaxisWriter(), QStringLiteral("NJaiFormatFuzz"), numbers, false);
+    // ICU wants all files in one folder.
+    QList<NPackItem> tables{ NPackItem::Make(QStringLiteral("icudt74l/root.res"), content), NPackItem::Make(QStringLiteral("icudt74l/ko.res"), QByteArrayLiteral("small")) };
+    for(NPackItem& file : tables)
+    {
+        file.slot = NPackSlot::MAIN;
+    }
+    write(NGameMakerWriter(), QStringLiteral("NGameMakerFormatFuzz"), tables, false);
+    write(NGameMakerWriter(), QStringLiteral("NIcuFormatFuzz"), tables, false);
     write(NFirmwareWriter(), QStringLiteral("NFirmwareFormatFuzz"), files, false);
     NPackItem table = NPackItem::Make(QStringLiteral("param.csv"), QByteArrayLiteral("key,value,type,size\nTITLE,Game,text,128\nPARENTAL_LEVEL,5,number,4\n"));
     table.slot = QStringLiteral("tables");
@@ -286,11 +472,80 @@ void MakeNtfsImage(const QString& root, const std::vector<quint8>& text)
     WriteBytes(dir, QStringLiteral("made"), NFuzzArchive::PackImage(ReadBytes(image)));
 }
 
-QByteArray ToBytes(quint32 number, qsizetype size)
+// Files of games and programs that no writer makes, each with very little in it
+void MakeGameFiles(const QString& root)
 {
-    std::array<char, sizeof(quint32)> bytes;
-    qToLittleEndian(number, bytes.data());
-    return { bytes.data(), size };
+    // Chromium: version 5, then the numbers and the places of two texts, and the end
+    const QByteArray pak = ToBytes(5, 4) + ToBytes(1, 4) + ToBytes(2, 2) + ToBytes(0, 2) + ToBytes(7, 2) + ToBytes(30, 4) + ToBytes(9, 2) + ToBytes(35, 4) + ToBytes(0, 2) + ToBytes(40, 4) + QByteArrayLiteral("firstother");
+    WriteBytes(root + QStringLiteral("/NChromiumFormatFuzz"), QStringLiteral("made"), pak);
+
+    const auto wide = [](quint32 number)
+    {
+        return ToBytes(number, 4) + ToBytes(0, 4);
+    };
+    // Maxis: an older pack with one file, packed with RefPack
+    const QByteArray packed = ToBytes(20, 4) + QByteArray::fromHex("10FB 000012 1702") + QByteArrayLiteral("abc") + QByteArray::fromHex("1002 FC 000000 00");
+    WriteBytes(root + QStringLiteral("/NMaxisFormatFuzz"), QStringLiteral("old"), (QByteArrayLiteral("DBPF") + ToBytes(1, 4) + ToBytes(1, 4)).leftJustified(32, '\0') + ToBytes(7, 4) + ToBytes(1, 4) + ToBytes(96, 4) + ToBytes(20, 4) + QByteArray(48, '\0') + ToBytes(1, 4) + ToBytes(2, 4) + ToBytes(3, 4) + ToBytes(116, 4) + ToBytes(20, 4) + packed);
+
+    // id Tech: a header, one file, the names, and the data
+    constexpr quint32 HEADER_SIZE = 0x80;
+    constexpr quint32 ITEM_SIZE = 144;
+    constexpr quint32 NAMES_START = HEADER_SIZE + ITEM_SIZE;
+    constexpr quint32 TABLE_START = 0x24;
+    const QByteArray names = wide(2) + wide(0) + wide(5) + QByteArrayLiteral("kind\0name\0\0\0");
+    const quint32 wordsStart = NAMES_START + static_cast<quint32>(names.size());
+    QByteArray head = (QByteArrayLiteral("IDCL") + ToBytes(12, 4)).leftJustified(TABLE_START, '\0') + ToBytes(1, 4) + ToBytes(0, 4) + ToBytes(0, 4) + ToBytes(2, 4) + wide(0) + wide(0);
+    head += wide(NAMES_START) + wide(wordsStart) + wide(HEADER_SIZE) + wide(0) + wide(wordsStart);
+    const QByteArray item = (QByteArray(56, '\0') + wide(wordsStart + 16) + wide(5) + wide(5)).leftJustified(ITEM_SIZE, '\0');
+    WriteBytes(root + QStringLiteral("/NIdTechFormatFuzz"), QStringLiteral("made"), head.leftJustified(HEADER_SIZE, '\0') + item + names + wide(0) + wide(1) + QByteArrayLiteral("small"));
+
+    // HCA: the headers of two versions, and frames that start right
+    constexpr qsizetype FRAME_SIZE = 64;
+    const QByteArray frame = QByteArray::fromHex("FFFF 1000 7A48 D159 E26A F37B 8C9D AEBF").leftJustified(FRAME_SIZE, '\x35');
+    const QByteArray format = QByteArrayLiteral("fmt\0") + QByteArray::fromHex("02 00BB80 00000003 0080 0080 636F6D70 0040 01 0F 01 00");
+    for(const auto& [name, version, rest] : { std::tuple("plain", "0200", "80 80 00 00 00 00"), std::tuple("groups", "0200", "80 40 20 04 00 00"), std::tuple("new", "0300", "80 40 20 04 01 00") })
+    {
+        const QByteArray start = QByteArrayLiteral("HCA\0") + QByteArray::fromHex(version) + QByteArray::fromHex("0030") + format + QByteArray::fromHex(rest);
+        WriteBytes(root + QStringLiteral("/NHcaFormatFuzz"), QString::fromLatin1(name), start.leftJustified(0x30, '\0') + frame + frame + frame);
+    }
+}
+
+// Setup programs of Inno Setup with one file. The checksums are 0, because fuzzers do not check them.
+void MakeInnoPrograms(const QString& root)
+{
+    const auto zeros = [](qsizetype size)
+    {
+        return QByteArray(size, '\0');
+    };
+    const auto makeBlock = [](const QByteArray& data, qsizetype numberSize)
+    {
+        return ToBytes(0, 4) + (ToBytes(static_cast<quint32>(data.size() + 4), 4)).leftJustified(numberSize + 1, '\0') + ToBytes(0, 4) + data;
+    };
+    const QByteArray one = ToBytes(1, 4);
+    const QByteArray code = QByteArray::fromHex("E8 10000000 90 E9 F0FFFFFF 9090909090");
+    const quint32 codeSize = static_cast<quint32>(code.size());
+    const QByteArray times = zeros(8 + 8); // the time and the version of the file
+    const QByteArray chunk = QByteArrayLiteral("zlb\x1A") + code;
+    const QByteArray sizes = ToBytes(codeSize, 8) + ToBytes(codeSize, 8);
+
+    // The names of the script and its numbers are empty. What matters is how many of them there are.
+    const QByteArray oldHeader = zeros(32 * 4 + 32 + 7 * 4) + one + one + zeros(28 + 20 + 8 + 1 + 28 + 8) + one + zeros(5) + ToBytes(1, 1) + zeros(2 + 2 + 8 + 6);
+    const QByteArray oldFile = zeros(4) + ToBytes(7, 4) + QByteArrayLiteral("{app}\\a") + zeros(8 * 4 + 20 + 4 + 4 + 8 + 2 + 4 + 1);
+    const QByteArray oldPlace = zeros(8 + 4 + 8) + sizes + zeros(20) + times + ToBytes(1 << 4, 2);
+    const QByteArray newHeader = zeros(43 * 4 + 8 * 4) + one + one + zeros(28 + 20 + 10 + 27 + 8) + one + zeros(6) + ToBytes(1, 1) + zeros(2 + 8 + 8);
+    const QByteArray newFile = zeros(4) + ToBytes(14, 4) + QByteArray("{\0a\0p\0p\0}\0\\\0a\0", 14) + zeros(14 * 4 + 33 + 20 + 4 + 4 + 8 + 2 + 8 + 1);
+    const QByteArray newPlace = zeros(8 + 8 + 8) + sizes + zeros(32) + times + ToBytes(1 << 2, 1);
+
+    const QByteArray magic = QByteArrayLiteral("MZrDlPtS\xCD\xE6\xD7{\x0B*");
+    for(const bool isNew : { false, true })
+    {
+        const QByteArray version = (QByteArrayLiteral("Inno Setup Setup Data (") + (isNew ? "6.7.0)" : "5.5.7)")).leftJustified(64, '\0');
+        const qsizetype numberSize = isNew ? 8 : 4;
+        const QByteArray script = version + zeros(isNew ? 53 : 0) + makeBlock(isNew ? newHeader + newFile : oldHeader + oldFile, numberSize) + makeBlock(isNew ? newPlace : oldPlace, numberSize);
+        const quint32 start = static_cast<quint32>(magic.size()) + 4 + (isNew ? 24 + 32 : 16 + 32);
+        const QByteArray table = ToBytes(isNew ? 2 : 1, 4) + zeros(isNew ? 24 : 16) + ToBytes(start, static_cast<int>(numberSize)) + ToBytes(start + static_cast<quint32>(script.size()), static_cast<int>(numberSize));
+        WriteBytes(root + QStringLiteral("/NInnoFormatFuzz"), isNew ? QStringLiteral("new") : QStringLiteral("old"), (magic + table).leftJustified(start, '\0') + script + chunk);
+    }
 }
 
 // A compound file with these streams. All of them are in the sector table, none in the table for small streams.
@@ -428,6 +683,578 @@ void MakeDocuments(const QString& root)
     WriteBytes(root + QStringLiteral("/NRtfFormatFuzz"), QStringLiteral("made"), QByteArrayLiteral(R"({\rtf1\ansi\ansicpg1252{\fonttbl{\f0\fcharset129 Batang;}}\f0 Hi \u54620?\'b0\'a1\par{\header Top}{\pict\pngblip 89504e470d0a1a0a}{\pict\wmetafile8 \bin4 abcd}{\object\objemb{\*\objdata 0105000002000000080000005061636b61676500000000000000000004000000 02006100}}\trowd a\cell b\cell\row})"));
 }
 
+// Cabinets of InstallShield in an old and a new version, and setup programs with both kinds of lists
+void MakeShieldFiles(const QString& root)
+{
+    constexpr qsizetype HEAD_SIZE = 20;
+    constexpr qsizetype VOLUME_SIZE = 64;
+    constexpr qsizetype LIST_SIZE = 0x276;
+    const auto write = [&root](const QString& name, const QByteArray& data)
+    {
+        WriteBytes(root + QStringLiteral("/NShieldFormatFuzz"), name, data);
+    };
+    const QByteArray plain = QByteArray("InstallShield ").repeated(20);
+    const QByteArray raw = qCompress(plain).sliced(6).chopped(4);
+    const QByteArray block = ToBytes(static_cast<quint64>(raw.size()), 2) + raw;
+    const auto makeCabinet = [&](const quint32 version, const QByteArray& table, const quint32 second, const QByteArray& data)
+    {
+        const qsizetype start = HEAD_SIZE + VOLUME_SIZE;
+        QByteArray list(LIST_SIZE, '\0');
+        list.replace(0x0C, 4, ToBytes(LIST_SIZE, 4));
+        list.replace(0x14, 4, ToBytes(static_cast<quint64>(table.size()), 4));
+        list.replace(0x1C, 4, ToBytes(1, 4));
+        list.replace(0x28, 4, ToBytes(2, 4));
+        list.replace(0x2C, 4, ToBytes(second, 4));
+        const QByteArray volume = ToBytes(0, 8) + ToBytes(0, 4) + ToBytes(1, 4);
+        const QByteArray cabinet = QByteArrayLiteral("ISc(") + ToBytes(version, 4) + ToBytes(0, 4) + ToBytes(static_cast<quint64>(start), 4) + ToBytes(static_cast<quint64>(list.size() + table.size()), 4) + volume.leftJustified(VOLUME_SIZE, '\0') + list + table + data;
+        return cabinet;
+    };
+    const quint64 size = static_cast<quint64>(plain.size());
+    const quint64 packed = static_cast<quint64>(block.size());
+    constexpr quint64 OLD_ITEM = 58;
+    constexpr quint64 OLD_DATA = HEAD_SIZE + VOLUME_SIZE + LIST_SIZE + 12 + OLD_ITEM * 2 + 8;
+    const auto makeOld = [&](const quint16 flags, const quint64 offset, const quint64 packedSize)
+    {
+        const QByteArray item = ToBytes(12 + OLD_ITEM * 2, 4) + ToBytes(0, 4) + ToBytes(flags, 2) + ToBytes(size, 4) + ToBytes(packedSize, 4) + ToBytes(0, 4) + ToBytes(0x2A21, 4) + ToBytes(0, 4) + ToBytes(0, 8) + ToBytes(offset, 4);
+        return item.leftJustified(OLD_ITEM, '\0');
+    };
+    const QByteArray oldTable = ToBytes(12 + OLD_ITEM * 2, 4) + ToBytes(12, 4) + ToBytes(12 + OLD_ITEM, 4) + makeOld(4, OLD_DATA, packed) + makeOld(4, OLD_DATA + packed, static_cast<quint64>(raw.size())) + QByteArrayLiteral("a.txt\0\0\0");
+    const QByteArray oldCabinet = makeCabinet(0x01005000, oldTable, 0, block + raw);
+    write(QStringLiteral("old"), oldCabinet);
+
+    constexpr quint64 NEW_ITEM = 0x57;
+    constexpr quint64 NEW_DATA = HEAD_SIZE + VOLUME_SIZE + LIST_SIZE + 4 + NEW_ITEM * 2 + 8;
+    QByteArray mixed;
+    for(const char letter : plain)
+    {
+        const quint8 sum = static_cast<quint8>(static_cast<quint8>(letter) + mixed.size() % 0x47);
+        mixed += static_cast<char>(std::rotl(sum, 2) ^ 0xD5);
+    }
+    const auto makeNew = [&](const quint16 flags, const quint64 offset, const quint64 packedSize, const quint8 links)
+    {
+        const QByteArray item = ToBytes(flags, 2) + ToBytes(size, 8) + ToBytes(packedSize, 8) + ToBytes(offset, 8) + QByteArray(32, '\0') + ToBytes(4 + NEW_ITEM * 2, 4) + ToBytes(0, 2) + ToBytes(0, 4) + ToBytes(0x2A21, 4) + ToBytes(0, 4) + ToBytes(0, 8) + ToBytes(links, 1) + ToBytes(1, 2);
+        return item.leftJustified(NEW_ITEM, '\0');
+    };
+    const QByteArray newTable = ToBytes(4 + NEW_ITEM * 2, 4) + makeNew(4, NEW_DATA, packed, 0) + makeNew(2, NEW_DATA + packed, size, 0) + QByteArrayLiteral("a.txt\0\0\0");
+    write(QStringLiteral("new"), makeCabinet(0x0200044C, newTable, 4, block + mixed));
+    const QByteArray linkTable = ToBytes(4 + NEW_ITEM * 2, 4) + makeNew(4, NEW_DATA, packed, 0) + makeNew(4, NEW_DATA, packed, 1) + QByteArrayLiteral("a.txt\0\0\0");
+    write(QStringLiteral("link"), makeCabinet(0x0200044C, linkTable, 4, block));
+
+    QByteArray program(512, '\0');
+    program.replace(0, 2, "MZ");
+    program.replace(60, 4, ToBytes(64, 4));
+    program.replace(64, 4, "PE");
+    program.replace(68, 4, ToBytes(0x1014C, 4));
+    program.replace(84, 2, ToBytes(224, 2));
+    program.replace(88, 2, ToBytes(0x10B, 2));
+    program.replace(328, 8, ToBytes(256, 4) + ToBytes(256, 4));
+    write(QStringLiteral("text"), program + QByteArrayLiteral("data1.cab\0disk1\\data1.cab\0001.0\0") + QByteArray::number(oldCabinet.size()) + '\0' + oldCabinet);
+    write(QStringLiteral("marked"), program + QByteArrayLiteral("InstallShield\0") + ToBytes(1, 2) + QByteArray(30, '\0') + QByteArray("a.txt").leftJustified(260, '\0') + ToBytes(6, 4) + ToBytes(0, 4) + ToBytes(size, 4) + QByteArray(40, '\0') + plain);
+    write(QStringLiteral("stream"), program + QByteArrayLiteral("ISSetupStream\0") + ToBytes(1, 2) + ToBytes(4, 4) + QByteArray(26, '\0') + ToBytes(2, 4) + ToBytes(2, 4) + ToBytes(0, 2) + ToBytes(size, 4) + ToBytes(0, 8) + ToBytes(0, 2) + QByteArray(24, '\0') + QByteArrayLiteral("a\0") + plain);
+}
+
+// Encrypted partitions, a part of a group of volumes, and a part of a RAID. The data itself is missing.
+void MakeWrappedDisks(const QString& root)
+{
+    constexpr qsizetype SECTOR = 512;
+    constexpr qsizetype DATA_SIZE = 128 * 1024;
+    const auto write = [&root](const QString& name, QByteArray image)
+    {
+        image.resize(DATA_SIZE * 2, '\0');
+        WriteBytes(root + QStringLiteral("/NWrappedFormatFuzz"), name, NFuzzArchive::PackBlocks(image));
+    };
+    const auto name = [](const char* text)
+    {
+        return QByteArray(text).leftJustified(32, '\0');
+    };
+    const QByteArray slot = ToBigBytes(0x00AC71F3, 4) + ToBigBytes(1, 4) + QByteArray(32, 's') + ToBigBytes(8, 4) + ToBigBytes(4, 4);
+    write(QStringLiteral("luks1"), QByteArrayLiteral("LUKS\xBA\xBE") + ToBigBytes(1, 2) + name("aes") + name("xts-plain64") + name("sha256") + ToBigBytes(64, 4) + ToBigBytes(64, 4) + QByteArray(52, 'd') + ToBigBytes(1, 4) + QByteArray(40, 'u') + slot.repeated(8));
+
+    const QByteArray notes = R"({"keyslots":{"0":{"type":"luks2","key_size":64,"af":{"type":"luks1","stripes":4,"hash":"sha256"},"area":{"type":"raw","offset":"32768","size":"4096","encryption":"aes-xts-plain64","key_size":64},"kdf":{"type":"argon2id","time":1,"memory":64,"cpus":1,"salt":"c2FsdHNhbHQ="}},"1":{"type":"luks2","key_size":64,"af":{"type":"luks1","stripes":4,"hash":"sha256"},"area":{"type":"raw","offset":"32768","size":"4096","encryption":"aes-cbc-essiv:sha256","key_size":32},"kdf":{"type":"pbkdf2","hash":"sha256","iterations":1,"salt":"c2FsdHNhbHQ="}}},"segments":{"0":{"type":"crypt","offset":"65536","size":"dynamic","iv_tweak":"0","encryption":"aes-xts-plain64","sector_size":4096}},"digests":{"0":{"type":"pbkdf2","keyslots":["0","1"],"segments":["0"],"hash":"sha256","iterations":1,"salt":"c2FsdHNhbHQ=","digest":"c2FsdHNhbHRzYWx0c2FsdA=="}}})";
+    write(QStringLiteral("luks2"), (QByteArrayLiteral("LUKS\xBA\xBE") + ToBigBytes(2, 2) + ToBigBytes(16384, 8)).leftJustified(4096, '\0') + notes);
+
+    const QByteArray group = R"(vg { id = "g-1" extent_size = 8 physical_volumes { pv0 { id = "aaaa-aaaaaaaaaaaaaaaaaaaaaaaaaaaa" pe_start = 16 } } logical_volumes {
+a { id = "1" status = ["READ", "VISIBLE"] segment_count = 2 segment1 { start_extent = 0 extent_count = 1 type = "striped" stripe_count = 1 stripes = ["pv0", 0] } segment2 { start_extent = 1 extent_count = 2 type = "striped" stripe_size = 8 stripes = ["pv0", 0, "pv0", 2] } }
+b { status = ["VISIBLE"] segment_count = 1 segment1 { start_extent = 0 extent_count = 1 type = "raid1" raids = ["a", "a"] } } } } # end
+)";
+    const QByteArray label = QByteArrayLiteral("LABELONE") + ToBytes(1, 8) + ToBytes(0, 4) + ToBytes(32, 4) + QByteArrayLiteral("LVM2 001") + QByteArray(32, 'a') + ToBytes(DATA_SIZE, 8) + ToBytes(8192, 8) + ToBytes(0, 8) + ToBytes(0, 8) + ToBytes(0, 8) + ToBytes(4096, 8) + ToBytes(4096, 8) + QByteArray(16, '\0');
+    const QByteArray area = ToBytes(0, 4) + QByteArrayLiteral(" LVM2 x[5A%r0N*>") + ToBytes(1, 4) + ToBytes(4096, 8) + ToBytes(4096, 8) + ToBytes(SECTOR, 8) + ToBytes(static_cast<quint64>(group.size()), 8);
+    write(QStringLiteral("lvm"), (QByteArray(SECTOR, '\0') + label).leftJustified(4096, '\0') + area.leftJustified(SECTOR, '\0') + group);
+
+    QByteArray raid(4096 + 256, '\0');
+    raid.replace(4096, 8, ToBytes(0xA92B4EFC, 4) + ToBytes(1, 4));
+    raid.replace(4096 + 72, 4, ToBytes(1, 4));
+    raid.replace(4096 + 92, 4, ToBytes(2, 4));
+    raid.replace(4096 + 128, 16, ToBytes(16, 8) + ToBytes(100, 8));
+    write(QStringLiteral("raid"), raid);
+
+    const auto entry = [](quint64 kind, quint64 value, const QByteArray& data)
+    {
+        return ToBytes(static_cast<quint64>(data.size()) + 8, 2) + ToBytes(kind, 2) + ToBytes(value, 2) + ToBytes(1, 2) + data;
+    };
+    for(const quint64 method : { 0x8000, 0x8003, 0x8004 })
+    {
+        const QByteArray locked(12 + 16 + 12 + 64, 'l');
+        const QByteArray lock = QByteArray(16, 'i') + ToBytes(0, 8) + ToBytes(0, 2) + ToBytes(0x2000, 2) + entry(0, 3, ToBytes(0, 4) + QByteArray(16, 's')) + entry(0, 5, locked.first(12 + 16 + 12 + 32));
+        const QByteArray entries = entry(2, 8, lock) + entry(3, 5, locked) + entry(15, 15, ToBytes(0x11000, 8) + ToBytes(0x2000, 8));
+        const QByteArray head = QByteArrayLiteral("-FVE-FS-") + ToBytes(0, 2) + ToBytes(2, 2) + ToBytes(0, 4) + ToBytes(DATA_SIZE, 8) + ToBytes(0, 4) + ToBytes(16, 4) + ToBytes(4096, 8) + ToBytes(0x18000, 8) + ToBytes(0x19000, 8) + ToBytes(0x11000, 8);
+        const QByteArray list = (ToBytes(static_cast<quint64>(entries.size()) + 48, 4) + ToBytes(1, 4)).leftJustified(36, '\0') + ToBytes(method, 4) + ToBytes(0, 8);
+        QByteArray sector = QByteArrayLiteral("\xEB\x58\x90-FVE-FS-") + ToBytes(SECTOR, 2) + ToBytes(8, 1);
+        sector = sector.leftJustified(160, '\0') + QByteArray::fromHex("3bd66749292ed84a8399f6a339e3d001") + ToBytes(4096, 8);
+        write(QStringLiteral("bitlocker-%1").arg(method), sector.leftJustified(4096, '\0') + head + list + entries);
+    }
+    WriteBytes(root + QStringLiteral("/NVeraFormatFuzz"), QStringLiteral("made"), NFuzzArchive::PackBlocks(QByteArray(DATA_SIZE * 2, 'a')));
+}
+
+// Pages with text, pictures of several kinds, and an attached file. The list of the objects is missing, so that readers look for them.
+void MakePdfFiles(const QString& root)
+{
+    const QByteArray jbig2Page = ToBytes(0, 4) + QByteArray::fromHex("30 00 01 00000013 00000010 00000010 00000000 00000000 00 0000");
+    const QByteArray region = QByteArray::fromHex("00000010 00000010 00000000 00000000 00");
+    const QByteArray places = QByteArray::fromHex("03ff fdff 02fe fefe");
+    const QByteArray points = QByteArray::fromHex("00000001 26 00 01 0000002a") + region + QByteArray(1, '\0') + places + QByteArray(16, 'a');
+    const QByteArray letters = QByteArray::fromHex("00000002 00 01 01 00000024 0000") + places + QByteArray::fromHex("00000001 00000001") + QByteArray(18, 'b');
+    const QByteArray text = QByteArray::fromHex("00000003 06 20 02 01 00000029 ") + region + QByteArray::fromHex("0010 00000002") + QByteArray(18, 'c');
+    const QByteArray jbig2 = jbig2Page + points + letters + text;
+    WriteBytes(root + QStringLiteral("/NJbig2Fuzz"), QStringLiteral("made"), jbig2);
+
+    const QByteArray fax = QByteArray::fromHex("26a0b5a8f0e5f0010010 01");
+    for(const char kind : { '\0', '\1', '\2' })
+    {
+        WriteBytes(root + QStringLiteral("/NFaxFuzz"), QStringLiteral("made-%1").arg(static_cast<int>(kind)), kind + ToBytes(16, 2) + ToBytes(4, 2) + fax);
+    }
+
+    int count = 0;
+    const auto object = [&count](const QByteArray& value, const QByteArray& stream = {})
+    {
+        count++;
+        QByteArray all = QByteArray::number(count) + " 0 obj\n" + value;
+        all += stream.isEmpty() ? QByteArray() : "\nstream\n" + stream + "\nendstream";
+        return all + "\nendobj\n";
+    };
+    const auto picture = [&object](const QByteArray& entries, const QByteArray& data)
+    {
+        QByteArray all = object("<</Type/XObject/Subtype/Image/Width 16/Height 4/BitsPerComponent 1/ColorSpace/DeviceGray/Length " + QByteArray::number(data.size()) + entries + ">>", data);
+        return all;
+    };
+    const QByteArray content = "BT /F1 12 Tf 10 20 Td (Hi) Tj [(a) -500 <4142>] TJ T* (b) ' ET q 1 0 0 1 0 0 cm /P1 Do Q";
+    QByteArray pdf = "%PDF-1.7\n" + object("<</Type/Catalog/Pages 2 0 R/Names<</EmbeddedFiles<</Names[(a) 11 0 R]>>>>>>");
+    pdf += object("<</Type/Pages/Count 1/Kids[3 0 R]/Resources<</Font<</F1 5 0 R/F2 13 0 R>>/XObject<</P1 6 0 R/P2 7 0 R/P3 8 0 R/P4 9 0 R>>>>>>");
+    pdf += object("<</Type/Page/Parent 2 0 R/Contents 4 0 R>>");
+    pdf += object("<</Filter/ASCIIHexDecode/Length " + QByteArray::number(content.size() * 2) + ">>", content.toHex());
+    pdf += object("<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding<</BaseEncoding/WinAnsiEncoding/Differences[65/alpha/uni0042]>>>>");
+    pdf += picture("/Filter/JBIG2Decode", jbig2);
+    pdf += picture("/Filter/CCITTFaxDecode/DecodeParms<</K -1/Columns 16/Rows 4>>", fax);
+    pdf += picture("/Filter[/ASCII85Decode/LZWDecode]/Mask[0 0]", "J,g]g3$]7K!!~>");
+    pdf += object("<</Subtype/Image/Width 2/Height 2/BitsPerComponent 8/ColorSpace[/Separation/Spot/DeviceCMYK 12 0 R]/Filter/RunLengthDecode/SMask 7 0 R/Length 4>>", "\xFD"
+                                                                                                                                                                       "a\x80 ");
+    pdf += object("<</Type/EmbeddedFile/Length 5>>", "hello");
+    pdf += object("<</Type/Filespec/F(a.txt)/EF<</F 10 0 R>>>>");
+    pdf += object("<</FunctionType 4/Domain[0 1]/Range[0 1 0 1 0 1 0 1]/Length 40>>", "{dup 0.5 gt{1 exch sub}{2 mul}ifelse 0 0 0}");
+    pdf += object("<</Type/Font/Subtype/Type0/BaseFont/A/Encoding/Identity-H/DescendantFonts[14 0 R]/ToUnicode 15 0 R>>");
+    pdf += object("<</Type/Font/Subtype/CIDFontType2/BaseFont/A/CIDSystemInfo<</Registry(Adobe)/Ordering(Korea1)/Supplement 1>>/W[1[500 600]3 9 700]>>");
+    pdf += object("<</Length 90>>", "1 begincodespacerange <0000><FFFF> endcodespacerange 1 beginbfrange <0001><0009><0041> endbfrange");
+    WriteBytes(root + QStringLiteral("/NPdfFormatFuzz"), QStringLiteral("made"), pdf + "trailer<</Root 1 0 R/Info<</Title(a)>>>>\n%%EOF\n");
+}
+
+// A list of values in an Outlook data file: a heap with the head of the list, the list, and the values
+QByteArray MakeOutlookValues(const std::vector<std::pair<quint32, QByteArray>>& values)
+{
+    constexpr qsizetype HEAP_HEAD = 12;
+    constexpr quint32 FIRST_VALUE = 3; // the head and the list come before it
+    constexpr unsigned KIND_BITS = 5;
+    QByteArray list;
+    QByteArray data;
+    QByteArray places;
+    const qsizetype listStart = HEAP_HEAD + 8;
+    const qsizetype dataStart = listStart + static_cast<qsizetype>(values.size()) * 8;
+    quint32 index = FIRST_VALUE;
+    for(const auto& [tag, value] : values)
+    {
+        list += ToBytes(tag >> 16, 2) + ToBytes(tag & 0xFFFF, 2) + ToBytes(index << KIND_BITS, 4);
+        data += value;
+        places += ToBytes(static_cast<quint64>(dataStart + data.size()), 2);
+        index++;
+    }
+    const QByteArray heap = QByteArray::fromHex("ECBC 20000000 00000000") + QByteArray::fromHex("B5020600 40000000") + list + data;
+    const QByteArray map = ToBytes(values.size() + 2, 2) + ToBytes(0, 2) + ToBytes(static_cast<quint64>(HEAP_HEAD), 2) + ToBytes(static_cast<quint64>(listStart), 2) + ToBytes(static_cast<quint64>(dataStart), 2) + places;
+    return ToBytes(static_cast<quint64>(heap.size()) + 2, 2) + heap + map;
+}
+
+// An Outlook data file with a folder, a mail in it, and a file and another mail in the mail
+QByteArray MakeOutlookFile()
+{
+    constexpr quint32 TEXT = 0x001F;
+    constexpr qsizetype HEAD_SIZE = 564;
+    constexpr qsizetype PAGE_SIZE = 512;
+    constexpr qsizetype ALIGNMENT = 64;
+    constexpr qsizetype TAIL_SIZE = 16;
+    const auto wide = [](const char* text)
+    {
+        const QString string = QString::fromLatin1(text);
+        return QByteArray(reinterpret_cast<const char*>(string.utf16()), string.size() * 2);
+    };
+    const auto makeNodes = [](std::initializer_list<std::array<quint64, 3>> nodes)
+    {
+        QByteArray list = QByteArray::fromHex("0200") + ToBytes(nodes.size(), 2) + ToBytes(0, 4);
+        for(const std::array<quint64, 3>& node : nodes)
+        {
+            list += ToBytes(node[0], 8) + ToBytes(node[1], 8) + ToBytes(node[2], 8);
+        }
+        return list;
+    };
+    const std::vector<std::pair<quint64, QByteArray>> blocks{
+        { 4, MakeOutlookValues({ { 0x30010000 | TEXT, wide("Inbox") } }) },
+        { 8, MakeOutlookValues({ { 0x00370000 | TEXT, wide("\1\1Hi") }, { 0x10000000 | TEXT, wide("Text") }, { 0x0C1A0000 | TEXT, wide("A") } }) },
+        { 12, MakeOutlookValues({ { 0x37010102, QByteArrayLiteral("data") }, { 0x37070000 | TEXT, wide("a.txt") } }) },
+        { 16, MakeOutlookValues({ { 0x3701000D, ToBytes(0x24, 4) + ToBytes(4, 4) }, { 0x37070000 | TEXT, wide("b") } }) },
+        { 22, makeNodes({ { 0x8025, 12, 0 }, { 0x8045, 16, 26 } }) },
+        { 26, makeNodes({ { 0x24, 30, 0 } }) },
+        { 30, QByteArray::fromHex("01010100 04000000") + ToBytes(8, 8) },
+    };
+    const auto makePage = [](QByteArray items, quint64 count, quint64 itemSize, const QByteArray& kind)
+    {
+        return (items.leftJustified(488, '\0') + ToBytes(count, 1) + ToBytes(count, 1) + ToBytes(itemSize, 1)).leftJustified(496, '\0') + kind + kind + QByteArray(14, '\0');
+    };
+
+    QByteArray data;
+    QByteArray blockList;
+    const qsizetype dataStart = HEAD_SIZE + 2 * PAGE_SIZE;
+    for(const auto& [number, block] : blocks)
+    {
+        blockList += ToBytes(number, 8) + ToBytes(static_cast<quint64>(dataStart + data.size()), 8) + ToBytes(static_cast<quint64>(block.size()), 2) + ToBytes(2, 2) + ToBytes(0, 4);
+        data += block;
+        const quint32 sum = ~NCrc32::Update(~quint32{ 0 }, reinterpret_cast<const quint8*>(block.constData()), static_cast<size_t>(block.size()));
+        data.append((ALIGNMENT - (block.size() + TAIL_SIZE) % ALIGNMENT) % ALIGNMENT, '\0');
+        data += ToBytes(static_cast<quint64>(block.size()), 2) + ToBytes(0, 2) + ToBytes(sum, 4) + ToBytes(number, 8);
+    }
+    const auto node = [](quint64 id, quint64 block, quint64 inner, quint64 parent)
+    {
+        return ToBytes(id, 8) + ToBytes(block, 8) + ToBytes(inner, 8) + ToBytes(parent, 8);
+    };
+    const QByteArray nodeList = node(0x142, 4, 0, 0x122) + node(0x200024, 8, 22, 0x142);
+    QByteArray head = QByteArrayLiteral("!BDN") + ToBytes(0, 4) + QByteArrayLiteral("SM") + ToBytes(0x17, 2);
+    head = head.leftJustified(216, '\0') + ToBytes(1, 8) + ToBytes(HEAD_SIZE, 8) + ToBytes(2, 8) + ToBytes(HEAD_SIZE + PAGE_SIZE, 8);
+    return head.leftJustified(HEAD_SIZE, '\0') + makePage(nodeList, 2, 32, QByteArrayLiteral("\x81")) + makePage(blockList, blocks.size(), 24, QByteArrayLiteral("\x80")) + data;
+}
+
+// Programs with files in them, and packed images
+void MakeBundles(const QString& root)
+{
+    const auto big = [](quint32 number)
+    {
+        const quint32 swapped = qToBigEndian(number);
+        return QByteArray(reinterpret_cast<const char*>(&swapped), sizeof(swapped));
+    };
+    // A list of modules as Python saves it: [("a", (0, 12, 11))]
+    const QByteArray module = qCompress(QByteArrayLiteral("code")).mid(4);
+    const QByteArray list = QByteArrayLiteral("[") + ToBytes(1, 4) + QByteArrayLiteral(")\2z\1a)\3i") + ToBytes(0, 4) + 'i' + ToBytes(12, 4) + 'i' + ToBytes(static_cast<quint64>(module.size()), 4);
+    const QByteArray library = QByteArray("PYZ\0", 4) + QByteArray::fromHex("2b0e0d0a") + big(static_cast<quint32>(12 + module.size())) + module + list;
+    const QByteArray text = QByteArrayLiteral("text");
+    const auto item = [&big](quint32 offset, quint32 size, char kind, const char* name)
+    {
+        return big(18 + 6) + big(offset) + big(size) + big(size) + '\0' + kind + QByteArray(name).leftJustified(6, '\0');
+    };
+    const quint32 librarySize = static_cast<quint32>(library.size());
+    const QByteArray items = item(0, librarySize, 'z', "P.pyz") + item(librarySize, 4, 's', "main") + item(librarySize, 4, 'x', "a.txt");
+    const quint32 size = librarySize + 4 + static_cast<quint32>(items.size()) + 88;
+    const QByteArray tail = QByteArray::fromHex("4d45490c0b0a0b0e") + big(size) + big(librarySize + 4) + big(static_cast<quint32>(items.size())) + big(314) + QByteArray("python").leftJustified(64, '\0');
+    WriteBytes(root + QStringLiteral("/NPythonFormatFuzz"), QStringLiteral("made"), QByteArrayLiteral("#!/bin/sh\n") + library + text + items + tail);
+
+    const QByteArray mark = QByteArray::fromHex("8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae");
+    const QByteArray start = QByteArrayLiteral("#!/bin/sh\n") + ToBytes(60, 8) + mark + QByteArray(6, '\0') + text;
+    WriteBytes(root + QStringLiteral("/NDotnetFormatFuzz"), QStringLiteral("made"), start + ToBytes(6, 4) + ToBytes(0, 4) + ToBytes(1, 4) + QByteArrayLiteral("\2id") + QByteArray(40, '\0') + ToBytes(56, 8) + ToBytes(4, 8) + ToBytes(0, 8) + QByteArrayLiteral("\1\5a.dll"));
+
+    // A setup program of WiX with one cabinet, in which the list of the names is stored
+    const QByteArray names = QByteArrayLiteral("<B><Payload FilePath=\"a\" SourcePath=\"0\"/></B>");
+    const quint64 namesSize = static_cast<quint64>(names.size());
+    const QByteArray cabinet = QByteArrayLiteral("MSCF") + ToBytes(0, 4) + ToBytes(70 + namesSize, 4) + ToBytes(0, 4) + ToBytes(44, 4) + ToBytes(0, 4) + ToBytes(0x0103, 2) + ToBytes(1, 2) + ToBytes(1, 2) + ToBytes(0, 6) + ToBytes(62, 4) + ToBytes(1, 2) + ToBytes(0, 2) + ToBytes(namesSize, 4) + QByteArray(12, '\0') + QByteArray("0\0", 2) + ToBytes(0, 4) + ToBytes(namesSize, 2) + ToBytes(namesSize, 2) + names;
+    const QByteArray program = QByteArrayLiteral("MZ").leftJustified(60, '\0') + ToBytes(64, 4) + QByteArray("PE\0\0", 4) + ToBytes(0x014C, 2) + ToBytes(1, 2) + QByteArray(12, '\0') + ToBytes(128, 2) + ToBytes(2, 2) + ToBytes(0x010B, 2).leftJustified(128, '\0') + QByteArray(".wixburn") + ToBytes(64, 4) + ToBytes(4096, 4) + ToBytes(64, 4) + ToBytes(256, 4) + QByteArray(16, '\0');
+    const QByteArray bundle = ToBytes(0x00F14300, 4) + ToBytes(2, 4) + QByteArray(16, '\0') + ToBytes(320, 4) + QByteArray(12, '\0') + ToBytes(1, 4) + ToBytes(1, 4) + ToBytes(static_cast<quint64>(cabinet.size()), 4);
+    WriteBytes(root + QStringLiteral("/NBurnFormatFuzz"), QStringLiteral("made"), program.leftJustified(256, '\0') + bundle.leftJustified(64, '\0') + cabinet);
+
+    // A movie with pictures, sounds, data and names
+    const auto tag = [](quint64 kind, const QByteArray& data)
+    {
+        return ToBytes(kind << 6 | 63, 2) + ToBytes(static_cast<quint64>(data.size()), 4) + data;
+    };
+    const QByteArray palette = ToBytes(1, 2) + ToBytes(3, 1) + ToBytes(2, 2) + ToBytes(2, 2) + ToBytes(1, 1) + qCompress(QByteArray(8 + 8, '\1')).mid(4);
+    const QByteArray colors = ToBytes(2, 2) + ToBytes(5, 1) + ToBytes(2, 2) + ToBytes(1, 2) + qCompress(QByteArray(8, 'a')).mid(4);
+    const QByteArray sound = ToBytes(3, 2) + ToBytes(0x1F, 1) + ToBytes(20, 4) + QByteArray(20, 'a');
+    const QByteArray stream = tag(18, QByteArray::fromHex("061F0A00")) + tag(19, QByteArray(20, 'b'));
+    const QByteArray movie = QByteArray(1, '\0') + ToBytes(0, 4) + tag(36, palette) + tag(20, colors) + tag(14, sound) + tag(8, QByteArray::fromHex("FFD8FFD9")) + tag(6, ToBytes(4, 2) + QByteArray::fromHex("FFD8FFD9")) + tag(39, ToBytes(5, 2) + ToBytes(1, 2) + stream + ToBytes(0, 2)) + tag(87, ToBytes(6, 2) + ToBytes(0, 4) + text) + tag(91, ToBytes(7, 2) + ToBytes(0, 4) + QByteArray("a\0OTTO", 6)) + tag(82, ToBytes(0, 4) + QByteArray("a\0code", 6)) + tag(76, ToBytes(1, 2) + ToBytes(1, 2) + QByteArray("Name\0", 5)) + ToBytes(0, 2);
+    const QByteArray movieSize = ToBytes(static_cast<quint64>(movie.size()) + 8, 4);
+    WriteBytes(root + QStringLiteral("/NFlashFormatFuzz"), QStringLiteral("made"), QByteArrayLiteral("FWS\x0A") + movieSize + movie);
+    WriteBytes(root + QStringLiteral("/NFlashFormatFuzz"), QStringLiteral("packed"), QByteArrayLiteral("CWS\x0A") + movieSize + qCompress(movie).mid(4));
+
+    // An update of Android with a stored piece and one of zeros
+    const auto field = [](char number, const QByteArray& value)
+    {
+        return QByteArray(1, static_cast<char>(number << 3 | 2)) + static_cast<char>(value.size()) + value;
+    };
+    const QByteArray pieces = field(8, QByteArray::fromHex("0800 1000 1804") + field(6, QByteArray::fromHex("0800 1001"))) + field(8, QByteArray::fromHex("0806") + field(6, QByteArray::fromHex("0801 1001")));
+    const QByteArray update = QByteArray::fromHex("188020") + field(13, field(1, QByteArrayLiteral("a")) + field(7, QByteArray::fromHex("088040")) + pieces);
+    WriteBytes(root + QStringLiteral("/NUpdateFormatFuzz"), QStringLiteral("made"), QByteArrayLiteral("CrAU") + big(0) + big(2) + big(0) + big(static_cast<quint32>(update.size())) + big(0) + update + text);
+
+    const QByteArray packed = qCompress(QByteArray(2048, 'a')).mid(4);
+    QByteArray sizes = ToBytes(static_cast<quint64>(packed.size()) | 2ULL << 22, 3) + ToBytes(0, 3);
+    for(qsizetype index = 0; index < sizes.size(); index++)
+    {
+        sizes[index] = static_cast<char>(sizes[index] ^ ~"IsZ!"[index % 4]);
+    }
+    WriteBytes(root + QStringLiteral("/NIszFormatFuzz"), QStringLiteral("made"), (QByteArrayLiteral("IsZ!") + ToBytes(64, 1) + ToBytes(1, 1) + ToBytes(1, 4) + ToBytes(2048, 2) + ToBytes(2, 4) + ToBytes(0, 1) + ToBytes(0, 8) + ToBytes(2, 4) + ToBytes(2048, 4) + ToBytes(3, 1) + ToBytes(0, 1) + ToBytes(64, 4) + ToBytes(0, 4) + ToBytes(70, 4)).leftJustified(64, '\0') + sizes + packed);
+    WriteBytes(root + QStringLiteral("/NAesCryptFormatFuzz"), QStringLiteral("made"), QByteArray("AES\2\0\0\0", 7) + QByteArray(16 + 48 + 32 + 32, 'a') + '\4' + QByteArray(32, 'b'));
+}
+
+// Messages that GnuPG encrypted with the password "password"
+void MakePgpMessages(const QString& root)
+{
+    const QString dir = root + QStringLiteral("/NPgpFormatFuzz");
+    WriteBytes(dir, QStringLiteral("aes"), QByteArray::fromHex("8c0c0407010276382c6b0dd40498d24d016edfc6a029ebb1ee0675a7519925f7916d39c15f172cd812a79f20564fcc2772e0d2e0d43c7fbefbdc12d2835ae5c2f47f553d748bf972da6a4c4daeb565a90d54f07bc457d3fa50c4f46048"));
+    WriteBytes(dir, QStringLiteral("cast5"), QByteArray::fromHex("8c0c04030102b15641b3dfa998fcd26f01bc97fdf6abb57f49e3eb68ef931aaf781b185a7a12133b93c5fb65cdd6f85513d884ba32627e099df6815887438b283016bb09f30d92a9ff01a6d29b0f20c61348ddd1a3ba5c07fbc9cb34f83164ec583fc02d2dc83244cf781c462dc033d7c06c98311fb23b4dd8412b354ab1cd"));
+    WriteBytes(dir, QStringLiteral("des"), QByteArray::fromHex("8c0404020002c9286e20efd0e21829f9bbdc5e6f37ca849b830addf2070b1fd87113b91753c10329bc49e73ab79c3bfb"));
+    WriteBytes(dir, QStringLiteral("ocb"), QByteArray::fromHex("8c4c05090201083879e0c03b551e074dc9e5dbb0e73279ea31d5bb1668d1f15e06f957fc0fb95468608fa6e05bb7dd12cfd72ce8b91de477585521d9ec3944bb837818012e8e42479a56e345b5c0d45b01090210da0bc192a5c65d22a7282c197658c64071e12dbb770f667ae9a09c9e8b14483ec301c7959a818baa64413cb397f427f5c0e8f721af0d0c8ffcdf3510157284237089cd2254bbf4721ccafa09e0a0c5528134551bb7f661"));
+    WriteBytes(dir, QStringLiteral("packed"), QByteArray::fromHex("a3015ba396c45aac575251926dc1b03d233527275fa120bd4047019d0900"));
+    WriteBytes(dir, QStringLiteral("armor"), QByteArrayLiteral("-----BEGIN PGP MESSAGE-----\n\nrCZiBXMudHh0azgAt2hlbGxvIHBncCwgaGVsbG8gcGdwLCBoZWxsbw==\n=D6v+\n-----END PGP MESSAGE-----\n"));
+}
+
+// Kindle books: a new one with two pages, a style, a font, and a list of chapters, and an old one with packed phrases
+void MakeKindleBooks(const QString& root)
+{
+    const QString dir = root + QStringLiteral("/NMobiFormatFuzz");
+    const auto makeDatabase = [](const QByteArray& kind, const QList<QByteArray>& records)
+    {
+        QByteArray file = QByteArray("book").leftJustified(60, '\0') + kind + QByteArray(8, '\0') + ToBigBytes(static_cast<quint64>(records.size()), 2);
+        QByteArray data;
+        for(const QByteArray& record : records)
+        {
+            file += ToBigBytes(static_cast<quint64>(78 + records.size() * 8 + data.size()), 4) + ToBigBytes(0, 4);
+            data += record;
+        }
+        return file + data;
+    };
+    // The numbers at their places, up to the end of the header
+    const auto makeHeader = [](const quint16 method, const quint32 textSize, const QList<std::pair<qsizetype, quint32>>& numbers)
+    {
+        QByteArray header = ToBigBytes(method, 2) + ToBigBytes(0, 2) + ToBigBytes(textSize, 4) + ToBigBytes(1, 2) + ToBigBytes(4096, 2) + ToBigBytes(0, 4) + "MOBI" + ToBigBytes(248, 4) + ToBigBytes(2, 4) + ToBigBytes(65001, 4);
+        header = header.leftJustified(264, '\xFF');
+        for(const auto& [pos, number] : numbers)
+        {
+            header.replace(pos, 4, ToBigBytes(number, 4));
+        }
+        return header + "EXTH" + ToBigBytes(21, 4) + ToBigBytes(1, 4) + ToBigBytes(100, 4) + ToBigBytes(9, 4) + 'a';
+    };
+    const auto makeTable = [](const QByteArray& tags, const QList<QByteArray>& entries, const int labels)
+    {
+        QByteArray head = ("INDX" + ToBigBytes(56, 4)).leftJustified(24, '\0') + ToBigBytes(1, 4);
+        head = head.leftJustified(52, '\0') + ToBigBytes(static_cast<quint64>(labels), 4) + "TAGX" + ToBigBytes(static_cast<quint64>(12 + tags.size()), 4) + ToBigBytes(1, 4) + tags;
+        QByteArray data;
+        QByteArray places;
+        for(const QByteArray& entry : entries)
+        {
+            places += ToBigBytes(static_cast<quint64>(56 + data.size()), 2);
+            data += entry;
+        }
+        const QByteArray list = "INDX" + QByteArray(16, '\0') + ToBigBytes(static_cast<quint64>(56 + data.size()), 4) + ToBigBytes(static_cast<quint64>(entries.size()), 4);
+        return QList<QByteArray>{ head, list.leftJustified(56, '\0') + data + "IDXT" + places };
+    };
+    const QByteArray end = QByteArray::fromHex("00000001");
+    const QByteArray frame = QByteArrayLiteral("<html><body></body></html>");
+    const QByteArray piece = QByteArrayLiteral("<p><a href=\"kindle:pos:fid:0000:off:0000000000\"><img src=\"kindle:embed:0001?mime=a\"/></a></p>");
+    const QByteArray style = QByteArrayLiteral("a{b:url(kindle:flow:0001?mime=a)}");
+    const auto pair = [](const qsizetype start, const qsizetype size)
+    {
+        return QByteArray(1, static_cast<char>(start)) + static_cast<char>(size | 0x80);
+    };
+    const QByteArray text = frame + piece + style;
+    QList<QByteArray> records{ makeHeader(1, static_cast<quint32>(text.size()), { { 36, 8 }, { 108, 11 }, { 128, 0x40 }, { 192, 10 }, { 196, 2 }, { 240, 0 }, { 244, 6 }, { 248, 2 }, { 252, 4 } }), text };
+    records += makeTable(QByteArray::fromHex("06020100") + end, { QByteArrayLiteral("\x02"
+                                                                                    "12") +
+                                                                  '\1' + QByteArray::fromHex("80") + ToBytes(static_cast<quint64>(piece.size()) | 0x80, 1) },
+                         0);
+    records += makeTable(QByteArray::fromHex("01010100 06020200") + end, { QByteArrayLiteral("\1a\3\x81\x80") + static_cast<char>(frame.size() | 0x80) }, 0);
+    records += makeTable(QByteArray::fromHex("01010100 03010200 04010400 06021800") + end, { QByteArrayLiteral("\1a\x0F\x80\x80\x80") + pair(0, 1).replace(0, 1, QByteArray::fromHex("80")) }, 1);
+    records += QByteArrayLiteral("\x81"
+                                 "b") +
+               QByteArray(8, '\0');
+    records += QByteArrayLiteral("");
+    records += "FDST" + ToBigBytes(12, 4) + ToBigBytes(2, 4) + ToBigBytes(0, 4) + ToBigBytes(static_cast<quint64>(text.size() - style.size()), 4) + ToBigBytes(static_cast<quint64>(text.size() - style.size()), 4) + ToBigBytes(static_cast<quint64>(text.size()), 4);
+    records += "FONT" + ToBigBytes(4, 4) + ToBigBytes(3, 4) + ToBigBytes(26, 4) + ToBigBytes(2, 4) + ToBigBytes(24, 4) + QByteArray(2, '\0') + qCompress(QByteArrayLiteral("font")).mid(4);
+    records.removeAt(9);
+    records.insert(9, QByteArrayLiteral("RESC<a>"));
+    WriteBytes(dir, QStringLiteral("new"), makeDatabase(QByteArrayLiteral("BOOKMOBI"), records));
+
+    // All codes have 8 bits. The first phrase is packed again.
+    QByteArray codes = "HUFF" + ToBigBytes(24, 4) + ToBigBytes(24, 4) + ToBigBytes(24 + 1024, 4) + QByteArray(8, '\0');
+    for(int index = 0; index < 256; index++)
+    {
+        codes += ToBigBytes(0xFF88, 4);
+    }
+    codes += QByteArray(256, '\0');
+    const QByteArray phrases = "CDIC" + ToBigBytes(16, 4) + ToBigBytes(2, 4) + ToBigBytes(1, 4) + ToBigBytes(4, 2) + ToBigBytes(8, 2) + ToBigBytes(2, 2) + QByteArray::fromHex("fefe") + ToBigBytes(0x8001, 2) + 'a';
+    const QByteArray place = QByteArrayLiteral("<html><head></head><a filepos=0000000005>a</a><img recindex=\"00001\"></html>");
+    WriteBytes(dir, QStringLiteral("phrases"), makeDatabase(QByteArrayLiteral("BOOKMOBI"), { makeHeader(0x4448, 3, { { 36, 6 }, { 112, 2 }, { 116, 2 }, { 240, 0 } }), QByteArray::fromHex("fffefe"), codes, phrases }));
+    WriteBytes(dir, QStringLiteral("old"), makeDatabase(QByteArrayLiteral("BOOKMOBI"), { makeHeader(2, static_cast<quint32>(place.size()), { { 36, 6 }, { 108, 2 }, { 240, 3 } }), place + QByteArray::fromHex("0081"), QByteArrayLiteral("GIF89a") }));
+    WriteBytes(dir, QStringLiteral("palm"), makeDatabase(QByteArrayLiteral("TEXtREAd"), { ToBigBytes(2, 2) + ToBigBytes(0, 2) + ToBigBytes(9, 4) + ToBigBytes(1, 2) + ToBigBytes(4096, 2) + ToBigBytes(0, 4), QByteArrayLiteral("\1\x80"
+                                                                                                                                                                                                                                "abc\x80\x18\xE1") }));
+    WriteBytes(dir, QStringLiteral("records"), makeDatabase(QByteArrayLiteral("DATAabcd"), { QByteArrayLiteral("a"), QByteArrayLiteral("b") }));
+}
+
+// Files as text, in all forms
+void MakeTextFiles(const QString& root)
+{
+    const QString dir = root + QStringLiteral("/NUueFormatFuzz");
+    WriteBytes(dir, QStringLiteral("uu"), QByteArrayLiteral("begin 644 a\n#86)C\n`\nend\n"));
+    WriteBytes(dir, QStringLiteral("xx"), QByteArrayLiteral("begin 644 a\n1MKFXMKFXMKFXMKFXMKFXMKFXaaaa\n+\nend\n"));
+    WriteBytes(dir, QStringLiteral("base64"), QByteArrayLiteral("begin-base64 644 a\nYWJj\n====\n"));
+    WriteBytes(dir, QStringLiteral("yenc"), QByteArrayLiteral("=ybegin part=2 total=2 line=128 size=4 name=a\r\n=ypart begin=3 end=4\r\n=}a\r\n=yend size=2\r\n=ybegin part=1 line=128 size=4 name=a\r\n=ypart begin=1 end=2\r\nab\r\n=yend size=2 crc32=00000000\r\n"));
+}
+
+// StuffIt archives with the methods that our writer does not use, in both kinds of archives
+void MakeStuffItArchives(const QString& root)
+{
+    const QString dir = root + QStringLiteral("/NStuffItFormatFuzz");
+    QByteArray data;
+    for(int index = 0; index < 200; index++)
+    {
+        data += static_cast<char>(index * index + 37);
+    }
+    for(const int method : { 1, 2, 3, 5, 13, 15 })
+    {
+        const QByteArray packed = (method == 13 ? QByteArrayLiteral("\x10") : method == 15 ? QByteArrayLiteral("As")
+                                                                                           : QByteArray()) +
+                                  data;
+        const QByteArray parts = ToBigBytes(0, 4) + ToBigBytes(1000, 4) + ToBigBytes(0, 4) + ToBigBytes(static_cast<quint64>(packed.size()), 4) + QByteArray(12, '\0');
+        const QByteArray old = QByteArrayLiteral("SIT!") + ToBigBytes(1, 2) + ToBigBytes(0, 4) + QByteArrayLiteral("rLau") + QByteArray(8, '\0') + ToBigBytes(0, 1) + ToBigBytes(static_cast<quint64>(method), 1) + QByteArrayLiteral("\1a") + QByteArray(80, '\0') + parts + packed;
+        WriteBytes(dir, QStringLiteral("old%1").arg(method), old);
+        constexpr int START = 114;
+        constexpr int HEADER_SIZE = 49;
+        const QByteArray entry = ToBigBytes(0xA5A5A5A5, 4) + ToBigBytes(1, 2) + ToBigBytes(HEADER_SIZE, 2) + QByteArray(22, '\0') + ToBigBytes(1, 2) + ToBigBytes(0, 2) + ToBigBytes(1000, 4) + ToBigBytes(static_cast<quint64>(packed.size()), 4) + ToBigBytes(0, 4) + ToBigBytes(static_cast<quint64>(method), 1) + ToBigBytes(0, 1) + 'a';
+        const QByteArray start = QByteArrayLiteral("StuffIt (c)1997-").leftJustified(88, ' ') + ToBigBytes(START, 4);
+        WriteBytes(dir, QStringLiteral("new%1").arg(method), start.leftJustified(START, '\0') + entry + QByteArray(36, '\0') + packed);
+    }
+}
+
+// One track of an Amiga disk for each method. Noise is a good start for most of them.
+void MakeMashedDisks(const QString& root)
+{
+    constexpr quint64 TRACK_SIZE = 11264;
+    constexpr quint64 METHOD_COUNT = 7;
+    QByteArray data;
+    for(int index = 0; index < 400; index++)
+    {
+        data += static_cast<char>(index * index + 37);
+    }
+    for(quint64 method = 0; method < METHOD_COUNT; method++)
+    {
+        const QByteArray track = QByteArrayLiteral("TR") + ToBigBytes(0, 4) + ToBigBytes(static_cast<quint64>(data.size()), 2) + ToBigBytes(TRACK_SIZE, 2) + ToBigBytes(TRACK_SIZE, 2) + ToBigBytes(method == 0 ? 0 : 1, 1) + ToBigBytes(method, 1) + ToBigBytes(0, 4);
+        WriteBytes(root + QStringLiteral("/NFloppyFormatFuzz"), QStringLiteral("method%1").arg(method), (QByteArrayLiteral("DMS!") + QByteArray(52, '\0') + track + data + track + data));
+    }
+}
+
+// A font in each form, with an empty glyph, one with three points, and one that is made of another
+void MakeWebFonts(const QString& root)
+{
+    const QString dir = root + QStringLiteral("/NWebFontFormatFuzz");
+    const QByteArray header = QByteArray(34, '\0') + ToBigBytes(1, 2); // one glyph has a width of its own
+    const QByteArray sizes = ToBigBytes(6, 4) + ToBigBytes(1, 4) + ToBigBytes(3, 4) + ToBigBytes(4, 4) + ToBigBytes(6, 4) + ToBigBytes(12, 4) + ToBigBytes(0, 4);
+    const QByteArray glyphs = ToBigBytes(0, 4) + ToBigBytes(3, 2) + ToBigBytes(0, 2) + sizes + QByteArray::fromHex("0000 0001 FFFF 03 018A94 0A0B0C00 0000 0001 0000 20000000 0000000000100010");
+    const QByteArray widths = QByteArray::fromHex("03 0100");
+    const QByteArray list = QByteArray::fromHex("0A") + static_cast<char>(40) + static_cast<char>(glyphs.size()) + QByteArray::fromHex("0B 08 00 02 24 43 0C 03");
+    const QByteArray tables = glyphs + header + widths;
+    const std::vector<quint8> packed = NBrotliEncoder::Pack({ reinterpret_cast<const quint8*>(tables.constData()), static_cast<size_t>(tables.size()) }, NPackLevel::NORMAL);
+    const QByteArray data(reinterpret_cast<const char*>(packed.data()), static_cast<qsizetype>(packed.size()));
+    const QByteArray fields = ToBigBytes(0, 4) + ToBigBytes(4, 2) + ToBigBytes(0, 2) + ToBigBytes(300, 4) + ToBigBytes(static_cast<quint64>(data.size()), 4) + ToBigBytes(0, 24);
+    WriteBytes(dir, QStringLiteral("new"), QByteArrayLiteral("wOF2") + ToBigBytes(0x00010000, 4) + fields + list + data);
+    WriteBytes(dir, QStringLiteral("collection"), QByteArrayLiteral("wOF2ttcf") + fields + list + ToBigBytes(0x00010000, 4) + QByteArray::fromHex("01 04 00010000 00010203") + data);
+    const QByteArray zlib = qCompress(QByteArray(100, 'a')).sliced(sizeof(quint32));
+    WriteBytes(dir, QStringLiteral("old"), QByteArrayLiteral("wOFF") + ToBigBytes(0x00010000, 4) + ToBigBytes(0, 4) + ToBigBytes(1, 2) + ToBigBytes(0, 2) + ToBigBytes(200, 4) + ToBigBytes(0, 4) + ToBigBytes(64, 4) + ToBigBytes(static_cast<quint64>(zlib.size()), 4) + ToBigBytes(100, 4) + ToBigBytes(64, 4) + ToBigBytes(4, 4) + QByteArrayLiteral("head") + ToBigBytes(64, 4) + ToBigBytes(static_cast<quint64>(zlib.size()), 4) + ToBigBytes(100, 4) + ToBigBytes(0, 4) + zlib);
+}
+
+// One archive for each writer that takes any files. They go to the fuzzer of all formats.
+void MakeAnyArchives(const QString& root, const std::vector<quint8>& text)
+{
+    constexpr qsizetype MAX_PLAIN_SIZE = 64 * 1024; // Larger ones are images, or not useful as a start.
+    const QByteArray content(reinterpret_cast<const char*>(text.data()), static_cast<qsizetype>(text.size()));
+    const NPackMonitor monitor([](quint64)
+                               {
+                                   return true;
+                               });
+    const NPackInput input(monitor);
+    const QTemporaryDir temp;
+    NArchiveHub hub;
+    NFormatRegistry::Register(hub);
+    const QStringList suffixes = hub.GetPackSuffixes();
+    for(const QString& suffix : suffixes)
+    {
+        const NArchiveHub::NWriterChoice choice = hub.FindWriter(QLatin1Char('.') + suffix);
+        for(const bool isSingle : { false, true })
+        {
+            NPackJob job;
+            job.suffix = suffix;
+            job.items = { NPackItem::Make(QStringLiteral("a.txt"), content) };
+            if(!isSingle)
+            {
+                job.items.push_back(NPackItem::Make(QStringLiteral("b.bin"), QByteArrayLiteral("small")));
+            }
+            for(NPackItem& item : job.items)
+            {
+                item.slot = NPackSlot::MAIN;
+            }
+            const QList<NPackSlot> places = choice.writer->GetSlots(suffix);
+            for(const NPackSlot& place : places)
+            {
+                if(!place.IsForFiles())
+                {
+                    job.values.insert(place.key, place.value);
+                }
+            }
+            const QString path = temp.filePath(QStringLiteral("any"));
+            try
+            {
+                NFileWriter out(path);
+                choice.writer->Write(job, input, out);
+                out.Commit();
+            }
+            catch(const NArchiveError&)
+            {
+                continue; // It wants other files.
+            }
+            const QByteArray bytes = ReadBytes(path);
+            const QByteArray packed = bytes.size() <= MAX_PLAIN_SIZE ? '\0' + bytes : '\1' + NFuzzArchive::PackBlocks(bytes);
+            WriteBytes(root + QStringLiteral("/NAnyFormatFuzz"), suffix, packed);
+            break;
+        }
+    }
+}
+
+// Mails in all forms: as text, from Outlook, and its data file
+void MakeMails(const QString& root)
+{
+    const QByteArray mail = QByteArrayLiteral("From: =?utf-8?B?6rCA?= <a@example.com>\r\nSubject: =?euc-kr?Q?=B0=A1?= a\r\nDate: Mon, 1 Jan 2024 00:00:00 +0900\r\nContent-Type: multipart/mixed;\r\n boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain; charset=iso-2022-jp\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nA=42=\r\nC\r\n--b\r\nContent-Type: text/html\r\nContent-Transfer-Encoding: base64\r\n\r\nPGI+YTwvYj4=\r\n--b\r\nContent-Disposition: attachment; filename*0*=utf-8''a%20; filename*1=\"b.txt\"\r\n\r\ndata\r\n--b\r\nContent-Type: message/rfc822\r\n\r\nSubject: c\r\n\r\ntext\r\n--b--\r\n");
+    const QString dir = root + QStringLiteral("/NMailFormatFuzz");
+    WriteBytes(dir, QStringLiteral("eml"), mail);
+    WriteBytes(dir, QStringLiteral("mbox"), QByteArrayLiteral("From a@example.com Mon Jan  1 00:00:00 2024\n") + QByteArray(mail).replace("\r\n", "\n") + QByteArrayLiteral("\nFrom b@example.com Mon Jan  1 00:00:00 2024\nSubject: d\n\n>From here\n"));
+    WriteBytes(dir, QStringLiteral("emlx"), QByteArray::number(mail.size()) + '\n' + mail + QByteArrayLiteral("<?xml version=\"1.0\"?><plist/>"));
+
+    const auto item = [](quint64 level, quint64 tag, const QByteArray& data)
+    {
+        return ToBytes(level, 1) + ToBytes(tag, 4) + ToBytes(static_cast<quint64>(data.size()), 4) + data + ToBytes(0, 2);
+    };
+    const QByteArray values = ToBytes(3, 4) + ToBytes(0x1000001E, 4) + ToBytes(1, 4) + ToBytes(5, 4) + QByteArray("Text\0\0\0\0", 8) + ToBytes(0x8000001E, 4) + QByteArray(16, 'x') + ToBytes(0, 4) + ToBytes(1, 4) + ToBytes(1, 4) + ToBytes(2, 4) + QByteArray("a\0\0\0", 4) + ToBytes(0x00390040, 4) + ToBytes(0, 8);
+    const QByteArray rtf = QByteArrayLiteral("LZFu");
+    const QByteArray packed = ToBytes(1, 4) + ToBytes(0x10090102, 4) + ToBytes(1, 4) + ToBytes(28, 4) + ToBytes(24, 4) + ToBytes(20, 4) + rtf + ToBytes(0, 4) + QByteArray::fromHex("0C 7B5C 0006 0010 6162 00 7D00");
+    WriteBytes(root + QStringLiteral("/NTnefFormatFuzz"), QStringLiteral("made"), ToBytes(0x223E9F78, 4) + ToBytes(1, 2) + item(1, 0x00069007, ToBytes(949, 8)) + item(1, 0x00018004, QByteArrayLiteral("Hi")) + item(1, 0x00069003, values) + item(2, 0x00069002, QByteArray(14, '\0')) + item(2, 0x00018010, QByteArray("a.txt\0", 6)) + item(2, 0x0006800F, QByteArrayLiteral("data")) + item(2, 0x00069005, packed));
+    WriteBytes(root + QStringLiteral("/NPstFormatFuzz"), QStringLiteral("made"), MakeOutlookFile());
+
+    const auto wide = [](const char* text)
+    {
+        const QString string = QString::fromLatin1(text);
+        return QByteArray(reinterpret_cast<const char*>(string.utf16()), string.size() * 2);
+    };
+    WriteBytes(root + QStringLiteral("/NCompoundFormatFuzz"), QStringLiteral("msg"), MakeCompound({ { QStringLiteral("__properties_version1.0"), QByteArray(32, '\0') + ToBytes(0x00390040, 4) + ToBytes(6, 4) + ToBytes(0x01DA3C00'00000000, 8) }, { QStringLiteral("__substg1.0_0037001F"), wide("Hi") }, { QStringLiteral("__substg1.0_1000001F"), wide("Text") }, { QStringLiteral("__substg1.0_10090102"), packed.mid(16) }, { QStringLiteral("__attach_version1.0_#00000000/__properties_version1.0"), QByteArray(8, '\0') }, { QStringLiteral("__attach_version1.0_#00000000/__substg1.0_3707001F"), wide("a.txt") }, { QStringLiteral("__attach_version1.0_#00000000/__substg1.0_37010102"), QByteArrayLiteral("data") } }));
+}
+
 QByteArray ToFloats(std::initializer_list<float> values)
 {
     QByteArray bytes;
@@ -536,18 +1363,6 @@ void MakeModels(const QString& root)
         return ToBytes(place, 4) + ToBytes(isData ? 0x80000000U : 0, 4);
     };
     write("NAlembicFormatFuzz", QByteArray::fromHex("4f67617761 ff 0001") + toChild(16, false) + toChild(6, false) + toChild(0, true) + toChild(0, true) + toChild(0, false) + toChild(0, true) + toChild(0, true) + toChild(0, true));
-}
-
-// The parts of sound files that count from the highest byte
-QByteArray ToBigBytes(quint64 number, qsizetype size)
-{
-    QByteArray bytes(size, '\0');
-    for(qsizetype index = size - 1; index >= 0; index--)
-    {
-        bytes[index] = static_cast<char>(number);
-        number >>= 8;
-    }
-    return bytes;
 }
 
 void MakeVideos(const QString& root, const std::vector<quint8>& noise)
@@ -785,6 +1600,12 @@ void MakePackedSounds(const QString& root, const std::vector<quint8>& noise)
     write(NShortenWriter(), QStringLiteral("NShortenFormatFuzz"));
     write(NTtaWriter(), QStringLiteral("NTtaFormatFuzz"));
     write(NWavpackWriter(), QStringLiteral("NWavpackFormatFuzz"));
+    item.slot = NPackSlot::MAIN;
+    write(NAdxWriter(), QStringLiteral("NAdxFormatFuzz"));
+    write(NCriWriter(), QStringLiteral("NCriFormatFuzz"));
+    write(NFmodWriter(), QStringLiteral("NFmodFormatFuzz"));
+    write(NWwiseWriter(), QStringLiteral("NWwiseBankFormatFuzz"));
+    write(NWwiseWriter(), QStringLiteral("NWwiseFormatFuzz"));
 
     // Packets with their sizes in front. Speech has no encoder, but any bytes mean something to it.
     constexpr quint32 BITRATE = 64;
@@ -914,6 +1735,9 @@ int main(int argc, char* argv[])
             write();
             Write(root + QStringLiteral("/NZstdFuzz"), name, sink.GetBytes());
 
+            Write(root + QStringLiteral("/NBrotliFuzz"), name, Join(0, NBrotliEncoder::Pack(sample, level)));
+            Write(root + QStringLiteral("/NBrotliFuzz"), name + QStringLiteral("-plain"), Join(static_cast<quint8>(1 + static_cast<int>(level)), sample));
+
             NVectorSink bzip2Sink;
             NBzip2Encoder bzip2(level);
             bzip2.Begin(bzip2Sink);
@@ -939,8 +1763,23 @@ int main(int argc, char* argv[])
     MakeArchives(root, samples[2], samples[4]);
     MakeRarArchives(root, samples[3]);
     MakeImages(root, samples[2]);
+    MakeMashedDisks(root);
+    MakeWebFonts(root);
+    MakeAnyArchives(root, samples[2]);
+    MakeGameFiles(root);
+    MakeInnoPrograms(root);
+    MakeUnrealStores(root);
     MakeNtfsImage(root, samples[2]);
     MakeDocuments(root);
+    MakePdfFiles(root);
+    MakeWrappedDisks(root);
+    MakeShieldFiles(root);
+    MakePgpMessages(root);
+    MakeKindleBooks(root);
+    MakeTextFiles(root);
+    MakeStuffItArchives(root);
+    MakeMails(root);
+    MakeBundles(root);
     MakeModels(root);
     MakeVideos(root, samples[3]);
     MakeSounds(root, samples[3]);

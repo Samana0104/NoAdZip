@@ -106,11 +106,13 @@ NFileReaderPtr NFuzzArchive::MakeFile(std::span<const quint8> data)
     return file;
 }
 
-void NFuzzArchive::Run(const NArchiveFormat& format, std::span<const quint8> data)
+void NFuzzArchive::Run(const NArchiveFormat& format, std::span<const quint8> data, const QString& password)
 {
     if(!data.empty())
     {
-        Run(format, MakeFile(data));
+        const NFileReaderPtr file = MakeFile(data);
+        file->SetPassword(password);
+        Run(format, file);
     }
 }
 
@@ -194,7 +196,9 @@ void NFuzzArchive::RunBlocks(const NArchiveFormat& format, std::span<const quint
         }
         return count;
     };
-    Run(format, MakeFile(size, read));
+    const NFileReaderPtr file = MakeFile(size, read);
+    file->SetPassword(QStringLiteral("password")); // for disks that are encrypted
+    Run(format, file);
 }
 
 QByteArray NFuzzArchive::PackBlocks(const QByteArray& image)

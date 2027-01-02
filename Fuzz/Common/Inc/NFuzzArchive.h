@@ -16,7 +16,7 @@ public:
     [[nodiscard]] static NFileReaderPtr MakeFile(std::span<const quint8> data);
 
     // Opens the archive, reads the list, and unpacks some of the data.
-    static void Run(const NArchiveFormat& format, std::span<const quint8> data);
+    static void Run(const NArchiveFormat& format, std::span<const quint8> data, const QString& password = {});
 
     // Disk images are mostly empty. An input holds only the sectors that are not: the number of a sector (16 bits), then its bytes, and so on.
     static void RunImage(const NArchiveFormat& format, std::span<const quint8> sectors);

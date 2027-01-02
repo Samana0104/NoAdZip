@@ -4,6 +4,7 @@
 #include <QtEndian>
 
 #include "NArchiveError.h"
+#include "NHmacChain.h"
 #include "NSha1.h"
 
 namespace NoAdZip
@@ -34,6 +35,21 @@ void XorInto(QByteArray& bytes, const QByteArray& other)
 QByteArray NKeyMaker::MakePbkdf2(QCryptographicHash::Algorithm algorithm, const QByteArray& password, const QByteArray& salt, int rounds, qsizetype size)
 {
     QByteArray key;
+    if(NHmacChain::Supports(algorithm))
+    {
+        const NHmacChain chain(algorithm, password);
+        for(quint32 block = 1; key.size() < size; block++)
+        {
+            std::array<char, sizeof(quint32)> number;
+            qToBigEndian<quint32>(block, number.data());
+            QByteArray last = chain.Hash(salt + QByteArrayView(number));
+            QByteArray sum = last;
+            chain.Run(last, sum, rounds - 1);
+            key += sum;
+        }
+        key.truncate(size);
+        return key;
+    }
     QMessageAuthenticationCode mac(algorithm, password);
     for(quint32 block = 1; key.size() < size; block++)
     {
@@ -152,23 +168,16 @@ NKeyMaker::NRar5Keys NKeyMaker::MakeRar5(const QString& password, const QByteArr
                                {
                                    // PBKDF2, but it goes on after the key and takes two more values from later rounds.
                                    constexpr std::array<int, 3> EXTRA_ROUNDS{ 0, 16, 16 };
-                                   QMessageAuthenticationCode mac(QCryptographicHash::Sha256, secret);
-                                   mac.addData(salt);
-                                   mac.addData(QByteArrayLiteral("\x00\x00\x00\x01"));
-                                   QByteArray last = mac.result();
+                                   const NHmacChain chain(QCryptographicHash::Sha256, secret);
+                                   QByteArray last = chain.Hash(salt + QByteArrayLiteral("\x00\x00\x00\x01"));
                                    QByteArray sum = last;
                                    QByteArray values;
                                    int rounds = (1 << roundBits) - 1;
                                    for(const int extra : EXTRA_ROUNDS)
                                    {
                                        rounds += extra;
-                                       for(; rounds > 0; rounds--)
-                                       {
-                                           mac.reset();
-                                           mac.addData(last);
-                                           last = mac.result();
-                                           XorInto(sum, last);
-                                       }
+                                       chain.Run(last, sum, rounds);
+                                       rounds = 0;
                                        values += sum;
                                    }
                                    return values;

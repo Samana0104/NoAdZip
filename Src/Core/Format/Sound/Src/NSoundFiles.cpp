@@ -1,5 +1,6 @@
 #include "NSoundFiles.h"
 
+#include "NArchiveError.h"
 #include "NBlockSource.h"
 #include "NByteBuilder.h"
 #include "NCueSheet.h"
@@ -119,6 +120,22 @@ QByteArray NSoundFiles::MakeWavHead(const NSoundFormat& format, quint64 size, bo
     head.AddBytes(QByteArrayLiteral("data"));
     head.AddLe(isLarge ? LARGE : static_cast<quint32>(size));
     return QByteArray(reinterpret_cast<const char*>(head.GetBytes().data()), static_cast<qsizetype>(head.GetBytes().size()));
+}
+
+QByteArray NSoundFiles::MakeWav(const NSound& sound)
+{
+    constexpr quint64 MAX_SIZE = 1024ULL * 1024 * 1024;
+    const quint64 size = sound.count.value_or(0) * sound.format.GetFrameSize();
+    if(size > MAX_SIZE)
+    {
+        throw NArchiveError(NArchiveErrorKind::TOO_LARGE);
+    }
+    QByteArray made = MakeWavHead(sound.format, size);
+    const qsizetype headSize = made.size();
+    made.resize(headSize + static_cast<qsizetype>(size));
+    const NSourcePtr source = sound.open();
+    source->ReadExact(reinterpret_cast<quint8*>(made.data()) + headSize, static_cast<size_t>(size));
+    return made;
 }
 
 QString NSoundFiles::GetTrackName(int number, const QString& title)

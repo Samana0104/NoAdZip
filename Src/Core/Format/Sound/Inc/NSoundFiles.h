@@ -37,6 +37,8 @@ public:
 
     // size: of the samples in bytes. isOld: only uses what the oldest programs know
     [[nodiscard]] static QByteArray MakeWavHead(const NSoundFormat& format, quint64 size, bool isOld = false);
+    // Unpacks a whole sound that says how long it is
+    [[nodiscard]] static QByteArray MakeWav(const NSound& sound);
     // The name of a track, without the suffix
     [[nodiscard]] static QString GetTrackName(int number, const QString& title);
     // Adds one file, or one for each track. name: of the whole sound, without the suffix

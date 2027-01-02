@@ -39,6 +39,27 @@ namespace
     return static_cast<quint8>(profile == MORE ? MORE + 1 + bits.Read(6) : profile);
 }
 
+[[nodiscard]] QString GetProfileName(const quint8 profile)
+{
+    struct NName
+    {
+        quint8 profile;
+        QLatin1StringView name;
+    };
+    constexpr std::array NAMES{
+        NName{ 3, QLatin1StringView("AAC SSR") },
+        NName{ 17, QLatin1StringView("AAC ER") },
+        NName{ 23, QLatin1StringView("AAC LD") },
+        NName{ 36, QLatin1StringView("MPEG-4 ALS") },
+        NName{ 37, QLatin1StringView("MPEG-4 SLS") },
+        NName{ 39, QLatin1StringView("AAC ELD") },
+        NName{ 42, QLatin1StringView("xHE-AAC") },
+    };
+    const auto known = std::ranges::find(NAMES, profile, &NName::profile);
+    const QString name = known == NAMES.end() ? QStringLiteral("AAC %1").arg(profile) : QString(known->name);
+    return name;
+}
+
 }
 
 NAacSetup NAacSetup::Read(std::span<const quint8> data)
@@ -55,7 +76,7 @@ NAacSetup NAacSetup::Read(std::span<const quint8> data)
     }
     if(setup.profile != LOW && setup.profile != MAIN && setup.profile != LONG_PREDICTION)
     {
-        ThrowUnsupported(QStringLiteral("AAC %1").arg(setup.profile));
+        ThrowUnsupported(GetProfileName(setup.profile));
     }
     const bool isSmall = bits.ReadFlag(); // 960 samples in a packet, which only radio uses
     if(isSmall)

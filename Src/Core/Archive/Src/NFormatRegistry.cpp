@@ -14,6 +14,8 @@
 #include "NAceFormat.h"
 #include "NAceWriter.h"
 #include "NAdditiveFormat.h"
+#include "NAdxFormat.h"
+#include "NAdxWriter.h"
 #include "NAesCryptFormat.h"
 #include "NAesCryptWriter.h"
 #include "NAlembicFormat.h"
@@ -74,6 +76,8 @@
 #include "NCpioWriter.h"
 #include "NCramfsFormat.h"
 #include "NCramfsWriter.h"
+#include "NCriFormat.h"
+#include "NCriWriter.h"
 #include "NCrxWriter.h"
 #include "NCsoFormat.h"
 #include "NCsoWriter.h"
@@ -104,8 +108,11 @@
 #include "NFirmwareWriter.h"
 #include "NFlacFormat.h"
 #include "NFlacWriter.h"
+#include "NFlashFormat.h"
 #include "NFloppyFormat.h"
 #include "NFloppyWriter.h"
+#include "NFmodFormat.h"
+#include "NFmodWriter.h"
 #include "NGameCubeFormat.h"
 #include "NGameCubeWriter.h"
 #include "NGameDiscWriter.h"
@@ -114,6 +121,7 @@
 #include "NGodotFormat.h"
 #include "NGodotWriter.h"
 #include "NHalfLifeModelFormat.h"
+#include "NHcaFormat.h"
 #include "NHfsFormat.h"
 #include "NHfsWriter.h"
 #include "NIcuFormat.h"
@@ -268,6 +276,9 @@
 #include "NWimFormat.h"
 #include "NWimWriter.h"
 #include "NWrappedFormat.h"
+#include "NWwiseBankFormat.h"
+#include "NWwiseFormat.h"
+#include "NWwiseWriter.h"
 #include "NX3dFormat.h"
 #include "NX3dWriter.h"
 #include "NXarFormat.h"
@@ -320,6 +331,9 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NCsoFormat>());
     hub.AddFormat(std::make_unique<NPbpFormat>());
     hub.AddFormat(std::make_unique<NPsarcFormat>());
+    hub.AddFormat(std::make_unique<NWwiseBankFormat>());
+    hub.AddFormat(std::make_unique<NFmodFormat>());
+    hub.AddFormat(std::make_unique<NCriFormat>());
     hub.AddFormat(std::make_unique<NParamFormat>());
     hub.AddFormat(std::make_unique<NXboxDiscFormat>());
     hub.AddFormat(std::make_unique<NCdFormat>());
@@ -361,6 +375,7 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NOpenGexFormat>());
     // Video
     hub.AddFormat(std::make_unique<NAviFormat>());
+    hub.AddFormat(std::make_unique<NFlashFormat>());
     // Sound
     hub.AddFormat(std::make_unique<NFlacFormat>());
     hub.AddFormat(std::make_unique<NMp4Format>());
@@ -371,6 +386,9 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddFormat(std::make_unique<NCafFormat>());
     hub.AddFormat(std::make_unique<NMonkeyFormat>());
     hub.AddFormat(std::make_unique<NWavpackFormat>());
+    hub.AddFormat(std::make_unique<NAdxFormat>());
+    hub.AddFormat(std::make_unique<NHcaFormat>());
+    hub.AddFormat(std::make_unique<NWwiseFormat>());
     hub.AddFormat(std::make_unique<NWaveFormat>());
     hub.AddFormat(std::make_unique<NMpegFormat>());
     hub.AddFormat(std::make_unique<NAacFormat>());
@@ -497,6 +515,9 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NNarcWriter>());
     hub.AddWriter(std::make_unique<NPbpWriter>());
     hub.AddWriter(std::make_unique<NPsarcWriter>());
+    hub.AddWriter(std::make_unique<NWwiseWriter>());
+    hub.AddWriter(std::make_unique<NFmodWriter>());
+    hub.AddWriter(std::make_unique<NCriWriter>());
     hub.AddWriter(std::make_unique<NParamWriter>());
     hub.AddWriter(std::make_unique<NXboxDiscWriter>());
     hub.AddWriter(std::make_unique<NGameCubeWriter>());
@@ -504,6 +525,7 @@ void NFormatRegistry::Register(NArchiveHub& hub)
     hub.AddWriter(std::make_unique<NAviWriter>());
     hub.AddWriter(std::make_unique<NVideoWriter>());
     hub.AddWriter(std::make_unique<NWaveWriter>());
+    hub.AddWriter(std::make_unique<NAdxWriter>());
     hub.AddWriter(std::make_unique<NFlacWriter>());
     hub.AddWriter(std::make_unique<NMp4Writer>());
     hub.AddWriter(std::make_unique<NTtaWriter>());

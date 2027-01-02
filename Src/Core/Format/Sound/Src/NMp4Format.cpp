@@ -9,6 +9,7 @@
 #include "NFlacDecoder.h"
 #include "NFlacFormat.h"
 #include "NMp4File.h"
+#include "NMpegFormat.h"
 
 namespace NoAdZip
 {
@@ -153,7 +154,8 @@ void ReadChapters(const NFileReader& file, const NTrack& track, NSoundTags& tags
         }
         if(kind == SETUP)
         {
-            return parser.ReadBytes(std::min<quint64>(size, parser.GetLeft()));
+            const QByteArray bytes = parser.ReadBytes(std::min<quint64>(size, parser.GetLeft()));
+            return bytes;
         }
         if(kind == STREAM)
         {
@@ -203,7 +205,11 @@ void ReadChapters(const NFileReader& file, const NTrack& track, NSoundTags& tags
     const QByteArray setup = FindSetup(track);
     if(setup.isEmpty())
     {
-        return std::nullopt; // MP3 can be here too
+        // MP3 can be here too. It says everything about itself.
+        const NFileReaderPtr stream = std::make_shared<NFileReader>(file, track.samples);
+        const NMpegFormat format;
+        std::optional<NSound> mpeg = !track.samples.empty() && format.IsMatch(*stream) ? format.ReadContent(stream).sound : std::nullopt;
+        return mpeg;
     }
     NAacSound::NRange range{ track.timeScale, track.skip, track.length };
     if(track.skip == 0)
